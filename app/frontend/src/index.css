@@ -1,6 +1,11 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss" source("./");
+
+/* Preserve the previous default border color during the Tailwind 4 migration. */
+@layer base {
+  *, ::before, ::after, ::backdrop, ::file-selector-button {
+    border-color: var(--color-gray-200, currentColor);
+  }
+}
 
 @layer base {
   html {
@@ -24,4 +29,14 @@
     scrollbar-width: thin;
     scrollbar-color: rgb(148 163 184 / 0.85) transparent;
   }
+}
+
+[data-evidence-focus="true"] [data-review-queue],
+[data-evidence-focus="true"] [data-review-detail],
+[data-evidence-focus="true"] [role="separator"] { display: none; }
+[data-evidence-focus="true"] [data-review-pdf] { width: 100% !important; flex: 1; }
+[role="separator"]:focus-visible { outline: 2px solid #0369a1; }
+@media (max-width: 1000px) {
+  [data-evidence-focus="false"] [data-review-pdf], [role="separator"] { display: none; }
+  [data-review-queue] { width: 35% !important; }
 }

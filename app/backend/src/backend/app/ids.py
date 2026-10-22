@@ -46,3 +46,16 @@ def generate_row_id(row_index: int, title: str = "") -> str:
     """Deterministic row id from index + title"""
     h = hashlib.sha256(f"{row_index}::{title}".encode()).hexdigest()[:12]
     return f"row_{h}"
+
+
+def row_id_for_run(run_dir, row_index: int, title: str = "") -> str:
+    """Retain parent row identities even when accepted metadata changes the title."""
+    from ._security import contained
+    import json
+    lineage = contained(run_dir, 'lineage.json')
+    if lineage.exists():
+        rows = json.loads(lineage.read_text(encoding='utf-8')).get('row_ids', {})
+        if str(row_index) not in rows:
+            raise ValueError('Linked run row identity is missing from its lineage')
+        return rows[str(row_index)]
+    return generate_row_id(row_index, title)

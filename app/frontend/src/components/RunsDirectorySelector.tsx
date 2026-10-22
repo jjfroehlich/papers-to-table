@@ -92,7 +92,7 @@ export function RunsDirectorySelector({ activeDirectory, onActivate, onReset }: 
             }
           }}
           aria-invalid={error ? 'true' : undefined}
-          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-hidden transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
         />
         <button
           ref={browseButtonRef}

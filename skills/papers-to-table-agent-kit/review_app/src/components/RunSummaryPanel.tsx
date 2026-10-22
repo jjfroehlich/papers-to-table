@@ -10,7 +10,7 @@ interface Props {
 
 function DiagnosticBox({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
       <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">{title}</p>
       <div className="mt-3">{children}</div>
     </section>

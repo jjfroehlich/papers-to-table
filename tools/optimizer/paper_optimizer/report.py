@@ -1013,7 +1013,7 @@ def build_experiment_report_view(experiment_dir: Path) -> dict[str, Any] | None:
             },
         ],
         "candidate_table": _build_candidate_table(report_rows + [row for row in candidate_rows if _is_external_control(row)], study_type=study_type, primary_metric=primary_metric, winner_id=report_winner_id),
-        "study_cards": [*_build_capability_cards(candidate_rows), *_build_suite_report_cards(experiment_dir)],
+        "study_cards": [*_build_study_cards(report_rows, study_type=study_type, variant=variant, summary=summary), *_build_capability_cards(candidate_rows), *_build_suite_report_cards(experiment_dir)],
         "plots": _build_plot_cards(experiment_dir, study_type=study_type, variant=variant),
         "artifact_links": _build_artifact_links(experiment_dir),
         "provenance_items": _build_provenance_items(report_winner_row, summary=summary, run_metadata=run_metadata),

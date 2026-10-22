@@ -34,10 +34,11 @@ def stub_scripts(tmp_path: Path) -> dict[str, str]:
     holdout_gold = gold_dir / "holdout.csv"
 
     for path in [smoke_table, dev_table, holdout_table]:
-        path.write_text("stub-table", encoding="utf-8")
+        from openpyxl import Workbook
+        workbook=Workbook();workbook.active.append(['row_id','row_index','value']);workbook.active.append(['row-1',0,'yes']);workbook.save(path);workbook.close()
     schema_path.write_text(json.dumps({"columns": []}), encoding="utf-8")
     for path in [smoke_gold, dev_gold, holdout_gold]:
-        path.write_text("row_id,value\nrow-1,yes\n", encoding="utf-8")
+        path.write_text("row_id,row_index,value\nrow-1,0,yes\n", encoding="utf-8")
 
     main_script.write_text(
         """
@@ -167,6 +168,8 @@ summary = {
     "gold_source": str(gold_path.resolve()),
     "gold_sheet": None,
     "metrics": {
+        "scoring_policy_version": "two-distinct-judges-v2",
+        "unresolved_judge_cell_count": 0,
         "structured_accuracy": structured_accuracy,
         "correct_and_anchored_rate": structured_accuracy - 0.05,
         "anchor_valid_rate": anchor_valid_rate,

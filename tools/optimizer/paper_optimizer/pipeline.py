@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ._security import safe_id, contained
 
 from pathlib import Path
 from typing import Any
@@ -310,8 +311,8 @@ def evaluate_candidate_once(
     benchmarks = load_benchmarks(config)
     benchmark = benchmarks.manifests[benchmark_id]
 
-    main_out = experiment_dir / "runs" / candidate.candidate_id / "app"
-    eval_out = experiment_dir / "runs" / candidate.candidate_id / "eval"
+    main_out = contained(experiment_dir, "runs/" + safe_id(candidate.candidate_id) + "/app")
+    eval_out = contained(experiment_dir, "runs/" + safe_id(candidate.candidate_id) + "/eval")
 
     try:
         main_launch = launch_main_app(

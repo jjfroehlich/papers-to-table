@@ -23,7 +23,7 @@ function basename(value: string | null | undefined) {
 
 function DiagnosticBox({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-[20px] border border-slate-200 bg-white p-4 shadow-sm">
+    <section className="rounded-[20px] border border-slate-200 bg-white p-4 shadow-xs">
       <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">{title}</p>
       <div className="mt-3">{children}</div>
     </section>
@@ -172,7 +172,7 @@ export function RunSummaryPanel({ run, outputDir }: Props) {
       )}
 
       <div className="mt-3">
-        <section className="rounded-[28px] border border-slate-200 bg-white p-4 shadow-sm">
+        <section className="rounded-[28px] border border-slate-200 bg-white p-4 shadow-xs">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Runtime details</p>
           <div className="mt-2">
             <InputRow label="Table" source={resolvedTable?.logical_source ?? run.table_path} locator={resolvedTable?.runtime_locator ?? null} />

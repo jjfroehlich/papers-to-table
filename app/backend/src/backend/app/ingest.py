@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ._security import check_table_file, ResourceLimits
 
 import csv
 import io
@@ -31,7 +32,8 @@ def _normalize_cell_text(value: object) -> str:
 
 
 def _read_active_worksheet_rows(path: str, row_numbers: tuple[int, ...]) -> dict[int, list[str]]:
-    workbook = openpyxl.load_workbook(path, data_only=True)
+    check_table_file(path)
+    workbook = openpyxl.load_workbook(path, data_only=True, read_only=True)
     try:
         worksheet = workbook.worksheets[0]
         return {
@@ -84,8 +86,9 @@ def xlsx_data_start_row(path: str) -> int:
     return 3 if _looks_like_inline_description_row(rows.get(1, []), rows.get(2, [])) else 2
 
 
-def load_table(path: str) -> pd.DataFrame:
+def load_table(path: str, limits=None) -> pd.DataFrame:
     """Load table from CSV (BOM-safe) or XLSX, normalize missing values to empty string."""
+    check_table_file(path,limits)
     p = pathlib.Path(path)
     if p.suffix.lower() in (".xlsx", ".xls"):
         df = pd.read_excel(path, dtype=str, skiprows=[1] if xlsx_data_start_row(path) == 3 else None)
@@ -110,8 +113,11 @@ def _normalize_allowed_values(value: object) -> Optional[list[str]]:
         if isinstance(parsed, list):
             values = [str(item).strip() for item in parsed if str(item).strip()]
             return values or None
-    except Exception:
-        pass
+    except (ValueError, TypeError):
+        if text.startswith(("[", "{")):
+            raise ValueError("Invalid categorical allowed_values JSON; provide a JSON list or separated values")
+    if text.startswith(("[", "{")):
+        raise ValueError("Categorical allowed_values must be a JSON list")
 
     separator = "|" if "|" in text else ";" if ";" in text else ","
     values = [item.strip() for item in text.split(separator) if item.strip()]
@@ -155,7 +161,8 @@ def _load_inline_schema_from_table(table_path: str) -> list[dict]:
     return schema
 
 
-def load_schema(schema_path: Optional[str], table_path: str) -> list[dict]:
+def load_schema(schema_path: Optional[str], table_path: str, limits=None) -> list[dict]:
+    check_table_file(schema_path or table_path, limits)
     """Load schema from CSV or embedded XLSX sheet."""
     if schema_path:
         p = pathlib.Path(schema_path)
@@ -323,20 +330,33 @@ def build_eval_snapshot_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 
 def persist_eval_table_snapshot(destination_path: str, snapshot_df: pd.DataFrame) -> None:
     """Persist an eval-ready table snapshot with stable join columns."""
-    destination = pathlib.Path(destination_path)
+    from ._security import no_links
+    destination = no_links(destination_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     if destination.suffix.lower() in (".xlsx", ".xlsm", ".xltx", ".xltm", ".xls"):
-        snapshot_df.to_excel(destination, index=False)
+        from ._security import literal_xlsx,atomic_json,_atomic_bytes
+        wb=openpyxl.Workbook();ws=wb.active
+        rows=[list(snapshot_df.columns),*snapshot_df.fillna('').values.tolist()]
+        for row_index,row in enumerate(rows,1):
+            for column,value in enumerate(row,1):literal_xlsx(ws.cell(row_index,column),value)
+        buffer=io.BytesIO();wb.save(buffer);wb.close()
+        atomic_json(destination.with_suffix(destination.suffix+'.raw.json'),{'export_format_version':'literal-spreadsheet-v1','rows':rows})
+        _atomic_bytes(destination,buffer.getvalue())
         return
 
-    snapshot_df.to_csv(destination, index=False)
+    from ._security import _atomic_bytes
+    _atomic_bytes(destination, snapshot_df.to_csv(index=False).encode("utf-8"))
 
 
 def persist_table_snapshot(source_path: str, destination_path: str) -> None:
-    destination = pathlib.Path(destination_path)
+    from ._security import no_links
+    destination = no_links(destination_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source_path, destination)
+    from ._security import _atomic_bytes, check_output_write
+    source=no_links(source_path)
+    check_output_write(destination,source.stat().st_size)
+    _atomic_bytes(destination,source.read_bytes())
 
 
 def persist_masked_working_copy(
@@ -351,8 +371,10 @@ def persist_masked_working_copy(
     existing sheet/cell structure while target cells are blanked. Legacy .xls files
     fall back to pandas Excel writing, and non-Excel inputs fall back to CSV output.
     """
-    source = pathlib.Path(source_path)
-    destination = pathlib.Path(destination_path)
+    from ._security import no_links
+    source = no_links(source_path)
+    from ._security import no_links
+    destination = no_links(destination_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     if source.suffix.lower() in (".xlsx", ".xlsm", ".xltx", ".xltm"):
@@ -369,11 +391,15 @@ def persist_masked_working_copy(
                 continue
             for row_index in range(xlsx_data_start_row(str(source)), worksheet.max_row + 1):
                 worksheet.cell(row=row_index, column=column_index).value = ""
-        workbook.save(destination)
+        import io
+        from ._security import _atomic_bytes
+        buffer=io.BytesIO();workbook.save(buffer);workbook.close()
+        _atomic_bytes(destination,buffer.getvalue())
         return
 
     if source.suffix.lower() == ".xls":
-        masked_df.to_excel(destination, index=False)
+        raise ValueError("Legacy XLS is unsupported; convert to XLSX or CSV")
         return
 
-    masked_df.to_csv(destination, index=False)
+    from ._security import _atomic_bytes
+    _atomic_bytes(destination,masked_df.to_csv(index=False).encode("utf-8"))

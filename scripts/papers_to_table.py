@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import signal
+import secrets
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from managed_environment import Environment, SetupError
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = REPO_ROOT / "app"
@@ -109,46 +113,62 @@ def _safe_label(value: str) -> str:
 
 
 def cmd_install(_args: argparse.Namespace) -> int:
-    env = _env_with_pythonpath(BACKEND_SRC_DIR, EVAL_DIR, OPTIMIZER_DIR)
-    commands = [
-        ([sys.executable, "-m", "pip", "install", "--upgrade", "pip"], REPO_ROOT),
-        ([sys.executable, "-m", "pip", "install", "-e", "./backend[test]"], APP_DIR),
-        (["npm", "install"], FRONTEND_DIR),
-        (["npm", "audit", "fix"], FRONTEND_DIR),
-        (["npm", "audit", "--audit-level=moderate"], FRONTEND_DIR),
-        ([sys.executable, "-m", "pip", "install", "-e", ".[dev]"], EVAL_DIR),
-        ([sys.executable, "-m", "pip", "install", "-e", ".[dev]"], OPTIMIZER_DIR),
-    ]
-    for cmd, cwd in commands:
-        exit_code = _run(cmd, cwd=cwd, env=env)
-        if exit_code != 0:
-            return exit_code
+    Environment(REPO_ROOT).install()
     _ensure_local_app_config()
+    print("Installation complete. Run: python scripts/papers_to_table.py doctor")
     return 0
 
 
+def cmd_doctor(_args):
+    return Environment(REPO_ROOT).doctor()
+
+
+def cmd_exec(args):
+    if not args.arguments:
+        raise SetupError("exec requires a tool and arguments: exec python|node|npm ...")
+    return Environment(REPO_ROOT).run(args.arguments)
+
+
 def cmd_review(args: argparse.Namespace) -> int:
+    for field in ("backend_host", "frontend_host"):
+        if getattr(args, field) not in ("127.0.0.1", "localhost", "::1"):
+            raise SetupError("Review is local-only; use a loopback host.")
+        if getattr(args, field) in ("localhost", "::1"):
+            setattr(args, field, "127.0.0.1")
+    token = secrets.token_urlsafe(32)
     env = _env_with_pythonpath(BACKEND_SRC_DIR)
+    env["PAPER_APP_SESSION_TOKEN"] = token
     frontend_env = os.environ.copy()
+    frontend_env["VITE_API_BASE_URL"] = f"http://{args.backend_host}:{args.backend_port}"
+    origins = [origin for origin in env.get("PAPER_APP_CORS_ORIGINS", "").split(",") if origin]
+    origins.append(f"http://{args.frontend_host}:{args.frontend_port}")
+    env["PAPER_APP_CORS_ORIGINS"] = ",".join(dict.fromkeys(origins))
+    env["PAPER_APP_APPROVED_ROOTS"] = json.dumps([str(APP_DIR / "runs")])
+    if getattr(args, 'resource_limits', None):
+        env['PAPER_APP_RESOURCE_LIMITS'] = json.dumps(json.loads(Path(args.resource_limits).read_text(encoding='utf-8')))
+
     if args.runs_dir:
         runs_dir = Path(args.runs_dir).expanduser().resolve()
         if not runs_dir.is_dir():
             print(f"Runs directory does not exist or is not a directory: {runs_dir}", file=sys.stderr)
             return 2
         frontend_env["VITE_DEFAULT_RUNS_DIR"] = str(runs_dir)
+        env["PAPER_APP_APPROVED_ROOTS"] = json.dumps([str(runs_dir), str(APP_DIR / "runs")])
     backend_cmd = [
         sys.executable,
         "-m",
         "uvicorn",
         "backend.app.main:app",
         "--reload",
+        "--no-proxy-headers",
         "--host",
         args.backend_host,
         "--port",
         str(args.backend_port),
     ]
+    _, managed_node, managed_npm = Environment(REPO_ROOT).runtime()
     frontend_cmd = [
-        "npm",
+        str(managed_node), str(managed_npm),
         "run",
         "dev",
         "--",
@@ -172,13 +192,16 @@ def cmd_review(args: argparse.Namespace) -> int:
                     break
             except (urllib.error.URLError, TimeoutError):
                 time.sleep(1)
+        else:
+            print("Backend health check timed out; frontend was not started.", file=sys.stderr)
+            return 2
         frontend = _popen(frontend_cmd, cwd=FRONTEND_DIR, env=frontend_env)
         if frontend is None:
             return 127
         print(
             f"papers-to-table review mode ready.\n"
             f"Backend:  {health_url}\n"
-            f"Frontend: http://{args.frontend_host}:{args.frontend_port}\n"
+            f"Frontend: http://{args.frontend_host}:{args.frontend_port}/#session={token}\n"
             f"Press Ctrl+C to stop both processes.",
             flush=True,
         )
@@ -194,7 +217,10 @@ def cmd_review(args: argparse.Namespace) -> int:
         for process in (frontend, backend):
             if process is None or process.poll() is not None:
                 continue
-            process.send_signal(signal.SIGINT)
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, check=False)
+            else:
+                process.send_signal(signal.SIGINT)
             try:
                 process.wait(timeout=10)
             except subprocess.TimeoutExpired:
@@ -465,11 +491,20 @@ def build_parser() -> argparse.ArgumentParser:
     install = subparsers.add_parser("install", help="Install backend, frontend, eval, and optimizer dependencies")
     install.set_defaults(func=cmd_install)
 
+    update = subparsers.add_parser("update", help="Refresh Node LTS and install dependencies from this checkout")
+    update.set_defaults(func=cmd_install)
+    doctor = subparsers.add_parser("doctor", help="Check local runtime and dependency readiness without network access")
+    doctor.set_defaults(func=cmd_doctor)
+    execute = subparsers.add_parser("exec", help="Run a tool with project-local runtimes (also usable for repair)")
+    execute.add_argument("arguments", nargs=argparse.REMAINDER)
+    execute.set_defaults(func=cmd_exec)
+
     review = subparsers.add_parser("review", help="Start backend and frontend together for browser review mode")
     review.add_argument("--backend-host", default="127.0.0.1")
     review.add_argument("--backend-port", type=int, default=8000)
     review.add_argument("--frontend-host", default="127.0.0.1")
     review.add_argument("--frontend-port", type=int, default=5173)
+    review.add_argument("--resource-limits", help="Trusted JSON resource-limit overrides for this launch")
     review.add_argument("--runs-dir", help="Initial runs directory shown in the browser review interface")
     review.set_defaults(func=cmd_review)
 
@@ -562,7 +597,22 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return int(args.func(args))
+    try:
+        if args.command == "docs" and (REPO_ROOT / ".runtime/node.json").exists():
+            managed = Environment(REPO_ROOT)
+            if Path(sys.executable).absolute() != managed.python.absolute():
+                return subprocess.call([str(managed.python), str(Path(__file__).resolve()), *(argv if argv is not None else sys.argv[1:])], env=managed.environment())
+            os.environ.update(managed.environment())
+        if args.command not in ("install", "update", "doctor", "exec", "docs"):
+            managed = Environment(REPO_ROOT)
+            managed.require_ready()
+            if Path(sys.executable).absolute() != managed.python.absolute():
+                return subprocess.call([str(managed.python), str(Path(__file__).resolve()), *(argv if argv is not None else sys.argv[1:])], env=managed.environment())
+            os.environ.update(managed.environment())
+        return int(args.func(args))
+    except (SetupError, OSError, subprocess.SubprocessError) as exc:
+        print(f"Setup/command failed: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

@@ -1,3 +1,7 @@
+import { useReviewBusy } from '../api/reviewGuard'
+import { loadExportPreview, type ExportPreviewData } from '../api/client'
+import { ExportPreview } from './ExportPreview'
+import { undoLastAction } from '../api/client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EvidenceItem, EnrichedProposal, ExportResult, ReviewProgress, RunData } from '../types'
 import { RunSummaryPanel } from './RunSummaryPanel'
@@ -10,8 +14,10 @@ import { useReviewKeyboardShortcuts } from '../hooks/useReviewKeyboardShortcuts'
 import { api } from '../api/client'
 import type { LeftPaneMode } from './ProposalQueue'
 import type { ReviewFilter, SelectedReviewCell } from './ReviewTableView'
+import { findNearbyPendingProposal } from './reviewNavigation'
 
 interface Props {
+  onRunCreated?: (run: RunData) => void
   run: RunData
   outputDir: string
 }
@@ -57,7 +63,7 @@ function storeValue(key: string, value: string | number) {
 
 function KeyboardHelpModal({ onClose }: { onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-xs" onClick={onClose}>
       <div className="w-[420px] space-y-4 rounded-[28px] border border-slate-200 bg-white p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
         <h2 className="text-sm font-semibold text-slate-900">Keyboard shortcuts</h2>
         <table className="w-full text-xs text-slate-700">
@@ -99,7 +105,7 @@ function DiagnosticsDrawer({
   onClose: () => void
 }) {
   return (
-    <div className="fixed inset-0 z-40 bg-slate-950/30 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-40 bg-slate-950/30 backdrop-blur-xs" onClick={onClose}>
       <div
         className="ml-auto flex h-full w-full max-w-4xl flex-col overflow-hidden border-l border-slate-200 bg-white shadow-2xl"
         onClick={(event) => event.stopPropagation()}
@@ -121,7 +127,7 @@ function DiagnosticsDrawer({
   )
 }
 
-export function ReviewWorkspace({ run, outputDir }: Props) {
+export function ReviewWorkspace({ run, outputDir, onRunCreated }: Props) {
   const layoutRef = useRef<HTMLDivElement | null>(null)
   const [selectedProposalId, setSelectedProposalId] = useState<string | null>(null)
   const [selectedProposalIds, setSelectedProposalIds] = useState<string[]>([])
@@ -138,10 +144,19 @@ export function ReviewWorkspace({ run, outputDir }: Props) {
   const [visibleProposalOrder, setVisibleProposalOrder] = useState<string[]>([])
   const [reviewProgress, setReviewProgress] = useState<ReviewProgress | null>(null)
   const [decisionVersion, setDecisionVersion] = useState(0)
-  const [leftPaneWidth, setLeftPaneWidth] = useState(() => readStoredNumber('papersToTable.review.leftPaneWidth', 340))
-  const [rightPaneWidth, setRightPaneWidth] = useState(() => readStoredNumber('papersToTable.review.rightPaneWidth', 430))
+  const [leftPaneWidth, setLeftPaneWidth] = useState(() => readStoredNumber('papersToTable.review.leftPaneWidth', Math.round(window.innerWidth * .24)))
+  const [rightPaneWidth, setRightPaneWidth] = useState(() => readStoredNumber('papersToTable.review.rightPaneWidth', Math.round(window.innerWidth * .42)))
   const [resizeTarget, setResizeTarget] = useState<ResizeTarget>(null)
   const [focusEditSignal, setFocusEditSignal] = useState(0)
+  useEffect(() => { setFocusEditSignal(0) }, [selectedProposalId])
+  const [rerunDialog, setRerunDialog] = useState(false)
+  const [rerunConfig, setRerunConfig] = useState('')
+  const [rerunning, setRerunning] = useState(false)
+  const [search, setSearch] = useState('')
+  const [focusEvidence, setFocusEvidence] = useState(false)
+  const [exportPreview, setExportPreview] = useState<ExportPreviewData | null>(null)
+  const [exportVersion, setExportVersion] = useState(-1)
+  const reviewBusy = useReviewBusy()
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const [exportResult, setExportResult] = useState<ExportResult | null>(null)
@@ -191,16 +206,16 @@ export function ReviewWorkspace({ run, outputDir }: Props) {
   }, [decisionVersion, loadProposalList])
 
   const navigationProposals = useMemo(() => {
-    if (visibleProposalOrder.length === 0) return proposalList
+    if (visibleProposalOrder.length === 0) return []
     const proposalById = new Map(proposalList.map((proposal) => [proposal.proposal_id, proposal]))
     const ordered = visibleProposalOrder
       .map((proposalId) => proposalById.get(proposalId))
       .filter((proposal): proposal is EnrichedProposal => !!proposal)
-    return ordered.length > 0 ? ordered : proposalList
+    return ordered
   }, [proposalList, visibleProposalOrder])
   const currentIndex = navigationProposals.findIndex((proposal) => proposal.proposal_id === selectedProposalId)
-  const currentProposal = proposalList.find((proposal) => proposal.proposal_id === selectedProposalId) ?? null
-  const selectedProposals = proposalList.filter((proposal) => selectedProposalIds.includes(proposal.proposal_id))
+  const currentProposal = navigationProposals.find((proposal) => proposal.proposal_id === selectedProposalId) ?? null
+  const selectedProposals = navigationProposals.filter((proposal) => selectedProposalIds.includes(proposal.proposal_id))
   const actionableTotal = reviewProgress?.total_proposals ?? proposalList.length
   const actionableReviewed = reviewProgress?.reviewed ?? proposalList.filter((proposal) => proposal.latest_decision).length
   const actionablePending = Math.max(actionableTotal - actionableReviewed, 0)
@@ -224,7 +239,7 @@ export function ReviewWorkspace({ run, outputDir }: Props) {
   }
 
   function recordQuickDecision(decision: 'accepted' | 'rejected') {
-    if (!selectedProposalId) return
+    if (!selectedProposalId || !currentProposal) return
     api.recordDecision(run.run_id, selectedProposalId, { decision }, outputDir)
       .then(() => handleDecisionRecorded({ autoAdvance: true }))
       .catch((err) => { setWorkspaceError(err instanceof Error ? err.message : String(err)) })
@@ -394,8 +409,10 @@ export function ReviewWorkspace({ run, outputDir }: Props) {
     setExporting(true)
     setExportError(null)
     try {
-      const result = await api.triggerExport(run.run_id, outputDir)
+      const result = await api.triggerExport(run.run_id, outputDir, undefined, exportPreview?.revision)
+      setExportVersion(decisionVersion)
       setExportResult(result)
+      setExportPreview(null)
     } catch (error) {
       setExportError(error instanceof Error ? error.message : String(error))
     } finally {
@@ -404,8 +421,8 @@ export function ReviewWorkspace({ run, outputDir }: Props) {
   }
 
   return (
-    <div className="flex h-[calc(100vh-73px)] min-h-0 flex-col bg-slate-100 px-3 pb-3 pt-3" data-testid="review-workspace">
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div className="flex h-[calc(100vh-73px)] min-h-0 flex-col bg-slate-100 px-3 pb-3 pt-3" data-evidence-focus={focusEvidence} data-testid="review-workspace">
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
         <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-3" data-testid="review-toolbar">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
@@ -441,12 +458,19 @@ export function ReviewWorkspace({ run, outputDir }: Props) {
                 Diagnostics
               </button>
               <button
-                onClick={handleExport}
-                disabled={exporting}
+                onClick={async () => { try { setExportError(null); setExportPreview(await loadExportPreview(run.run_id, outputDir)) } catch (err) { setExportError(String(err)) } }}
+                disabled={exporting || reviewBusy}
                 className="rounded-lg bg-slate-950 px-3 py-1.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
               >
                 {exporting ? 'Exporting…' : 'Export reviewed workbook'}
               </button>
+              <button disabled={reviewBusy} className="rounded-lg border px-3 py-1.5 text-sm" onClick={async () => {
+                try { await undoLastAction(run.run_id, outputDir); setExportResult(null); handleDecisionRecorded(); }
+                catch (error) { setWorkspaceError(String(error)) }
+              }}>Undo last action</button>
+              <button disabled={reviewBusy || rerunning || !selectedProposals.length || selectedProposals.some(p => p.review_bucket === 'diagnostic' || (p.latest_decision && p.latest_decision.decision !== 'rejected'))} onClick={() => setRerunDialog(true)} className="rounded border px-2 py-1 text-sm disabled:opacity-50">Rerun selected cells</button>
+              <input aria-label="Search proposals" placeholder="Search papers, fields, values" value={search} onChange={e => { setSearch(e.target.value); setSelectedProposalIds([]) }} className="rounded border px-2 py-1 text-sm" />
+              <button onClick={() => setFocusEvidence(value => !value)} className="rounded border px-2 py-1 text-sm">{focusEvidence ? 'Back to review' : 'Focus evidence'}</button>
               <button onClick={() => setShowHelp(true)} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-500 hover:bg-slate-50" title="Keyboard shortcuts (?)">
                 ?
               </button>
@@ -454,11 +478,24 @@ export function ReviewWorkspace({ run, outputDir }: Props) {
           </div>
         </div>
 
+        {rerunDialog && <div role="dialog" data-review-dialog aria-label="Rerun selected cells" className="absolute inset-6 z-50 space-y-4 rounded-xl border bg-white p-6">
+          <h2>Rerun {selectedProposals.length} selected cells</h2>
+          <p>A new linked run will preserve accepted values and extract only this selection. The current run will remain unchanged.</p>
+          <label>Optional JSON configuration file<input value={rerunConfig} onChange={e => setRerunConfig(e.target.value)} className="block rounded border p-2" /></label>
+          {workspaceError && <p role="alert">{workspaceError}</p>}
+          <button disabled={rerunning} onClick={async () => { setRerunning(true); setWorkspaceError(null); try {
+            const child = await api.rerunSelected(run.run_id, selectedProposals.map(p => p.proposal_id), outputDir, rerunConfig)
+            setRerunDialog(false); onRunCreated?.(child)
+          } catch (error) { setWorkspaceError(String(error)) } finally { setRerunning(false) } }}>Create linked run</button>
+          <button disabled={rerunning} onClick={() => setRerunDialog(false)}>Cancel</button>
+        </div>}
+        {exportPreview && <ExportPreview preview={exportPreview} busy={exporting} error={exportError} onConfirm={() => void handleExport()} onCancel={() => setExportPreview(null)} />}
         {(exportError || exportResult) && (
           <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-xs" data-testid="export-status">
-            {exportError && <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700"><strong>Export failed:</strong> {exportError}</div>}
+            {exportError && !exportPreview && <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700"><strong>Export failed:</strong> {exportError}</div>}
             {exportResult && (
               <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-800">
+                {exportVersion !== decisionVersion && <strong>This export predates the latest review changes. Export again to include them.</strong>}
                 <span>Export completed at {new Date(exportResult.exported_at).toLocaleString()} with {exportResult.accepted_changes_count} accepted change(s).</span>
                 <a href={api.getWorkbookDownloadUrl(run.run_id, outputDir)} className="rounded-xl border border-emerald-200 bg-white px-3 py-1.5 font-semibold text-emerald-800">Workbook</a>
                 <a href={api.getAuditLogDownloadUrl(run.run_id, outputDir)} className="rounded-xl border border-emerald-200 bg-white px-3 py-1.5 font-semibold text-emerald-800">Audit log</a>
@@ -475,8 +512,8 @@ export function ReviewWorkspace({ run, outputDir }: Props) {
         )}
 
         <div ref={layoutRef} className="flex min-h-0 flex-1 overflow-hidden">
-            <div className="flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-slate-50" style={{ width: leftPaneWidth }}>
-              <ProposalQueue
+            <div className="flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-slate-50" data-review-queue style={{ width: leftPaneWidth }}>
+              <ProposalQueue search={search}
                 runId={run.run_id}
                 outputDir={outputDir}
                 selectedProposalId={selectedProposalId}
@@ -493,9 +530,9 @@ export function ReviewWorkspace({ run, outputDir }: Props) {
               />
             </div>
 
-            <div role="separator" aria-orientation="vertical" aria-label="Resize proposal queue" onMouseDown={() => setResizeTarget('left')} className={`w-1 shrink-0 cursor-col-resize border-r border-slate-200 bg-slate-100 transition hover:bg-slate-300 ${resizeTarget === 'left' ? 'bg-slate-400' : ''}`} />
+            <div role="separator" aria-orientation="vertical" tabIndex={0} aria-valuemin={220} aria-valuemax={700} aria-valuenow={leftPaneWidth} onKeyDown={e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); setLeftPaneWidth(w => Math.max(220, Math.min(700, w + (e.key === 'ArrowRight' ? 20 : -20)))) } }} aria-label="Resize proposal queue" onMouseDown={() => setResizeTarget('left')} className={`w-1 shrink-0 cursor-col-resize border-r border-slate-200 bg-slate-100 transition hover:bg-slate-300 ${resizeTarget === 'left' ? 'bg-slate-400' : ''}`} />
 
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white">
+            <div data-review-detail className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white">
               <div className="min-h-0 flex-1 overflow-hidden">
                 <ProposalDetailPane proposalId={selectedProposalId} selectedCell={selectedCell} runId={run.run_id} outputDir={outputDir} selectedEvidenceId={selectedEvidenceId} onEvidenceSelect={handleEvidenceSelect} detailsOpen={detailDisclosureOpen} diagnosticsOpen={proposalDiagnosticsOpen} onDetailsOpenChange={setDetailDisclosureOpen} onDiagnosticsOpenChange={setProposalDiagnosticsOpen} key={`${selectedProposalId ?? selectedCell?.rowId ?? 'none'}-${selectedCell?.columnName ?? ''}-${decisionVersion}`} />
               </div>
@@ -505,20 +542,26 @@ export function ReviewWorkspace({ run, outputDir }: Props) {
                   runId={run.run_id}
                   outputDir={outputDir}
                   onApplied={() => {
-                    setSelectedProposalIds([])
-                    setSelectedProposalId(null)
+                    const nextProposal = findNearbyPendingProposal(
+                      navigationProposals,
+                      selectedProposalIds,
+                      selectedProposalId,
+                    )
+                    setSelectedProposalIds(nextProposal ? [nextProposal.proposal_id] : [])
+                    setSelectedProposalId(nextProposal?.proposal_id ?? null)
+                    setSelectedCell(null)
                     setDecisionVersion((version) => version + 1)
                   }}
                   onClear={() => handleProposalSelectionChange([], null)}
                 />
               ) : currentProposal && (
-                <ReviewActionArea proposal={currentProposal} runId={run.run_id} outputDir={outputDir} onDecisionRecorded={handleDecisionRecorded} onNext={goNext} onPrev={goPrev} visibleProposals={navigationProposals} focusEditSignal={focusEditSignal} />
+                <ReviewActionArea key={`${outputDir}:${run.run_id}:${currentProposal.proposal_id}`} proposal={currentProposal} runId={run.run_id} outputDir={outputDir} onDecisionRecorded={handleDecisionRecorded} onNext={goNext} onPrev={goPrev} visibleProposals={navigationProposals} focusEditSignal={focusEditSignal} />
               )}
             </div>
 
-            <div role="separator" aria-orientation="vertical" aria-label="Resize evidence panel" onMouseDown={() => setResizeTarget('right')} className={`w-1 shrink-0 cursor-col-resize border-l border-slate-200 bg-slate-100 transition hover:bg-slate-300 ${resizeTarget === 'right' ? 'bg-slate-400' : ''}`} />
+            <div role="separator" aria-orientation="vertical" tabIndex={0} aria-valuemin={300} aria-valuemax={1000} aria-valuenow={rightPaneWidth} onKeyDown={e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); setRightPaneWidth(w => Math.max(300, Math.min(1000, w + (e.key === 'ArrowLeft' ? 20 : -20)))) } }} aria-label="Resize evidence panel" onMouseDown={() => setResizeTarget('right')} className={`w-1 shrink-0 cursor-col-resize border-l border-slate-200 bg-slate-100 transition hover:bg-slate-300 ${resizeTarget === 'right' ? 'bg-slate-400' : ''}`} />
 
-            <div className="flex min-h-0 shrink-0 flex-col overflow-hidden border-l border-slate-200 bg-white" style={{ width: rightPaneWidth }}>
+            <div className="flex min-h-0 shrink-0 flex-col overflow-hidden border-l border-slate-200 bg-white" data-review-pdf style={{ width: rightPaneWidth }}>
               <EvidenceViewer runId={run.run_id} pdfId={currentPdfId} evidence={selectedEvidence} evidenceList={currentEvidenceList} selectedEvidenceId={selectedEvidenceId} activeEvidenceIndex={activeEvidenceIndex} onSelectEvidence={handleEvidenceSelect} outputDir={outputDir} />
             </div>
           </div>

@@ -1,6 +1,9 @@
 from __future__ import annotations
+from _security import spreadsheet_csv, atomic_json
 
 import csv
+import io
+from path_policy import contained, no_links, atomic_write, publish
 import hashlib
 import json
 import math
@@ -27,7 +30,7 @@ MAIN_COMPAT_SOURCE_TYPES = {
 EXTRACTION_DIRNAME = "extraction"
 HUMAN_REVIEW_DIRNAME = "human_review"
 
-DECISIONS = {"accepted", "accepted_with_edit", "rejected", "confirmed_no_data"}
+DECISIONS = {"reopened", "accepted", "accepted_with_edit", "rejected", "confirmed_no_data"}
 ACCEPTED_DECISIONS = {"accepted", "accepted_with_edit"}
 
 PROPOSAL_STATUSES = {
@@ -84,15 +87,15 @@ def is_non_empty(value: Any) -> bool:
 
 
 def read_json(path: Path) -> Any:
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(no_links(path).read_text(encoding="utf-8"))
 
 
 def write_json(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    atomic_write(path, (json.dumps(payload, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    no_links(path)
     if not path.exists():
         return []
     rows: list[dict[str, Any]] = []
@@ -109,10 +112,7 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 
 def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    atomic_write(path, "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows).encode("utf-8"))
 
 
 def append_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -123,18 +123,19 @@ def append_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
 
 
 def read_csv(path: Path) -> tuple[list[dict[str, str]], list[str]]:
-    with path.open("r", encoding="utf-8-sig", newline="") as handle:
+    from _security import check_table_file
+    check_table_file(path)
+    with no_links(path).open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         return [{key: (value or "") for key, value in row.items()} for row in reader], list(reader.fieldnames or [])
 
 
-def write_csv(path: Path, rows: list[dict[str, Any]], fieldnames: list[str]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames, extrasaction="ignore")
-        writer.writeheader()
-        for row in rows:
-            writer.writerow({field: row.get(field, "") for field in fieldnames})
+def write_csv(path: Path, rows: list[dict[str, Any]], fieldnames: list[str], *, replace_hash=None) -> Path:
+    data, raw = spreadsheet_csv(rows, fieldnames)
+    actual = publish(path, data, replace_hash)
+    raw['spreadsheet_sha256'] = hashlib.sha256(data).hexdigest()
+    atomic_json(actual.with_suffix(actual.suffix + '.raw.json'), raw)
+    return actual
 
 
 def safe_filename(value: str, fallback: str = "asset") -> str:
@@ -143,11 +144,11 @@ def safe_filename(value: str, fallback: str = "asset") -> str:
 
 
 def extraction_dir(run_dir: Path) -> Path:
-    return run_dir / EXTRACTION_DIRNAME
+    return contained(run_dir, EXTRACTION_DIRNAME)
 
 
 def human_review_dir(run_dir: Path) -> Path:
-    return run_dir / HUMAN_REVIEW_DIRNAME
+    return contained(run_dir, HUMAN_REVIEW_DIRNAME)
 
 
 def review_input_path(run_dir: Path) -> Path:
@@ -187,10 +188,7 @@ def reviewer_summary_path(run_dir: Path) -> Path:
 
 
 def resolve_input_path(run_dir: Path, path_value: str) -> Path:
-    path = Path(path_value)
-    if path.is_absolute():
-        return path.resolve()
-    return (run_dir / path).resolve()
+    return contained(run_dir, path_value)
 
 
 def output_table_name(run_dir: Path, payload: dict[str, Any] | None = None) -> str:
@@ -203,12 +201,7 @@ def output_table_name(run_dir: Path, payload: dict[str, Any] | None = None) -> s
 
 
 def filled_table_path(run_dir: Path, payload: dict[str, Any] | None = None) -> Path:
-    payload = payload or {}
-    requested_path = str(payload.get("output_table_path") or "").strip()
-    if requested_path:
-        path = Path(requested_path)
-        return path.resolve() if path.is_absolute() else (run_dir / path).resolve()
-    return run_dir / output_table_name(run_dir, payload)
+    return contained(run_dir, "exports/" + output_table_name(run_dir, payload))
 
 
 def reviewed_table_name(run_dir: Path, payload: dict[str, Any] | None = None) -> str:
@@ -220,15 +213,7 @@ def reviewed_table_name(run_dir: Path, payload: dict[str, Any] | None = None) ->
 
 
 def reviewed_table_path(run_dir: Path, payload: dict[str, Any] | None = None) -> Path:
-    payload = payload or {}
-    requested_path = str(payload.get("output_table_path") or "").strip()
-    if requested_path:
-        filled_path = filled_table_path(run_dir, payload)
-        filled_stem = filled_path.stem
-        if filled_stem.endswith("_filled"):
-            filled_stem = filled_stem[: -len("_filled")]
-        return filled_path.with_name(f"{filled_stem}_reviewed.csv")
-    return run_dir / reviewed_table_name(run_dir, payload)
+    return contained(run_dir, "exports/" + reviewed_table_name(run_dir, payload))
 
 
 def load_review_input(run_dir: Path) -> dict[str, Any]:
@@ -409,5 +394,8 @@ def latest_decisions(decisions: list[dict[str, Any]]) -> dict[str, dict[str, Any
     for decision in decisions:
         proposal_id = str(decision.get("proposal_id") or "")
         if proposal_id:
-            latest[proposal_id] = decision
+            if decision.get("decision") == "reopened":
+                latest.pop(proposal_id, None)
+            else:
+                latest[proposal_id] = decision
     return latest

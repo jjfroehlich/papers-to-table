@@ -3,6 +3,7 @@ summaries, recomputation, warning categories, confirmed-no-data semantics,
 bulk-accept gating, and export candidates (T080).
 """
 from __future__ import annotations
+import os
 
 import pathlib
 from datetime import datetime, timezone
@@ -81,6 +82,10 @@ def _make_run(tmp_path: pathlib.Path) -> tuple[pathlib.Path, str]:
         "proposals_reviewed": 0,
         "warnings": [],
     }
+    from backend.app.input_snapshots import copy_inputs
+    from backend.app._security import sha256
+    source=tmp_path/'test_table.csv';source.write_text('Title,Outcome\nTest,\n',encoding='utf-8')
+    copy_inputs(run_dir,[{'resource_id':'table_path','source':str(source),'size':source.stat().st_size,'sha256':sha256(source)}])
     write_json(run_dir / "run.json", run_data)
     return run_dir, run_id
 
@@ -98,6 +103,13 @@ def _make_proposal(
     reason_codes: list[str] | None = None,
     proposed_value: str = "test_value",
 ) -> ProposalRecord:
+    from backend.app._security import sha256
+    manifest=read_json(run_dir/'inputs/resources.json')
+    resource='pdf:'+pdf_id
+    if resource not in {row['resource_id'] for row in manifest['resources']}:
+        path=run_dir/'inputs/resources'/f'{pdf_id}.pdf';path.write_bytes(b'%PDF-1.4\nfixture')
+        manifest['resources'].append({'resource_id':resource,'path':path.relative_to(run_dir).as_posix(),'size':path.stat().st_size,'sha256':sha256(path)})
+        write_json(run_dir/'inputs/resources.json',manifest)
     cell_id = generate_cell_id(row_id, column_name)
     proposal_id = generate_proposal_id(run_id, cell_id)
     p = ProposalRecord(
@@ -1091,7 +1103,23 @@ class TestExportCandidates:
 @pytest.fixture
 def client():
     from backend.app.main import app
-    return TestClient(app)
+    class ApprovedSessionClient(TestClient):
+        def request(self, method, url, **kwargs):
+            from urllib.parse import urlsplit, parse_qs, urlencode, urlunsplit
+            u=urlsplit(str(url));query=parse_qs(u.query);path=u.path
+            if 'output_dir' in query:
+                root=app.state.authority.register_root(query.pop('output_dir')[0])
+                parts=path.split('/')
+                if len(parts)>3 and parts[2]=='runs':
+                    parts[3]=app.state.authority.register_run(root,parts[3]);path='/'.join(parts)
+                query['root_handle']=[root]
+                url=urlunsplit((u.scheme,u.netloc,path,urlencode(query,doseq=True),''))
+            headers=dict(kwargs.pop('headers',{}) or {})
+            if method.upper()=='POST' and hasattr(self,'revision'):headers['If-Match']=self.revision
+            response=super().request(method,url,headers=headers,**kwargs)
+            if response.is_success and response.headers.get('X-Decision-Revision'):self.revision=response.headers['X-Decision-Revision']
+            return response
+    return ApprovedSessionClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 1234), headers={"Authorization": "Bearer " + os.environ["PAPER_APP_SESSION_TOKEN"]})
 
 
 @pytest.fixture
@@ -1445,7 +1473,7 @@ class TestAbortAPI:
         run_json["status"] = RunStatus.running.value
         write_json(run_dir / "run.json", run_json)
 
-        async def fake_abort_run(requested_run_id: str) -> bool:
+        async def fake_abort_run(requested_run_id: str, output_dir: str) -> bool:
             return requested_run_id == run_id
 
         monkeypatch.setattr("backend.app.api.routers.runs.get_run_executor", lambda: type("Executor", (), {"abort": staticmethod(fake_abort_run)})())
@@ -1461,10 +1489,10 @@ class TestAbortAPI:
         run_json["status"] = RunStatus.running.value
         write_json(run_dir / "run.json", run_json)
 
-        async def fake_abort_run(_requested_run_id: str) -> bool:
+        async def fake_abort_run(_requested_run_id: str, output_dir: str) -> bool:
             return False
 
-        async def fake_is_active(_requested_run_id: str) -> bool:
+        async def fake_is_active(_requested_run_id: str, output_dir: str) -> bool:
             return False
 
         monkeypatch.setattr(
@@ -1534,3 +1562,27 @@ class TestExportCandidatesAPI:
         data = candidates_resp.json()
         assert data["count"] == 1
         assert data["candidates"][0]["proposal_id"] == proposal_id
+
+
+def test_revision_conflict_preserves_first_session_decision(tmp_path,monkeypatch):
+    import secrets,json
+    from fastapi.testclient import TestClient
+    from backend.app.api.app_factory import create_app
+    run,run_id=_make_run(tmp_path)
+    proposal=_make_proposal(run,run_id,'paper','row','Outcome')
+    token=secrets.token_urlsafe(32)
+    monkeypatch.setenv('PAPER_APP_SESSION_TOKEN',token)
+    monkeypatch.setenv('PAPER_APP_CORS_ORIGINS','http://127.0.0.1:5173')
+    monkeypatch.setenv('PAPER_APP_APPROVED_ROOTS',json.dumps([str(tmp_path)]))
+    app=create_app();registry=app.state.authority;handle=registry.register_run(next(iter(registry.roots)),run_id)
+    path='/api/runs/'+handle+'/proposals/'+proposal.proposal_id+'/decision'
+    with TestClient(app,base_url='http://127.0.0.1:8000',client=('127.0.0.1',1234)) as c:
+        c.headers['Authorization']='Bearer '+token
+        initial=c.get('/api/runs/'+handle+'/proposals')
+        revision=initial.headers['x-decision-revision']
+        first=c.post(path,json={'decision':'accepted','reviewer':'first'},headers={'If-Match':revision})
+        assert first.status_code==200,first.text
+        saved=(run/'review/decisions.jsonl').read_bytes()
+        second=c.post(path,json={'decision':'rejected','reviewer':'second'},headers={'If-Match':revision})
+        assert second.status_code==409,second.text
+        assert (run/'review/decisions.jsonl').read_bytes()==saved

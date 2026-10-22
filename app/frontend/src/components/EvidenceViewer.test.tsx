@@ -332,7 +332,7 @@ describe('EvidenceViewer', () => {
       />
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next evidence' }))
     expect(onSelectEvidence).toHaveBeenCalledWith('ev2')
   })
 

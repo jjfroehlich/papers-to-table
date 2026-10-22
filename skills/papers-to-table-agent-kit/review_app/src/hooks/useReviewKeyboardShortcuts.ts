@@ -1,3 +1,4 @@
+import { reviewIsBusy } from '../api/reviewGuard'
 import { useEffect, useCallback } from 'react'
 
 interface Props {
@@ -25,7 +26,7 @@ export function useReviewKeyboardShortcuts({
 }: Props) {
   const handleKey = useCallback(
     (e: KeyboardEvent) => {
-      if (!enabled) return
+      if (!enabled || e.repeat || reviewIsBusy() || document.querySelector('[data-review-dialog], [data-review-editor]')) return
       // Skip if focus is inside an input/textarea/select
       const target = e.target as HTMLElement | null
       const tag = target?.tagName

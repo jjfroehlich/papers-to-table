@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ._security import write_spreadsheet_csv, safe_id, no_links, owned_reference
 
 import csv
 import json
@@ -178,7 +179,7 @@ def _jsonl_rows(path: Path) -> list[dict[str, Any]]:
     if not path.exists():
         return []
     rows: list[dict[str, Any]] = []
-    with path.open("r", encoding="utf-8") as handle:
+    with no_links(path).open("r", encoding="utf-8") as handle:
         for line in handle:
             if line.strip():
                 payload = json.loads(line)
@@ -188,24 +189,18 @@ def _jsonl_rows(path: Path) -> list[dict[str, Any]]:
 
 
 def _write_csv(path: Path, rows: list[dict[str, Any]], fieldnames: list[str]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames, extrasaction="ignore")
-        writer.writeheader()
-        for row in rows:
-            writer.writerow({field: _stringify(row.get(field)) for field in fieldnames})
+    write_spreadsheet_csv(path, rows, fieldnames)
 
 
 def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
+    with no_links(path).open("w", encoding="utf-8", newline="\n") as handle:
         for row in rows:
             handle.write(_json_compact(row) + "\n")
 
 
 def _safe_stem(value: str) -> str:
-    stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", value.strip())
-    return stem.strip("._") or "unknown"
+    return safe_id(value)
 
 
 def _replicate_context(row: dict[str, str]) -> dict[str, Any]:
@@ -497,14 +492,14 @@ def write_proposal_tables(experiment_dir: Path) -> dict[str, Any]:
         context = _replicate_context(replicate)
         app_run_path_raw = replicate.get("main_app_run_path") or ""
         if app_run_path_raw:
-            app_run_path = Path(app_run_path_raw)
+            app_run_path = owned_reference(experiment_dir,app_run_path_raw)
             proposals_path = app_run_path / "proposals" / "proposals.jsonl"
             if proposals_path.is_file():
                 for proposal in _jsonl_rows(proposals_path):
                     proposal_rows.append(_proposal_row(context, proposal, proposals_path, app_run_path))
 
         eval_summary_path = replicate.get("eval_summary_path") or ""
-        scored_path = Path(eval_summary_path).parent / "scored_cells.jsonl" if eval_summary_path else Path()
+        scored_path = owned_reference(experiment_dir,eval_summary_path).parent / "scored_cells.jsonl" if eval_summary_path else Path()
         if scored_path.is_file():
             for cell in _jsonl_rows(scored_path):
                 scored_rows.append(_scored_cell_row(context, cell, scored_path, eval_summary_path))

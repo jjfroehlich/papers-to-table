@@ -5,6 +5,8 @@ T097 (unsupported-feature warnings), T098 (audit log),
 T099 (diagnostics JSON + completed-with-warnings).
 """
 from __future__ import annotations
+from .input_snapshots import resource_path
+from ._security import literal_xlsx, literal_worksheet, atomic_json
 
 import pathlib
 from datetime import datetime, timezone
@@ -156,7 +158,7 @@ def generate_xlsx_export(
     # Build a map: (row_index, column_name) → export_value from candidates
     # To do this, we need to recover row_index from row_id.  We load the
     # source table, recompute row_id for each row, and build the mapping.
-    from .ids import generate_row_id
+    from .ids import row_id_for_run
 
     source_path = pathlib.Path(source_table_path)
     df = load_table(str(source_path))
@@ -164,7 +166,7 @@ def generate_xlsx_export(
     row_id_to_index: dict[str, int] = {}
     for i in range(len(df)):
         title = str(df.iloc[i].get("Title", "") if "Title" in df.columns else "")
-        rid = generate_row_id(i, title)
+        rid = row_id_for_run(run_dir, i, title)
         row_id_to_index[rid] = i
 
     synthetic_rows: dict[int, dict[str, object]] = {}
@@ -186,7 +188,7 @@ def generate_xlsx_export(
         if "DOI" in row:
             row["DOI"] = str(metadata.get("doi") or "")
         synthetic_rows[row_index] = row
-        row_id_to_index[generate_row_id(row_index, str(row.get("Title", "")))] = row_index
+        row_id_to_index[row_id_for_run(run_dir, row_index, str(row.get("Title", "")))] = row_index
 
     # Map: (row_index, column_name) → export_value
     changes: dict[tuple[int, str], str] = {}
@@ -256,16 +258,24 @@ def generate_xlsx_export(
         if col_idx is None:
             continue
         cell = out_ws.cell(row=xlsx_row, column=col_idx)
-        cell.value = export_value
+        literal_xlsx(cell,export_value)
         cell.fill = HIGHLIGHT_FILL
 
     # Write to exports/
     exports_dir = run_dir / "exports"
     exports_dir.mkdir(parents=True, exist_ok=True)
-    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     out_path = exports_dir / f"workbook_{ts}.xlsx"
-    out_wb.save(str(out_path))
-    return out_path
+    raw = literal_worksheet(out_ws)
+    raw['original_changes']=[{'row_index':row,'column_name':col,'value':value} for (row,col),value in changes.items()]
+    import io
+    from ._security import publish
+    buffer=io.BytesIO(); out_wb.save(buffer)
+    import hashlib
+    raw["spreadsheet_sha256"]=hashlib.sha256(buffer.getvalue()).hexdigest()
+    actual=publish(out_path,buffer.getvalue())
+    atomic_json(actual.with_suffix(actual.suffix+'.raw.json'), raw)
+    return actual
 
 
 # ---------------------------------------------------------------------------
@@ -289,13 +299,13 @@ def generate_audit_log(
     pre_export_lookup: dict[tuple[str, str], Any] = {}
     try:
         config_snapshot = read_json(run_dir / "config.snapshot.json")
-        source_table_path = config_snapshot.get("table_path")
+        source_table_path = str(resource_path(run_dir, "table_path"))
         if isinstance(source_table_path, str) and source_table_path.strip():
-            from .ids import generate_row_id
+            from .ids import row_id_for_run
             source_df = load_table(source_table_path)
             for i in range(len(source_df)):
                 title = str(source_df.iloc[i].get("Title", "") if "Title" in source_df.columns else "")
-                row_id = generate_row_id(i, title)
+                row_id = row_id_for_run(run_dir, i, title)
                 for column_name in source_df.columns:
                     pre_export_lookup[(row_id, str(column_name))] = source_df.iloc[i].get(column_name)
     except Exception:
@@ -336,9 +346,10 @@ def generate_audit_log(
 
     exports_dir = run_dir / "exports"
     exports_dir.mkdir(parents=True, exist_ok=True)
-    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     audit_path = exports_dir / f"audit_log_{ts}.json"
-    write_json(audit_path, {"generated_at": ts, "entries": records})
+    lineage_path = run_dir / "lineage.json"
+    write_json(audit_path, {"generated_at": ts, "entries": records, **({"lineage": read_json(lineage_path)} if lineage_path.exists() else {})})
     return audit_path
 
 
@@ -438,7 +449,7 @@ def generate_diagnostics(
 
     exports_dir = run_dir / "exports"
     exports_dir.mkdir(parents=True, exist_ok=True)
-    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     diag_path = exports_dir / f"diagnostics_{ts}.json"
     write_json(diag_path, diag)
     return diag_path
@@ -481,18 +492,10 @@ def run_export(
 
     # Resolve source table path
     config_snap_path = run_dir / "config.snapshot.json"
-    table_path: Optional[str] = None
-    if config_snap_path.exists():
-        config_snap = read_json(config_snap_path)
-        table_path = config_snap.get("table_path")
-    if not table_path:
-        input_summary_path = run_dir / "inputs" / "input_summary.json"
-        if input_summary_path.exists():
-            input_summary = read_json(input_summary_path)
-            table_path = input_summary.get("table_path")
-    if not table_path:
-        raise ValueError("Cannot resolve source table path for export.")
+    table_path = str(resource_path(run_dir, "table_path"))
 
+    from ._security import check_table_file
+    check_table_file(table_path)
     # Detect unsupported features (best-effort on XLSX only)
     unsupported_warnings: list[str] = []
     source_path = pathlib.Path(table_path)
@@ -531,7 +534,12 @@ def run_export(
             "and macros are not preserved."
         ),
     }
+    from ._security import sha256
+    from .decision_binding import content_digest
+    decision_log = run_dir / "review/decisions.jsonl"
     run_data["last_export"] = {
+        "decision_revision": sha256(decision_log) if decision_log.exists() else "initial",
+        "content_digest": content_digest(run_dir),
         "exported_at": result["exported_at"],
         "accepted_changes_count": result["accepted_changes_count"],
         "workbook_path": result["workbook_path"],

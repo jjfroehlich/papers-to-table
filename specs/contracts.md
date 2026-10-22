@@ -20,6 +20,8 @@ Current machine-readable schemas:
 - `contracts/schemas/decisions.schema.json`
 - `contracts/schemas/run_summary.schema.json`
 - `contracts/schemas/audit_log.schema.json`
+- `contracts/schemas/input_resources.schema.json`
+- `contracts/schemas/resource_limits.schema.json`
 
 Schemas are versioned contract checks, not examples. Runtime artifacts may carry additional fields, but required fields and enums in schemas must remain truthful.
 
@@ -30,7 +32,21 @@ Current artifact schema tags are canonical names, not compatibility-version lane
 
 Active tooling must reject missing, legacy `.v2`, and unknown values. Archive material may preserve old tags only as historical data.
 
+## Resource and Processing Limits
+
+`resource-limits-v1` is trusted operator configuration, never authority from imported artifacts. Browser launchers supply `PAPER_APP_RESOURCE_LIMITS`; browser-selected config is constrained to these limits. Headless callers may explicitly set `resource_limits`. Unspecified fields use finite defaults in the canonical policy and `resource_limits.schema.json`; unknown versions and nonpositive values fail.
+
+Defaults: 100 MiB/file; 1 GiB and 200 files/upload batch; 2 GiB inputs/run; 1,000 pages/document and 20,000/run; 32 megapixels/render; 20 million extracted characters/document; 5,000 figures/document; 100,000 table rows, 1,000 columns, 2 million populated cells, 1 million characters/cell; XLSX 512 MiB expanded, 10,000 members, 100:1 compression ratio; parser 8 GiB and 600 seconds/document, one worker; generated artifacts 20 GiB/run.
+
+HTTP body accounting precedes multipart materialization and includes chunked requests. Staging uses exclusive files and removes only owned incomplete files. Filesystem-selected inputs use the same file and aggregate input budgets. XLSX preflight counts actual archive expansion and worksheet/shared-string content before workbook loading.
+
+Native PDF parsing/rendering/OCR executes in supervised subprocesses with Windows Job Objects or POSIX memory/CPU/file-size limits. The parent enforces wall time and output accounting, including IPC receive time; failed workers never replace successful parsed output. Missing required isolation is a hard failure. `resource_limit_exceeded` carries `limit`, `observed`, and `maximum`; previous successful outputs remain available. Small configurable limits are used for regression tests, never host exhaustion. Direct table snapshots, provider traces and rendered artifacts use the same checked publication layer. A parser receives only the remaining run-output allowance. Cache copies validate every source path and refuse existing destinations; they never delete an existing successful parse to refresh it.
+
+Shared file reads and publication pin parent directories (Windows handles denying delete sharing; POSIX no-follow directory descriptors). Leaf reads reject links and non-regular files. Exclusive numbered publication and hash-confirmed replacement revalidate their destination. Internal Windows extended-length paths support deep run folders without accepting device paths from artifacts.
+
 ## Run Bundle Directory Contract
+
+Selective child runs include `lineage.json` and a matching `selective_rerun` entry in their resolved configuration. The manifest records version `selective-rerun-v1`, parent run identity/content digest/decision revision, selected row/column/PDF identities, frozen match records, a complete row-index-to-stable-ID map (`row_ids`), and inherited accepted decisions. The map preserves identity even when accepted metadata edits change a title. The content digest binds the lineage manifest as well as inputs and review artifacts. Input resources contain a new baseline table, normalized schema and only selected PDFs. All source rows, including matching-created rows, are retained; only accepted parent values populate the baseline. Child decisions cover only newly extracted selected cells. Parent artifacts are never rewritten by rerun preparation. An optional JSON override may change extraction settings; its selected field names, types and allowed values must remain compatible. The child always uses the parent source schema snapshot.
 
 One main-app run writes one run bundle rooted at `{output_dir}/{run_id}/`. The bundle must be consumable from files alone by the browser UI after reload, eval, optimizer, and audit tooling.
 
@@ -72,6 +88,12 @@ Directory internals may evolve, but downstream tools must keep finding the stabl
 Prepared retrieval indexes are generated run artifacts, not authored inputs. Each index must carry a schema tag, document fingerprint, document identity, retrieval mode, caption/table inclusion policy, typed scoring context, source-grounded retrieval chunks, candidate chunks, chunk counts, and lexical scoring metadata. Consumers must treat mismatched schema, document, mode, inclusion policy, or typed scoring context as invalid rather than silently reusing the index.
 
 ## Stable Identifiers
+
+The canonical filesystem and spreadsheet policy lives in `shared/security.py`; `python scripts/sync_security.py --check` must verify the packaged copies for the main app, Eval, Optimizer and agent kit. Filesystem identifiers use `[A-Za-z0-9][A-Za-z0-9_-]{0,127}` and exclude Windows device names. Artifact paths cannot grant authority; containment and link/junction rejection apply at access time.
+
+Browser output authority uses session-scoped `root_handle` and `run_handle` capabilities. The launcher approves initial roots. Additional folders require prepare/confirm with a 120-second, one-use challenge showing the canonical path and read/write access. Raw `output_dir` API authority is rejected. Identical run IDs in different roots are independent. Restart invalidates handles and challenges; list runs again under an approved root.
+
+Inputs are separately approved and copied into `inputs/resources/`. Resource records bind IDs to contained paths, byte sizes and SHA-256 hashes. Imported config and parsed-document paths cannot redirect PDF, table or schema access. Native PDF opening additionally requires a one-use challenge bound to resource bytes and session; server action provenance is independent of reviewer labels.
 
 Proposal, evidence, decision, eval, and optimizer joins depend on:
 
@@ -141,6 +163,12 @@ Legacy persisted `state` and `support` fields are not part of new proposal recor
 
 ## Review Decision Contract
 
+New records carry `action_id`; undo records also carry `undo_of`. `reopened` is an audit-only decision restoring pending status, not an exportable value. The authoritative main-app log is `review/decisions.jsonl`; per-proposal history files are legacy caches, not decision authority. One action publishes all records by atomic file replacement while retaining prior audit records. Effective state is the last content-bound record per proposal, with `reopened` interpreted as no current decision. Portable decision logs use the same resolution and retain previous records. Unknown decision values must not authorize export.
+
+Undo accepts an action ID only when it is the most recent action and has not itself been undone. Served browser session identity and existing digest/revision guards apply; offline undo checks the local decision stream. A replacement action restores the prior decision or appends `reopened`. No prior workbook is changed. Legacy records without action IDs remain readable but cannot be targeted by session undo.
+
+New decisions carry a versioned substantive content digest covering source hashes, schema, row identities, proposals and evidence. Generation timestamps and review progress do not change it. Persisted unbound or mismatched decisions remain provenance, never acceptance authority. Re-review is required; migration must not assign a fresh digest to old decisions. Served mutations use per-run locking and compare-and-swap revisions; a conflict requires explicit reload and preservation of unsaved decisions.
+
 Review decisions are first-class artifacts in `review/decisions.jsonl`. Valid decisions are:
 
 - `accepted`
@@ -163,6 +191,10 @@ An explicit multi-selection bulk decision accepts only proposal IDs selected in 
 
 ## Export Contract
 
+`GET /api/runs/{run_handle}/export-preview` returns changes with before/after values, review counts, preserved populated baseline values, destination and fidelity warnings. The response revision must be supplied as `If-Match` on export; clients must not replace this token with a newer revision automatically. Preview and export use the same accepted-only effective decision resolution. A 409 conflict requires refreshing the preview. Partial-review export remains explicit. Portable served review exposes `/api/export-preview`; offline preview precedes decision download.
+
+Spreadsheet exports treat all untrusted text, including headers, as literals. XLSX strings use explicit text cell types. CSV strings beginning with formula prefixes (`=`, `+`, `-`, `@`) after whitespace/control characters receive an apostrophe; numeric values remain numeric, including negative measurements. Every spreadsheet output has a `.raw.json` companion with `literal-spreadsheet-v1`, original values and transformation metadata. Internal evaluation consumes raw typed values only after checking the companion `spreadsheet_sha256` against the spreadsheet bytes. A missing/mismatched hash is an incomplete or changed export and blocks scoring/appending; preserve the pair and regenerate it from original run JSON. Caught publication errors restore the previous pair. Power loss between the two separate file replacements is detected, not represented as an atomic two-file commit. Source formulas retain the existing handling; this change adds no trusted-formula execution.
+
 Export writes new artifacts under `exports/`. The source workbook is never mutated in place.
 
 Exports include only explicitly accepted changes. Rejected, unreviewed, diagnostic, and confirmed-no-data outcomes are not written as accepted cell values. Audit logs must preserve proposal id, cell id, decision, decision source, exported value when applicable, and auto-accept truth.
@@ -171,7 +203,7 @@ Exports include only explicitly accepted changes. Rejected, unreviewed, diagnost
 
 `skills/papers-to-table-agent-kit/` has a separate authoring contract for external agents that bring their own extraction capability. It is not a main-app run bundle input contract.
 
-Agents author `RUN_DIR/extraction/review_input.json`. It references PDFs, the source table, and schema by path; those inputs are not copied into the run.
+Agents author `RUN_DIR/extraction/review_input.json`. It references PDFs, the source table, and schema by path; approved inputs are copied into the run and described by a complete resource manifest.
 
 `build_review_package.py` derives the default extraction artifacts:
 
@@ -181,9 +213,18 @@ Agents author `RUN_DIR/extraction/review_input.json`. It references PDFs, the so
 - `RUN_DIR/extraction/validation_report.json`
 - `RUN_DIR/extraction/extraction_summary.json`
 
-`finalize_extraction_handoff.py` validates these artifacts and fails handoff on missing outputs, failed validation, generic-rationale warnings, or unjustified reused-evidence warnings. The root filled CSV is agent-extracted and not human-reviewed.
+`finalize_extraction_handoff.py` validates these artifacts and fails handoff on missing outputs, failed validation, generic-rationale warnings, or unjustified reused-evidence warnings. The filled CSV in `exports/` is agent-extracted and not human-reviewed.
 
-After explicit user opt-in, review/export generates:
+The handoff checker reruns authoring and generated validation against current files as well as inspecting the persisted validation report. Unresolved provenance warnings remain blocking even if an older report was successful. Rebuild after correcting authored proposals. Report unresolved blockers without claiming successful completion; a failing checker must not prevent a truthful final response.
+
+Completion depends on output scope and the existing review decision. An explicit `CSV only`/`skip evidence` request permits minimal deliverables without the provenance package or full-package handoff checker; verify table structure, row identities/order, preserved cells, schema values, and requested scope, and disclose omitted provenance and actual review status. This exception does not waive source grounding or schema meaning. For ordinary extraction, require the artifacts above. The portable `SKILL.md` owns baseline authority, preservation rules, evidence requirements, authorization, and the completion-state table. Its workflow-selected references carry the authoring JSON example (`references/extraction_workflow.md`), shared-evidence record mechanics (`references/shared_evidence.md`), and browser/export procedures (`references/review_export_normalization.md`); references/templates defer to the root and are read only when relevant.
+
+`finalize_extraction_handoff.py --review-state` accepts `undecided` (default), `requested`, `declined`, and `completed`. Its JSON always exposes `review_question`; `required_final_prompt` is that exact question only for `undecided`, otherwise null. The exact question is `Do you want to review the results in the browser interface?`. The state argument records the user's existing decision; it does not certify browser availability or completed human review. Undecided review is offered after successful extraction (minimal-output users must be told review needs evidence preparation). Requested review proceeds to setup using existing authorization and returns a verified clickable URL. Declined review is not offered again. Completed review requires inspection of saved decisions and requested exports, accurate reporting of accepted and undecided scope, and the reviewed CSV path when exported. If explicit minimal output excludes the evidence package required by requested browser review, resolve that conflict before dependent package creation.
+
+
+Automatic acceptance in both extraction skills requires user authorization, including standing authorization already given for the current scope; do not ask again when it applies. An unattended run, extraction request, or export request alone does not establish it. Browser setup authorization does not authorize automatic acceptance, and automatically accepted values are not human-reviewed. Preserve supplied schema meaning: wording clarification may restate an explicit definition, but changes to units, categories, thresholds, evidence criteria, target concepts, populations, assay stages, or absence interpretation must be surfaced before dependent extraction. Use an already authorized choice when it covers the change; otherwise obtain the user's decision while continuing independent checks. Preserve originals and document changes in task-specific copies.
+
+After user-authorized review/export, including applicable standing authorization, the corresponding steps generate:
 
 - `RUN_DIR/human_review/index.html`
 - `RUN_DIR/human_review/assets/*`
@@ -206,7 +247,11 @@ Portable CSV schemas accept categorical `allowed_values` as either a JSON-array 
 
 Schema-driven authoring validation requires finite JSON numbers for `number` fields and exact `allowed_values` for categorical fields. `numeric_value_form` is `exact`, `range`, or `approximate`. The `calculation` reason code requires a calculation, `figure_estimate` requires page-specific figure evidence and approximate semantics, and `absence_inference` requires rationale plus structured evidence and routes to attention diagnostics.
 
-Every non-empty proposed value must have at least one structured evidence record and a value-specific rationale. Evidence is tiered for validation and UI labels:
+Identical evidence signatures across different columns of the same row/PDF remain a provenance warning unless every affected proposal has an auditable `evidence_reuse` object. It has exactly four fields: `column_name`, `proposed_value`, and `rationale` must match the current proposal (including value type), and `source_excerpt` must be a nonempty verbatim substring of a page-specific `quote_text`, `table_text`, `caption_text`, or `evidence_text`. Every group member needs a distinct, non-generic rationale explaining its own value and normalization. The agent must verify direct support in the source; arbitrary substrings are not sufficient scientific justification. This lane covers shared textual support only. Do not alter accurate quotations, punctuation, source types, or evidence membership merely to change signatures.
+
+`build_review_package.py` preserves these optional records unchanged in normalized proposals. Both validation modes reject malformed or stale records, including records outside a duplicate group; absent records or non-distinct rationales leave duplicate reuse unresolved and handoff-blocking. Other evidence/schema checks still apply. These deterministic checks validate audit-record consistency, not scientific correctness. Tests must cover legitimate shared support through build and handoff, absent/partial/malformed/stale records, generic or duplicated rationales, generated tampering behind a stale saved report, and all review-state prompt branches.
+
+Every non-empty proposed value must have at least one structured evidence record and a value-specific rationale. Identical evidence sets across columns remain handoff-blocking unless every affected proposal supplies a valid `evidence_reuse` record binding its current column, typed value, rationale, and a verbatim source excerpt to its page-specific evidence, and the grouped rationales are distinct and non-generic. Missing, partial, or stale attestations are not accepted. Accurate quotations and evidence membership must never be altered merely to evade signature matching. Evidence is tiered for validation and UI labels:
 
 - Tier A: `pdf_id` plus `page_number` plus quote/table/caption/evidence text maps to `direct_strong`.
 - Tier B: `pdf_id` plus `page_number` plus exact/approximate bbox regions maps to `direct_strong` or `direct_weak`.
@@ -274,3 +319,7 @@ python scripts/papers_to_table.py verify-contract --run /abs/path/to/run_bundle
 ```
 
 Use `--json` for machine-readable output. The verifier checks required files, JSON-schema shape, and cross-file consistency across proposals, evidence, decisions, and audit logs.
+
+### Portable security metadata
+
+The additive v1 authoring `resources` array contains `resource_id`, relative `path`, integer `size`, and 64-hex `sha256`. Generated review packages carry that array, `data_hashes` for normalized proposal/evidence files, and `run_content_digest` (SHA-256 of canonical sorted compact UTF-8 package JSON excluding the digest itself, review_progress and offline_pdfs). These fields establish integrity, not authority to read external paths. Downloaded `papers_to_table.agent_decisions.v1` objects require the matching `run_content_digest` and `decisions` list. Trusted import validates IDs, decisions and edited-value schema before persistence. Standalone files additionally embed `offline_pdfs` indexed by PDF ID with base64 bytes; that transport field is excluded from the digest because resources already bind PDF bytes. Output locations come only from operator arguments or contained defaults, never imported metadata.

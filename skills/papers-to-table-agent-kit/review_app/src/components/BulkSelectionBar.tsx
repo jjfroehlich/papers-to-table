@@ -25,7 +25,8 @@ export function BulkSelectionBar({ proposals, runId, outputDir, onApplied, onCle
   const [error, setError] = useState<string | null>(null)
   const pendingCount = useMemo(() => proposals.filter((proposal) => !proposal.latest_decision).length, [proposals])
   const reviewedCount = proposals.length - pendingCount
-  const targetCount = replaceExisting ? proposals.length : pendingCount
+  const targets = useMemo(() => proposals.filter(proposal => replaceExisting || !proposal.latest_decision), [proposals, replaceExisting])
+  const targetCount = targets.length
 
   async function applyDecision() {
     if (!pendingDecision || targetCount === 0) return
@@ -34,7 +35,7 @@ export function BulkSelectionBar({ proposals, runId, outputDir, onApplied, onCle
     try {
       await api.bulkDecision(
         runId,
-        proposals.map((proposal) => proposal.proposal_id),
+        targets.map((proposal) => proposal.proposal_id),
         pendingDecision,
         replaceExisting,
         outputDir,
@@ -71,12 +72,12 @@ export function BulkSelectionBar({ proposals, runId, outputDir, onApplied, onCle
       </div>
 
       {pendingDecision && (
-        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+        <div data-review-dialog className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
           <p className="text-xs font-semibold text-amber-900">
             {LABELS[pendingDecision]} {targetCount} selected proposal{targetCount === 1 ? '' : 's'}?
           </p>
           <p className="mt-1 text-xs text-amber-800">
-            This records decision_source=human_bulk_selection. Selected cells without proposals are never included.
+            These decisions will be recorded as a bulk action. Cells without proposals are excluded.
           </p>
           {reviewedCount > 0 && (
             <label className="mt-2 flex items-center gap-2 text-xs font-medium text-amber-900">

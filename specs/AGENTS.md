@@ -8,7 +8,7 @@ Applies to all files under `specs/`. Use this with the root `AGENTS.md`; this fi
 
 Active normative/spec-support files:
 
-- `README.md`: spec-system index, read order, and add/remove/rename rules.
+- `README.md`: spec-system index, reading routes, and add/remove/rename rules.
 - `spec.md`: integrated product and system truth.
 - `architecture.md`: repo layout, boundaries, and integration flow.
 - `contracts.md`: human-readable shared contracts.
@@ -25,12 +25,11 @@ Archive files are historical only. Older compatibility files under `archive/comp
 
 ## Required Workflow
 
-1. Read `README.md`.
-2. Read `spec.md`.
-3. Read the focused owner for the change.
-4. Read `decisions.md` when a durable product or architecture choice is involved.
-5. Read `improvement-ideas.md` and `experiment-results.md` when the work involves extraction quality, runtime, eval, optimizer, benchmark interpretation, or tested ideas.
-6. Read `plan.md` and `tasks.md` only when direction or status matters.
+1. Read the spec that owns the requested change and the affected code or documentation.
+2. Consult `spec.md` for cross-component behavior and `README.md` when ownership is unclear.
+3. Read the relevant parts of `decisions.md` when a durable product or architecture choice is involved.
+4. Read `improvement-ideas.md` and `experiment-results.md` when planning or interpreting experiments.
+5. Read `plan.md` and `tasks.md` only when direction or status matters.
 
 Substantial behavior, architecture, workflow, config, artifact, provider, UI, eval, optimizer, or CLI changes must update `spec.md` plus the focused owner in the same pass, or the final response must state why no spec update was needed.
 
@@ -49,7 +48,7 @@ Substantial behavior, architecture, workflow, config, artifact, provider, UI, ev
 
 ## Conflict Rule
 
-If active specs, code, docs, tests, config examples, screenshots, or run artifacts disagree, identify the owning active spec and either fix the implementation/docs/tests to match it or update the owning spec first if intended behavior changed.
+Resolve disagreements caused by or necessary to the requested change: identify the owning active spec and either fix the implementation/docs/tests to match it or update the owning spec first if intended behavior changed. Report unrelated drift separately.
 
 When a machine-readable schema conflicts with prose, resolve both in the same pass. Schemas own validation shape; prose owns human-readable contract intent.
 
@@ -62,6 +61,8 @@ When a machine-readable schema conflicts with prose, resolve both in the same pa
 
 ## Completion Checklist
 
+Apply this checklist to the affected scope. A localized spec or instruction edit requires focused consistency/link checks and the spec checker; a full installation, provider run, browser review, or export cycle is required only when needed to verify the changed behavior.
+
 - Active specs remain rebuild-grade and agree with each other.
 - Archive files are clearly historical and not required for current behavior.
 - `spec.md` and the focused owner were updated for durable behavior changes, or no spec update was needed.
@@ -69,5 +70,5 @@ When a machine-readable schema conflicts with prose, resolve both in the same pa
 - `tasks.md` contains only current backlog/status and recently verified work.
 - Improvement ideas/results are in the active support ledgers when experiment planning or evidence changed.
 - JSON schemas remain in `contracts/schemas/` and are updated when validation shape changes.
-- Stale paths, provider names, benchmark names, and moved spec links were removed from active files.
+- Stale paths, provider names, benchmark names, and moved spec links were removed from affected active files; unrelated drift was reported.
 - Relevant checks were run, including `python scripts/check_specs.py` for spec/doc-governance changes.

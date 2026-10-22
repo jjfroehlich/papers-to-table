@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ._security import write_spreadsheet_csv
 
 import csv
 import json
@@ -161,30 +162,18 @@ class ResultsWriter:
         return row
 
     def _append_csv(self, row: dict[str, Any]) -> None:
-        if self._csv_fieldnames is None:
-            if self.csv_path.exists():
-                with self.csv_path.open("r", encoding="utf-8", newline="") as handle:
-                    reader = csv.DictReader(handle)
-                    self._csv_fieldnames = list(reader.fieldnames or [])
-            else:
-                self._csv_fieldnames = list(row.keys())
-
-        for key in row:
-            if key not in self._csv_fieldnames:
-                self._csv_fieldnames.append(key)
-
-        existing_rows: list[dict[str, Any]] = []
-        if self.csv_path.exists():
-            with self.csv_path.open("r", encoding="utf-8", newline="") as handle:
-                reader = csv.DictReader(handle)
-                existing_rows = list(reader)
-
-        existing_rows.append({k: row.get(k) for k in self._csv_fieldnames})
-        with self.csv_path.open("w", encoding="utf-8", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=self._csv_fieldnames)
-            writer.writeheader()
-            for existing in existing_rows:
-                writer.writerow(existing)
+        raw_path = self.csv_path.with_suffix(self.csv_path.suffix+'.raw.json')
+        existing_rows = []
+        fields = []
+        if raw_path.exists():
+            from ._security import read_export_companion
+            raw=read_export_companion(self.csv_path)
+            existing_rows=raw['rows'];fields=raw['fields']
+        elif self.csv_path.exists():
+            raise ValueError('Legacy result CSV requires explicit conversion from raw JSON before appending')
+        self._csv_fieldnames=list(dict.fromkeys([*fields,*row.keys()]))
+        existing_rows.append(dict(row))
+        write_spreadsheet_csv(self.csv_path, existing_rows, self._csv_fieldnames)
 
     def _append_jsonl(self, payload: dict[str, Any]) -> None:
         with self.jsonl_path.open("a", encoding="utf-8") as handle:
@@ -192,19 +181,14 @@ class ResultsWriter:
 
     def _write_csv(self, path: Path, rows: list[dict[str, Any]]) -> None:
         if not rows:
-            path.write_text("", encoding="utf-8")
+            write_spreadsheet_csv(path, [], [])
             return
         fieldnames: list[str] = []
         for row in rows:
             for key in row:
                 if key not in fieldnames:
                     fieldnames.append(key)
-        with path.open("w", encoding="utf-8", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=fieldnames)
-            writer.writeheader()
-            for row in rows:
-                writer.writerow({key: row.get(key) for key in fieldnames})
-
+        write_spreadsheet_csv(path, rows, fieldnames)
 
 def load_results_jsonl(experiment_dir: Path) -> list[dict[str, Any]]:
     path = experiment_dir / "results" / "results.jsonl"

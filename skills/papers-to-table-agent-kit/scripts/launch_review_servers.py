@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import secrets
+from path_policy import validate_tree, no_links
 import json
 import os
 import socket
@@ -76,17 +78,19 @@ def launch_review_servers(
     build: bool,
     quiet: bool,
     probe_timeout: float,
+    output_dir: Path | None = None,
 ) -> dict[str, Any]:
     if host not in LOCALHOST_HOSTS:
         raise ValueError("launch_review_servers.py only supports localhost bind addresses.")
 
+    host = "127.0.0.1"
     servers: list[dict[str, Any]] = []
     next_port = start_port
     for run_dir in run_dirs:
-        run_dir = run_dir.resolve()
+        run_dir = validate_tree(run_dir)
         if build:
             build_review_package(run_dir, from_review_input=True, with_review=True)
-        if not review_index_path(run_dir).exists():
+        if not (run_dir / "human_review/review_package.json").exists():
             raise FileNotFoundError(f"human_review/index.html not found for {run_dir}; build review artifacts first.")
 
         port = _available_port(host, next_port)
@@ -106,6 +110,8 @@ def launch_review_servers(
             str(port),
             "--no-open",
         ]
+        if output_dir is not None:
+            command.extend(["--output-dir", str(no_links(output_dir).resolve())])
         if quiet:
             command.append("--quiet")
 
@@ -117,9 +123,13 @@ def launch_review_servers(
         else:
             popen_kwargs["start_new_session"] = True
 
+        token = secrets.token_urlsafe(32)
+        child_env = {**os.environ, "PAPER_REVIEW_SESSION_TOKEN": token, "PAPER_REVIEW_HIDE_SESSION_URL": "1"}
+        no_links(stdout_log); no_links(stderr_log)
         with stdout_log.open("ab") as stdout_handle, stderr_log.open("ab") as stderr_handle:
             process = subprocess.Popen(
                 command,
+                env=child_env,
                 cwd=str(run_dir),
                 stdin=subprocess.DEVNULL,
                 stdout=stdout_handle,
@@ -135,7 +145,7 @@ def launch_review_servers(
             {
                 "run_dir": str(run_dir),
                 "status": status,
-                "review_url": url,
+                "review_url": url + "#session=" + token,
                 "process_id": process.pid,
                 "port": port,
                 "stdout_log": str(stdout_log),
@@ -174,6 +184,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1", help="Bind host. Localhost only.")
     parser.add_argument("--start-port", type=int, default=8761, help="First preferred port. Use 0 for ephemeral ports.")
     parser.add_argument("--build", action="store_true", help="Build human_review artifacts before launching servers.")
+    parser.add_argument("--output-dir", type=Path, help="Operator-selected export directory.")
     parser.add_argument("--quiet", action="store_true", help="Suppress request logs in server output.")
     parser.add_argument("--probe-timeout", type=float, default=8.0, help="Seconds to wait for each server URL to respond.")
     parser.add_argument("--json", action="store_true", help="Print machine-readable launch results.")
@@ -186,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
         build=args.build,
         quiet=args.quiet,
         probe_timeout=args.probe_timeout,
+        output_dir=args.output_dir,
     )
     _print_summary(result, as_json=args.json)
     return 0 if result["ok"] else 1

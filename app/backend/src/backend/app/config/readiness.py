@@ -83,7 +83,7 @@ async def check_readiness(config: RunConfig) -> ReadinessResult:
             )
             r.fail(r.provider_readiness_error)
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
+            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=5.0) as client:
                 resp = await client.get(f'{config.provider.base_url}/v1/models')
                 if resp.status_code != 200:
                     r.fail(

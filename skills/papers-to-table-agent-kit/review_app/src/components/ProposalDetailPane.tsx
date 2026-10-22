@@ -28,14 +28,14 @@ function EvidenceCard({ item, isSelected, onClick }: { item: EvidenceItem; isSel
     <button
       onClick={onClick}
       className={`w-full rounded-lg border px-3 py-2.5 text-left transition ${
-        isSelected ? 'border-amber-300 bg-amber-50 shadow-sm ring-1 ring-amber-100' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+        isSelected ? 'border-amber-300 bg-amber-50 shadow-xs ring-1 ring-amber-100' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
       }`}
     >
       <div className="flex flex-wrap items-center gap-2">
         <EvidenceSourceTag sourceType={item.source_type} />
         {item.page_number != null && <span className="text-[11px] font-medium text-slate-500">p.{item.page_number}</span>}
-        {item.anchor_confidence != null && (
-          <span className="ml-auto text-[11px] font-semibold text-slate-400">{Math.round(item.anchor_confidence * 100)}% confidence</span>
+        {['direct_quote', 'approximate_highlight', 'quote_plus_page'].includes(item.source_type) && (
+          <span title={`Text anchoring score: ${item.anchor_confidence}. Measures locating evidence, not answer correctness.`} className="ml-auto text-[11px] font-semibold text-slate-400">{item.source_type === 'direct_quote' ? 'Exact text match' : item.source_type === 'approximate_highlight' ? 'Approximate text match' : item.source_type === 'quote_plus_page' ? 'Page reference only' : ''}</span>
         )}
       </div>
       {item.quote_text && <p className="mt-2 text-sm leading-6 text-slate-700">“{item.quote_text}”</p>}
@@ -263,7 +263,7 @@ function Disclosure({
   return (
     <details
       {...(isControlled ? { open } : {})}
-      className="group rounded-xl border border-slate-200 bg-white shadow-sm"
+      className="group rounded-xl border border-slate-200 bg-white shadow-xs"
     >
       <summary
         onClick={(event) => {
@@ -305,7 +305,7 @@ function CellDetail({
             <p className="mt-1.5 break-words text-base font-semibold text-slate-900">{cell.columnName}</p>
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Value</p>
             <p className="mt-2 whitespace-pre-wrap break-words text-xl font-semibold leading-snug text-slate-950">
               {formatCellValue(cell.displayValue)}
@@ -437,13 +437,13 @@ export function ProposalDetailPane({ proposalId, runId, outputDir, selectedEvide
             )}
 
           {proposal.rationale && (
-            <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Rationale</p>
               <div className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-600">{proposal.rationale}</div>
             </section>
           )}
 
-          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Evidence</p>
             <div className="mt-4 space-y-3">
               {evidence.length === 0 && (
@@ -458,6 +458,7 @@ export function ProposalDetailPane({ proposalId, runId, outputDir, selectedEvide
           </section>
 
           <Disclosure title="Details" open={detailsOpen} onOpenChange={onDetailsOpenChange}>
+              <section><p className="text-xs font-semibold text-slate-700">Evidence anchoring</p><p className="text-sm text-slate-600">Anchor scores measure how well evidence can be located on the page, not whether the answer is correct.</p>{evidence.map(item => item.anchor_confidence != null && <p key={item.evidence_id} className="text-xs">Page {item.page_number}: {item.anchor_confidence}</p>)}</section>
               <section>
                 <p className="text-xs font-semibold text-slate-700">Field and description</p>
                 <p className="mt-2 text-sm font-medium text-slate-800">

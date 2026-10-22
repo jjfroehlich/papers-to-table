@@ -334,6 +334,8 @@ def test_run_headless_accept_all_records_auditable_auto_accept(ready_config_path
 
     async def _fake_run_pipeline(run_id, config, config_path, output_dir, resolved_inputs=None):
         run_dir = init_run_bundle(output_dir, run_id)
+        from backend.app.input_snapshots import copy_inputs, selected_inputs
+        copy_inputs(run_dir, selected_inputs(config))
         write_json(
             get_run_json_path(output_dir, run_id),
             {
@@ -356,8 +358,8 @@ def test_run_headless_accept_all_records_auditable_auto_accept(ready_config_path
         )
         write_json(get_run_summary_path(output_dir, run_id), {"run_id": run_id, "status": RunStatus.completed.value})
         write_json(get_reviewer_summary_path(output_dir, run_id), {"run_id": run_id, "pending": 2})
-        _append_proposal(run_dir, run_id=run_id, proposal_id="prop-1", row_id="row-1", column_name="Outcome", pdf_id="paper-a")
-        _append_proposal(run_dir, run_id=run_id, proposal_id="prop-2", row_id="row-1", column_name="Authors", pdf_id="paper-a")
+        _append_proposal(run_dir, run_id=run_id, proposal_id="prop-1", row_id="row-1", column_name="Outcome", pdf_id="paper_a")
+        _append_proposal(run_dir, run_id=run_id, proposal_id="prop-2", row_id="row-1", column_name="Authors", pdf_id="paper_a")
 
     def _fake_recompute_summaries(run_dir: pathlib.Path, run_id: str):
         reviewer_summary = {"run_id": run_id, "pending": 0, "automation_review_applied": True, "automation_accepted_count": 2}

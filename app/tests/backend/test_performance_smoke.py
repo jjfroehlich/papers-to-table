@@ -115,6 +115,13 @@ def _setup_run(
     wb.save(str(table_path))
     write_json(run_dir / "config.snapshot.json", {"table_path": str(table_path)})
 
+    from backend.app.input_snapshots import copy_inputs
+    from backend.app._security import sha256
+    pdf=tmp_path/'fixture.pdf';pdf.write_bytes(b'%PDF-1.4 fixture')
+    records=[{'resource_id':key,'source':str(source),'size':source.stat().st_size,'sha256':sha256(source)} for key,source in [('table_path',table_path)]]
+    records += [{'resource_id':f'pdf:pdf_{i}','source':str(pdf),'size':pdf.stat().st_size,'sha256':sha256(pdf)} for i in range(n_rows)]
+    copy_inputs(run_dir,records)
+    decisions=[]
     now = datetime.now(timezone.utc).isoformat()
     for ri in range(n_rows):
         title = f"Paper {ri}"
@@ -139,15 +146,16 @@ def _setup_run(
                 created_at=now,
             )
             persist_proposal(run_dir, prop)
-            record_review_decision(
+            decisions.append(dict(
                 run_dir=run_dir,
                 run_id=run_id,
                 proposal_id=proposal_id,
                 cell_id=cell_id,
                 decision=ReviewDecision.accepted,
                 resolution_reason=ReviewResolutionReason.accepted_as_proposed,
-            )
+            ))
 
+    for decision in decisions:record_review_decision(**decision)
     return run_dir, run_id, table_path
 
 

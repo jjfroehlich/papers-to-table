@@ -98,7 +98,7 @@ class TestLoadConfig:
         config = load_config(str(p))
         assert config.output_dir == "./runs"
         assert config.verify_mode is False
-        assert config.provider.base_url == "http://localhost:1234"
+        assert config.provider.base_url == "http://127.0.0.1:1234"
         assert config.parser.backend == "docling"
         assert config.matching.ambiguity_threshold == 0.15
         assert config.retrieval.top_k == 12
@@ -333,7 +333,7 @@ class TestReadiness:
         config = RunConfig.model_validate(minimal_config_dict)
         monkeypatch.setattr("backend.app.parsing.check_parser_readiness", lambda *_args: [])
         monkeypatch.setattr("backend.app.parsing.check_ocr_readiness", lambda *_args: [])
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             return_value=httpx.Response(200, json={"data": [{"id": "qwen/qwen3-30b-a3b-2507"}]})
         )
         result = await check_readiness(config)
@@ -347,7 +347,7 @@ class TestReadiness:
         config = RunConfig.model_validate(minimal_config_dict)
         monkeypatch.setattr("backend.app.parsing.check_parser_readiness", lambda *_args: [])
         monkeypatch.setattr("backend.app.parsing.check_ocr_readiness", lambda *_args: [])
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             return_value=httpx.Response(200, json={"data": [{"id": "qwen/qwen3-30b-a3b-2507"}]})
         )
         result = await check_readiness(config)
@@ -363,7 +363,7 @@ class TestReadiness:
         config = RunConfig.model_validate(minimal_config_dict)
         monkeypatch.setattr("backend.app.parsing.check_parser_readiness", lambda *_args: [])
         monkeypatch.setattr("backend.app.parsing.check_ocr_readiness", lambda *_args: [])
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             return_value=httpx.Response(200, json={"data": [{"id": "some-other-model"}]})
         )
         result = await check_readiness(config)
@@ -377,7 +377,7 @@ class TestReadiness:
         config = RunConfig.model_validate(minimal_config_dict)
         monkeypatch.setattr("backend.app.parsing.check_parser_readiness", lambda *_args: [])
         monkeypatch.setattr("backend.app.parsing.check_ocr_readiness", lambda *_args: [])
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             return_value=httpx.Response(200, json={"data": [{"id": "some-other-model"}]})
         )
         result = await check_readiness(config)
@@ -387,7 +387,7 @@ class TestReadiness:
     async def test_provider_unreachable(self, tmp_path, minimal_config_dict):
         minimal_config_dict["output_dir"] = str(tmp_path / "runs")
         config = RunConfig.model_validate(minimal_config_dict)
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             side_effect=httpx.ConnectError("Connection refused")
         )
         result = await check_readiness(config)
@@ -420,7 +420,7 @@ class TestReadiness:
         config = RunConfig.model_validate(minimal_config_dict)
         monkeypatch.setattr("backend.app.parsing.check_parser_readiness", lambda *_args: [])
         monkeypatch.setattr("backend.app.parsing.check_ocr_readiness", lambda *_args: [])
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             return_value=httpx.Response(200, json={"data": [{"id": "qwen/qwen3-30b-a3b-2507"}]})
         )
         result = await check_readiness(config)

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from fastapi import FastAPI
+from .authority import initial_registry
+from .local_security import LocalSecurity, session_configuration
 from fastapi.middleware.cors import CORSMiddleware
 
 from ..run_executor import LocalAsyncRunExecutor, configure_run_executor
@@ -10,15 +12,33 @@ from .routers import assets, events, exports, health, matching, review, runs, se
 
 
 def create_app() -> FastAPI:
+    token, origins = session_configuration()
     settings = load_app_settings()
+    authority = initial_registry()
     app = FastAPI(title='Extract Structured Info from Papers', version='0.1.0')
+    from .revision import ReviewRevision
+    app.add_middleware(ReviewRevision, authority=authority)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,
         allow_methods=settings.cors_allowed_methods,
         allow_headers=settings.cors_allowed_headers,
         allow_credentials=settings.cors_allow_credentials,
+        expose_headers=["Content-Disposition", "X-Decision-Revision"],
     )
+    app.add_middleware(LocalSecurity, token=token, origins=origins, authority=authority)
+    from fastapi.responses import JSONResponse
+    from .._security import ResourceLimitExceeded
+    @app.exception_handler(ResourceLimitExceeded)
+    async def limit_error(request, exc):
+        return JSONResponse({'detail':exc.detail}, status_code=413)
+    @app.exception_handler(FileNotFoundError)
+    async def missing_input(request, exc):
+        return JSONResponse({"detail":str(exc)}, status_code=422)
+    @app.exception_handler(ValueError)
+    async def policy_error(request, exc):
+        return JSONResponse({'detail':str(exc)}, status_code=422)
+    app.state.authority = authority
     configure_run_executor(LocalAsyncRunExecutor(pipeline_runner=run_pipeline))
     app.state.app_settings = settings
     app.include_router(health.router)

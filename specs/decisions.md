@@ -96,7 +96,7 @@ Decision: External agents using `skills/papers-to-table-agent-kit/` author `RUN_
 
 Rationale: The kit's value is a rich human review handoff for agent-extracted values, not a second extraction app or a requirement that agents construct internal run artifacts correctly.
 
-Implications: Kit scripts derive normalized proposals/evidence, validation summaries, and the unreviewed root filled CSV. The handoff checker gates completion and the agent asks the exact browser-review question. Optional review scripts derive `human_review/`, decisions, audit logs, and a root reviewed CSV containing accepted values only. Main-app-compatible artifacts remain optional generated outputs, never required authored inputs.
+Implications: Kit scripts derive normalized proposals/evidence, validation summaries, and the unreviewed root filled CSV. The handoff checker gates ordinary evidence-backed extraction completion; explicit minimal-output requests follow the scoped exception in `contracts.md`. The agent asks the exact browser-review question only while undecided, proceeds on existing review authorization, and does not re-ask after declined or completed review. Unresolved blockers remain reportable without a success claim. Optional review scripts derive `human_review/`, decisions, audit logs, and a root reviewed CSV containing accepted values only. Main-app-compatible artifacts remain optional generated outputs, never required authored inputs.
 
 Addendum: The v1 authoring object may set `extraction_mode` to `fill_and_verify`; otherwise it defaults to `fill_blanks`. Verification proposals preserve their existing value in the unreviewed filled CSV and require acceptance before changing the reviewed CSV. Existing values are preserved data rather than extraction evidence or semantic exemplars. Portable scaffolding now requires explicit one-to-one PDF mappings by default, allows table-only rows, exposes an opt-in verified positional fallback, reports target occupancy, and normalizes JSON-array or pipe-delimited categorical values. These safeguards, derivation metadata, and schema-driven numeric/categorical validation are additive and do not create a new contract version.
 
@@ -117,3 +117,9 @@ Decision: The main app and portable Agent Kit use the same Ctrl/Command toggle a
 Rationale: Large review sets need efficient, auditable batching without silently changing hidden or already-reviewed cells.
 
 Implications: Only proposal-backed visible cells participate. New records use `human_bulk_selection`; accepted-with-edit remains an individual action. Main-app history remains append-only, while portable writeback keeps the latest decision per proposal as before.
+
+## D015 Local sessions and data-only portable runs
+
+Decision: Serve installed code, authorize privileged local requests with launch-scoped bearer tokens, snapshot approved run inputs, and preserve standalone review through a network-isolated offline build. Copy external inputs only with operator approval and create numbered CSV exports by default.
+
+Rationale: Imported artifacts must not inherit executable-code or unrestricted filesystem authority. This supersedes D012's root-output and unrestricted path conventions while retaining evidence semantics and optional human review.

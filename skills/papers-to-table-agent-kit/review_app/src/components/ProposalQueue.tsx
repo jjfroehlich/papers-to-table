@@ -12,6 +12,7 @@ import {
 import { proposalConclusionLabel } from './proposalDisplay'
 
 interface Props {
+  search?: string
   runId: string
   outputDir: string
   selectedProposalId: string | null
@@ -118,6 +119,7 @@ export function ProposalQueue({
   onFilterChange,
   onSelectCell,
   refreshVersion = 0,
+  search = '',
 }: Props) {
   const [proposals, setProposals] = useState<EnrichedProposal[]>([])
   const [loading, setLoading] = useState(false)
@@ -125,6 +127,7 @@ export function ProposalQueue({
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const selectionAnchorRef = useRef<string | null>(null)
+  const loadedRunKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -133,16 +136,23 @@ export function ProposalQueue({
         setLoading(false)
         return
       }
-      setProposals([])
-      setLoading(true)
+      const runKey = `${runId}\u0000${outputDir}`
+      const isInitialRunLoad = loadedRunKeyRef.current !== runKey
+      if (isInitialRunLoad) {
+        setProposals([])
+        setCollapsedGroups(new Set())
+        setLoading(true)
+      }
       setError(null)
-      setCollapsedGroups(new Set())
       try {
         const resp = await api.listProposals(runId, {
           output_dir: outputDir,
           reviewable_only: true,
         })
-        if (!cancelled) setProposals(resp.proposals)
+        if (!cancelled) {
+          setProposals(resp.proposals)
+          loadedRunKeyRef.current = runKey
+        }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err))
       } finally {
@@ -151,11 +161,11 @@ export function ProposalQueue({
     }
     load()
     return () => { cancelled = true }
-  }, [runId, outputDir, filter, mode, refreshVersion])
+  }, [runId, outputDir, mode, refreshVersion])
 
   const filtered = useMemo(() => {
-    return proposals.filter((proposal) => proposalMatchesFilter(proposal, filter))
-  }, [proposals, filter])
+    return proposals.filter((proposal) => proposalMatchesFilter(proposal, filter) && [proposal.paper_title, proposal.paper_authors, proposal.column_name, proposal.proposed_value, proposal.latest_decision?.edited_value].join(" ").toLowerCase().includes(search.toLowerCase()))
+  }, [proposals, filter, search])
 
   const groups = useMemo(() => {
     const map = new Map<string, EnrichedProposal[]>()
@@ -164,12 +174,7 @@ export function ProposalQueue({
       if (!map.has(key)) map.set(key, [])
       map.get(key)!.push(p)
     }
-    // Sort groups: pending groups first
-    return Array.from(map.entries()).sort(([, a], [, b]) => {
-      const aPending = a.filter(isPending).length
-      const bPending = b.filter(isPending).length
-      return bPending - aPending
-    })
+    return Array.from(map.entries())
   }, [filtered, mode])
   const orderedProposalIds = useMemo(
     () => groups.flatMap(([, items]) => items.map((item) => item.proposal_id)),
@@ -204,8 +209,10 @@ export function ProposalQueue({
 
   useEffect(() => {
     if (mode === 'table') return
-    onVisibleProposalOrderChange?.(groups.flatMap(([, items]) => items.map((item) => item.proposal_id)))
-  }, [groups, mode, onVisibleProposalOrderChange])
+    onVisibleProposalOrderChange?.(groups.flatMap(([key, items]) => (
+      collapsedGroups.has(key) ? [] : items.map((item) => item.proposal_id)
+    )))
+  }, [collapsedGroups, groups, mode, onVisibleProposalOrderChange])
 
   function toggleGroup(key: string) {
     setCollapsedGroups((prev) => {
@@ -215,19 +222,6 @@ export function ProposalQueue({
       return next
     })
   }
-
-  useEffect(() => {
-    if (!selectedProposalId || mode === 'table') return
-    const selectedProposal = filtered.find((proposal) => proposal.proposal_id === selectedProposalId)
-    if (!selectedProposal) return
-    const groupKey = mode === 'paper' ? selectedProposal.pdf_id : selectedProposal.column_name
-    setCollapsedGroups((current) => {
-      if (!current.has(groupKey)) return current
-      const next = new Set(current)
-      next.delete(groupKey)
-      return next
-    })
-  }, [filtered, mode, selectedProposalId])
 
   useEffect(() => {
     if (!selectedProposalId || mode === 'table') return
@@ -267,7 +261,7 @@ export function ProposalQueue({
             onClick={() => onModeChange('paper')}
             className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium ${
               mode === 'paper'
-                ? 'bg-slate-900 text-white shadow-sm'
+                ? 'bg-slate-900 text-white shadow-xs'
                 : 'bg-white text-slate-500 ring-1 ring-inset ring-slate-200 hover:bg-slate-50'
             }`}
           >
@@ -277,7 +271,7 @@ export function ProposalQueue({
             onClick={() => onModeChange('column')}
             className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium ${
               mode === 'column'
-                ? 'bg-slate-900 text-white shadow-sm'
+                ? 'bg-slate-900 text-white shadow-xs'
                 : 'bg-white text-slate-500 ring-1 ring-inset ring-slate-200 hover:bg-slate-50'
             }`}
           >
@@ -287,7 +281,7 @@ export function ProposalQueue({
             onClick={() => onModeChange('table')}
             className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium ${
               mode === 'table'
-                ? 'bg-slate-900 text-white shadow-sm'
+                ? 'bg-slate-900 text-white shadow-xs'
                 : 'bg-white text-slate-500 ring-1 ring-inset ring-slate-200 hover:bg-slate-50'
             }`}
           >
@@ -303,6 +297,7 @@ export function ProposalQueue({
           selectedProposalId={selectedProposalId}
           selectedProposalIds={selectedProposalIds}
           filter={filter}
+          search={search}
           onFilterChange={onFilterChange}
           onSelect={onSelect}
           onSelectionChange={onSelectionChange}
@@ -371,7 +366,7 @@ export function ProposalQueue({
                       title={proposalConclusionLabel(p)}
                       className={`w-full rounded-md border px-2.5 py-2 text-left transition-colors ${stateColor(p)} ${
                         selectedProposalIds.includes(p.proposal_id)
-                          ? 'border-sky-400 bg-sky-100 shadow-sm ring-2 ring-sky-300'
+                          ? 'border-sky-400 bg-sky-100 shadow-xs ring-2 ring-sky-300'
                           : 'bg-white hover:bg-slate-50'
                       }`}
                     >

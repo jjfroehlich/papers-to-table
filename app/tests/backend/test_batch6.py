@@ -5,6 +5,7 @@ audit-log completeness, diagnostics, and completed-with-warnings semantics.
 Tasks covered: T096, T097, T098, T099, T101.
 """
 from __future__ import annotations
+import os
 
 import io
 import pathlib
@@ -56,12 +57,30 @@ from backend.app.schemas import (
     WarningCategory,
 )
 
-client = TestClient(app)
+from .test_batch4 import client as approved_client_fixture
+client = approved_client_fixture.__wrapped__()
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _fixture_inputs(run_dir, source=None):
+    from backend.app._security import sha256
+    import shutil,json
+    manifest=run_dir/'inputs/resources.json'
+    if source is None:
+        choices=list(run_dir.parent.glob('*.xlsx'))+list(run_dir.parent.glob('*.csv'))
+        if not choices:choices=list(run_dir.parent.parent.glob('*.csv'))
+        if choices:source=choices[0]
+        else:
+            source=run_dir/'inputs/fixture.csv';source.write_text('Title,Authors,Publication Year,Method\nPaper One,A,2020,\n')
+    target=run_dir/'inputs/resources'/('table'+source.suffix);target.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(source,target)
+    pdf=target.parent/'pdf_test.pdf';pdf.write_bytes(b'%PDF-1.4 fixture')
+    records=[{'resource_id':key,'path':path.relative_to(run_dir).as_posix(),'size':path.stat().st_size,'sha256':sha256(path)} for key,path in [('table_path',target),('pdf:pdf_test',pdf)]]
+    manifest.write_text(json.dumps({'version':'main-resources-v1','resources':records}))
+
 
 def _make_run(tmp_path: pathlib.Path, status: str = RunStatus.completed.value) -> tuple[pathlib.Path, str]:
     run_id = generate_run_id()
@@ -79,6 +98,7 @@ def _make_run(tmp_path: pathlib.Path, status: str = RunStatus.completed.value) -
         "warnings": [],
     }
     write_json(run_dir / "run.json", run_data)
+    _fixture_inputs(run_dir)
     return run_dir, run_id
 
 
@@ -97,6 +117,8 @@ def _make_xlsx_table(tmp_path: pathlib.Path, rows: list[dict]) -> pathlib.Path:
             ws.cell(row=ri, column=ci, value=row.get(h, ""))
     path = tmp_path / "table.xlsx"
     wb.save(str(path))
+    for run in tmp_path.glob("run_*"):
+        if run.is_dir():_fixture_inputs(run,path)
     return path
 
 
@@ -117,6 +139,8 @@ def _make_xlsx_table_with_inline_descriptions(
             ws.cell(row=ri, column=ci, value=row.get(header, ""))
     path = tmp_path / "table_inline.xlsx"
     wb.save(str(path))
+    for run in tmp_path.glob("run_*"):
+        if run.is_dir():_fixture_inputs(run,path)
     return path
 
 
@@ -641,8 +665,10 @@ class TestRunExport:
         ]
         table_path = _make_xlsx_table(tmp_path, rows)
         write_json(run_dir / "config.snapshot.json", {"table_path": str(table_path)})
-        _make_proposal_and_accept(run_dir, run_id, 0, "Paper One", "Method", "PCR")
+        first, _ = _make_proposal_and_accept(run_dir, run_id, 0, "Paper One", "Method", "PCR")
         _make_proposal_and_accept(run_dir, run_id, 0, "Paper One", "Year", "2022")
+        # Adding a proposal changes the snapshot; explicitly re-review the first cell.
+        record_review_decision(run_dir, proposal_id=first.proposal_id, cell_id=first.cell_id, run_id=run_id, decision=ReviewDecision.accepted, decision_source='human_individual', resolution_reason=ReviewResolutionReason.accepted_as_proposed)
         result = run_export(run_dir, str(tmp_path), run_id)
         assert result["accepted_changes_count"] == 2
 
@@ -670,6 +696,7 @@ class TestRunExport:
         ws["D2"] = "=SUM(1,2)"
         table_path = tmp_path / "table_with_formula.xlsx"
         wb.save(str(table_path))
+        _fixture_inputs(run_dir,table_path)
         write_json(run_dir / "config.snapshot.json", {"table_path": str(table_path)})
         result = run_export(run_dir, str(tmp_path), run_id)
         assert result["unsupported_feature_warnings_count"] >= 1
@@ -712,6 +739,7 @@ class TestExportEndpoint:
         rows = [{"Title": "T", "Authors": "A", "Publication Year": "2020"}]
         table_path = _make_xlsx_table(tmp_path, rows)
         write_json(run_dir / "config.snapshot.json", {"table_path": str(table_path)})
+        client.get(f"/api/runs/{run_id}/export-candidates?output_dir={tmp_path}")
         resp = client.post(f"/api/runs/{run_id}/export?output_dir={tmp_path}")
         assert resp.status_code == 422
 
@@ -721,6 +749,7 @@ class TestExportEndpoint:
         table_path = _make_xlsx_table(tmp_path, rows)
         write_json(run_dir / "config.snapshot.json", {"table_path": str(table_path)})
         _make_proposal_and_accept(run_dir, run_id, 0, "Paper One", "Method", "PCR")
+        client.get(f"/api/runs/{run_id}/export-candidates?output_dir={tmp_path}")
         resp = client.post(f"/api/runs/{run_id}/export?output_dir={tmp_path}")
         assert resp.status_code == 200
         data = resp.json()

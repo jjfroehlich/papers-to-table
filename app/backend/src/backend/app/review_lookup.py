@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .artifacts import get_review_lookup_path, read_json, write_json
-from .ids import generate_row_id
+from .ids import generate_row_id, row_id_for_run
 from .ingest import load_schema, load_table
 from .matching import load_match_results
 
@@ -26,6 +26,7 @@ def build_review_lookup(
         dataframe=dataframe,
         schema=schema,
         match_results=load_match_results(run_dir),
+        run_dir=run_dir,
     )
 
 
@@ -37,6 +38,7 @@ def build_review_lookup_from_dataframe(
     dataframe: Any,
     schema: list[dict],
     match_results: list[Any],
+    run_dir: Path | None = None,
 ) -> dict[str, Any]:
     def _read_match_field(match_result: Any, field_name: str) -> Any:
         if isinstance(match_result, dict):
@@ -50,7 +52,7 @@ def build_review_lookup_from_dataframe(
         title = str(values.get('Title', '') or '').strip() or None
         authors = str(values.get('Authors', '') or '').strip() or None
         year = values.get('Publication Year')
-        row_id = generate_row_id(int(row_index), str(values.get('Title', '')))
+        row_id = row_id_for_run(run_dir, int(row_index), str(values.get('Title', ''))) if run_dir else generate_row_id(int(row_index), str(values.get('Title', '')))
         rows_by_index[str(int(row_index))] = row_id
         paper_label_parts = [part for part in [authors.split(';')[0].strip() if authors else None, str(year).strip() if year not in (None, '') else None] if part]
         rows_by_id[row_id] = {
@@ -127,6 +129,7 @@ def persist_review_lookup(
             dataframe=dataframe,
             schema=schema,
             match_results=load_match_results(run_dir),
+            run_dir=run_dir,
         )
     else:
         lookup = build_review_lookup(run_id=run_id, table_path=table_path, schema_path=schema_path, run_dir=run_dir)

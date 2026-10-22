@@ -78,6 +78,7 @@ describe('App', () => {
     vi.unstubAllGlobals()
     mockListRuns.mockReset()
     mockCreateRunEventsSource.mockReset()
+    mockCreateRunEventsSource.mockImplementation(() => new MockEventSource())
     mockResolveRunsDirectory.mockReset()
     mockListRuns.mockResolvedValue({ runs: [] })
     mockResolveRunsDirectory.mockImplementation(async (path: string) => ({ status: 'selected', path }))

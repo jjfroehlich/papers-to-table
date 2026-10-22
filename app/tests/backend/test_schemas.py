@@ -90,7 +90,7 @@ class TestEvidenceSourceType:
 class TestReviewDecision:
     def test_all_values(self):
         values = {d.value for d in ReviewDecision}
-        assert {"accepted", "accepted_with_edit", "confirmed_no_data", "rejected"} == values
+        assert {"accepted", "accepted_with_edit", "confirmed_no_data", "rejected", "reopened"} == values
 
 
 class TestReviewResolutionReason:

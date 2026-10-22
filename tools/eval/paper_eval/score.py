@@ -935,9 +935,10 @@ def _merge_judged_text_cell(
 
     primary_label = pending.ordered_labels[0] if pending.ordered_labels else None
     primary_result = judge_results.get(primary_label or "", {})
-    primary_verdict = primary_result.get("verdict")
-    was_scored = any(result.get("verdict") in {"correct", "incorrect"} for result in judge_results.values())
-    is_correct = _is_correct_for_judge_verdict(str(primary_verdict)) if primary_verdict is not None else None
+    from .consensus import consensus_verdict
+    primary_verdict = consensus_verdict(judge_results, truncated=any(record.input_was_truncated for record in judge_records))
+    was_scored = primary_verdict in {"correct", "incorrect"}
+    is_correct = (primary_verdict == "correct") if was_scored else None
     judge_score_mean = (sum(judge_scores) / len(judge_scores)) if judge_scores else None
     deterministic_verdicts = [
         str(result.get("verdict"))

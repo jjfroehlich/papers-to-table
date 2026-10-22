@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Downloaded offline review decisions",
+  "type": "object",
+  "required": [
+    "run_content_digest",
+    "decisions"
+  ],
+  "properties": {
+    "run_content_digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "proposal_id",
+          "decision",
+          "run_content_digest"
+        ],
+        "properties": {
+          "proposal_id": {
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "accepted",
+              "accepted_with_edit",
+              "rejected",
+              "confirmed_no_data",
+              "reopened"
+            ]
+          },
+          "edited_value": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          "run_content_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    }
+  }
+}

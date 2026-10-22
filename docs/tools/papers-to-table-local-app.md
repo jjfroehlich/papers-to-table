@@ -1,10 +1,14 @@
 # Papers-To-Table Local App Skill
 
+Browser launches use **Check inputs** before **Start run**. Selective reruns create new linked runs from accepted parent values and selected pending/rejected cells; they do not resume or overwrite the parent.
+
 The **Local App** skill lets an agent operate an installed papers-to-table pipeline for you. It combines the app's repeatable extraction workflow and diagnostics with a local LLM provider, normally LM Studio.
 
 Choose it when privacy, reproducibility, batch processing, and standard run artifacts matter more than the convenience of letting a hosted agent perform the extraction itself.
 
 ![Two agent skills, with the local app skill highlighted](../diagrams/refined_svg/04_agent_skills_local_app_refined.svg)
+
+Install the app using the [installation guide](../getting-started/installation.md), or ask your agent to set it up for you.
 
 ## Why Use It
 
@@ -33,18 +37,19 @@ Alternatively, copy `skills/papers-to-table-local-app/` into the agent system's 
 
 ## What Your Agent Will Do
 
-1. Confirm that the app, inputs, configuration, and local model are ready.
-2. Inspect field descriptions because they become extraction instructions.
-3. Run preflight and stop on a real readiness problem instead of silently degrading.
-4. Launch the headless extraction workflow and monitor it to completion.
-5. Inspect matching outcomes, evidence quality, missing values, provider warnings, and export diagnostics.
-6. Report the exported table, run bundle, acceptance mode, important caveats, and recommended next step.
+1. Check the app, inputs, field descriptions and local model.
+2. Resolve unclear requirements and report setup problems before extraction.
+3. Run extraction and inspect the results, evidence and warnings.
+4. Open the results for review, or export automatically if you authorized acceptance.
+5. Return the output paths and explain any unresolved issues.
 
-The skill normally uses the app's headless command surface. You do not need to remember the command or inspect every artifact yourself.
+Existing inputs and configuration are preserved. The agent asks before changing field meanings, such as units or allowed categories. The app may ask you to approve access to selected folders and inputs.
+
+Proposals normally wait for browser review. Automatic acceptance requires your authorization; automatically accepted values are not human-reviewed. You do not need to remember the headless commands or inspect every diagnostic file yourself.
 
 ## What You Get
 
-- A new exported table rather than an overwritten source file.
+- A proposal bundle for review, plus a new exported table after accepted decisions; source files remain intact.
 - A standard run bundle containing proposals, evidence, summaries, and diagnostics.
 - Clear reporting of unmatched papers, uncertain fields, degraded provider behavior, and whether values were automatically accepted.
 - Artifacts that can be reopened in the main browser app when human review is needed.
@@ -60,3 +65,7 @@ Choose the standalone [Agent Kit](papers-to-table-agent-kit.md) when the local a
 - Provider-readiness failures are blockers, not harmless warnings.
 - Evidence makes results auditable but does not guarantee scientific correctness.
 - Papers-to-table is experimental; inspect important outputs before relying on them.
+
+## Help with review and exports
+
+See [Browser Review](../main-app/browser-review.md) for reviewing and exporting results, and [Troubleshooting](../getting-started/troubleshooting.md#review-and-export-problems) for older runs or save conflicts.

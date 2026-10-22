@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ._security import write_spreadsheet_csv
 
 import csv
 from pathlib import Path
@@ -43,11 +44,7 @@ def _write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
         path.write_text("", encoding="utf-8")
         return
     fieldnames = list(rows[0].keys())
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(rows)
-
+    write_spreadsheet_csv(path, rows, fieldnames)
 
 def _seconds_to_minutes(seconds: float) -> float:
     return seconds / 60.0

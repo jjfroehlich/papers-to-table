@@ -18,7 +18,7 @@ def test_summarize_rebuilds_compare_outputs(base_config: dict, tmp_path: Path) -
     assert (exp / "results" / "results.csv").exists()
 
     summarize(base_config, exp)
-    assert (exp / "plots" / "compare_primary_scores.png").exists()
+    assert (exp / "plots" / "compare_primary_by_candidate.png").exists()
     report_html = (exp / "report.html").read_text(encoding="utf-8")
     assert "Main Conclusion" in report_html
 

@@ -6,6 +6,7 @@ import os
 import pathlib
 import tempfile
 from typing import Any
+from ._security import contained, safe_id, no_links
 
 
 RUN_BUNDLE_ARTIFACT_SCHEMA_VERSION = "main_run_bundle"
@@ -13,7 +14,7 @@ EVIDENCE_RECORD_SCHEMA_VERSION = "main_evidence"
 
 
 def get_run_dir(output_dir: str, run_id: str) -> pathlib.Path:
-    return pathlib.Path(output_dir) / run_id
+    return contained(output_dir, safe_id(run_id))
 
 
 def get_run_json_path(output_dir: str, run_id: str) -> pathlib.Path:
@@ -137,28 +138,8 @@ def init_run_bundle(output_dir: str, run_id: str) -> pathlib.Path:
 
 
 def write_json(path: pathlib.Path, data: Any) -> None:
-    """Atomic write: write to .tmp then rename."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    target = _fs_path(path)
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=".tmp-",
-        suffix=path.suffix or ".json",
-        dir=_fs_path(path.parent),
-        text=True,
-    )
-    tmp_path = pathlib.Path(tmp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2, ensure_ascii=False)
-        os.replace(_fs_path(tmp_path), target)
-    except Exception:
-        try:
-            os.unlink(_fs_path(tmp_path))
-        except FileNotFoundError:
-            pass
-        except Exception:
-            pass
-        raise
+    from ._security import _atomic_bytes
+    _atomic_bytes(path,json.dumps(data,indent=2,ensure_ascii=False).encode('utf-8'))
 
 
 def _fs_path(path: pathlib.Path | str) -> str:
@@ -194,6 +175,7 @@ def hash_json_data(data: Any) -> str:
 
 
 def read_json(path: pathlib.Path) -> Any:
+    path = no_links(path)
     """Read JSON file."""
     with open(_fs_path(path), "r", encoding="utf-8") as f:
         return json.load(f)
@@ -201,13 +183,15 @@ def read_json(path: pathlib.Path) -> Any:
 
 def append_jsonl(path: pathlib.Path, record: Any) -> None:
     """Append a record as a JSON line."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(_fs_path(path), "a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    path = no_links(path)
+    from ._security import _atomic_bytes
+    previous = pathlib.Path(_fs_path(path)).read_bytes() if pathlib.Path(_fs_path(path)).exists() else b''
+    _atomic_bytes(path, previous + (json.dumps(record, ensure_ascii=False) + "\n").encode('utf-8'))
 
 
 def read_jsonl(path: pathlib.Path) -> list[Any]:
     """Read all records from a JSONL file."""
+    path = no_links(path)
     if not path.exists():
         return []
     records = []

@@ -29,7 +29,7 @@ describe('RunsDirectorySelector', () => {
     })
   })
 
-  it('validates and activates a manually entered directory on blur', async () => {
+  it('validates and activates a manually entered directory on blur-sm', async () => {
     const onActivate = vi.fn()
     mockResolveRunsDirectory.mockResolvedValue({ status: 'selected', path: 'C:\\literature\\runs' })
     render(<RunsDirectorySelector activeDirectory="./runs" onActivate={onActivate} onReset={vi.fn()} />)

@@ -1,9 +1,12 @@
 from __future__ import annotations
+from fastapi import Depends
+from ..authority import approved_root, approved_run
 
 from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException
 
+from ...input_snapshots import resource_path, optional_resource_path
 from ...artifacts import get_run_dir, read_json
 from ...extraction import load_proposals
 from ...review import (
@@ -33,7 +36,7 @@ def _lookup_context(output_dir: str, run_id: str, run_dir) -> tuple[dict[str, An
     lookup = None
     if run_data and run_data.get('table_path'):
         try:
-            lookup = ensure_review_lookup(output_dir, run_id, run_data['table_path'], run_data.get('schema_path'))
+            lookup = ensure_review_lookup(output_dir, run_id, str(resource_path(run_dir, 'table_path')), optional_resource_path(run_dir, 'schema_path'))
         except Exception:
             lookup = load_review_lookup(output_dir, run_id)
     rows = (lookup or {}).get('rows_by_id') if isinstance(lookup, dict) else None
@@ -42,10 +45,10 @@ def _lookup_context(output_dir: str, run_id: str, run_dir) -> tuple[dict[str, An
     return rows, columns, papers
 
 
-@router.get('/api/runs/{run_id}/proposals')
-async def get_proposals(
-    run_id: str,
-    output_dir: str = './runs',
+@router.get('/api/runs/{run_handle}/proposals')
+async def get_proposals(*,
+    run_id: str = Depends(approved_run),
+    output_dir: str = Depends(approved_root),
     row_id: Optional[str] = None,
     column_name: Optional[str] = None,
     pdf_id: Optional[str] = None,
@@ -88,8 +91,8 @@ async def get_proposals(
     return {'run_id': run_id, 'count': len(proposals), 'proposals': proposals}
 
 
-@router.get('/api/runs/{run_id}/review-table')
-async def get_review_table(run_id: str, output_dir: str = './runs'):
+@router.get('/api/runs/{run_handle}/review-table')
+async def get_review_table(*, run_id: str = Depends(approved_run), output_dir: str = Depends(approved_root)):
     run_dir = get_run_dir(output_dir, run_id)
     if not run_dir.exists():
         raise HTTPException(status_code=404, detail=f'Run not found: {run_id}')
@@ -101,7 +104,7 @@ async def get_review_table(run_id: str, output_dir: str = './runs'):
     lookup = None
     if run_data and run_data.get('table_path'):
         try:
-            lookup = ensure_review_lookup(output_dir, run_id, run_data['table_path'], run_data.get('schema_path'))
+            lookup = ensure_review_lookup(output_dir, run_id, str(resource_path(run_dir, 'table_path')), optional_resource_path(run_dir, 'schema_path'))
         except Exception:
             lookup = load_review_lookup(output_dir, run_id)
     else:
@@ -109,8 +112,8 @@ async def get_review_table(run_id: str, output_dir: str = './runs'):
     return build_review_table(run_dir, lookup)
 
 
-@router.get('/api/runs/{run_id}/proposals/{proposal_id}')
-async def get_proposal(run_id: str, proposal_id: str, output_dir: str = './runs'):
+@router.get('/api/runs/{run_handle}/proposals/{proposal_id}')
+async def get_proposal(*, run_id: str = Depends(approved_run), proposal_id: str, output_dir: str = Depends(approved_root)):
     run_dir = get_run_dir(output_dir, run_id)
     if not run_dir.exists():
         raise HTTPException(status_code=404, detail=f'Run not found: {run_id}')
@@ -126,8 +129,8 @@ async def get_proposal(run_id: str, proposal_id: str, output_dir: str = './runs'
     return detail
 
 
-@router.post('/api/runs/{run_id}/proposals/{proposal_id}/decision')
-async def record_decision(run_id: str, proposal_id: str, request: RecordDecisionRequest, output_dir: str = './runs'):
+@router.post('/api/runs/{run_handle}/proposals/{proposal_id}/decision')
+async def record_decision(*, run_id: str = Depends(approved_run), proposal_id: str, request: RecordDecisionRequest, output_dir: str = Depends(approved_root)):
     run_dir = get_run_dir(output_dir, run_id)
     if not run_dir.exists():
         raise HTTPException(status_code=404, detail=f'Run not found: {run_id}')
@@ -135,6 +138,8 @@ async def record_decision(run_id: str, proposal_id: str, request: RecordDecision
         decision = ReviewDecision(request.decision)
     except ValueError:
         raise HTTPException(status_code=422, detail=f'Invalid decision value: {request.decision!r}. Must be one of: {[d.value for d in ReviewDecision]}')
+    if decision == ReviewDecision.reopened:
+        raise HTTPException(422, 'Use Undo to reopen a proposal with audit history.')
     resolution_reason = None
     if request.resolution_reason:
         try:
@@ -156,8 +161,8 @@ async def record_decision(run_id: str, proposal_id: str, request: RecordDecision
     ).model_dump()
 
 
-@router.post('/api/runs/{run_id}/proposals/bulk-accept')
-async def bulk_accept(run_id: str, request: BulkAcceptRequest, output_dir: str = './runs'):
+@router.post('/api/runs/{run_handle}/proposals/bulk-accept')
+async def bulk_accept(*, run_id: str = Depends(approved_run), request: BulkAcceptRequest, output_dir: str = Depends(approved_root)):
     run_dir = get_run_dir(output_dir, run_id)
     if not run_dir.exists():
         raise HTTPException(status_code=404, detail=f'Run not found: {run_id}')
@@ -165,8 +170,8 @@ async def bulk_accept(run_id: str, request: BulkAcceptRequest, output_dir: str =
     return {'run_id': run_id, 'accepted_count': len(recorded), 'decisions': [decision.model_dump() for decision in recorded]}
 
 
-@router.post('/api/runs/{run_id}/proposals/bulk-decision')
-async def bulk_decision(run_id: str, request: BulkDecisionRequest, output_dir: str = './runs'):
+@router.post('/api/runs/{run_handle}/proposals/bulk-decision')
+async def bulk_decision(*, run_id: str = Depends(approved_run), request: BulkDecisionRequest, output_dir: str = Depends(approved_root)):
     run_dir = get_run_dir(output_dir, run_id)
     if not run_dir.exists():
         raise HTTPException(status_code=404, detail=f'Run not found: {run_id}')
@@ -174,8 +179,8 @@ async def bulk_decision(run_id: str, request: BulkDecisionRequest, output_dir: s
         decision = ReviewDecision(request.decision)
     except ValueError:
         raise HTTPException(status_code=422, detail=f'Invalid bulk decision: {request.decision!r}')
-    if decision == ReviewDecision.accepted_with_edit:
-        raise HTTPException(status_code=422, detail='Bulk selection does not support accepted_with_edit.')
+    if decision in {ReviewDecision.accepted_with_edit, ReviewDecision.reopened}:
+        raise HTTPException(status_code=422, detail='Bulk selection does not support edited or reopened decisions; use Edit or Undo.')
     recorded, skipped = bulk_decide_proposals(
         run_dir,
         run_id,
@@ -193,10 +198,49 @@ async def bulk_decision(run_id: str, request: BulkDecisionRequest, output_dir: s
     }
 
 
-@router.get('/api/runs/{run_id}/export-candidates')
-async def get_run_export_candidates(run_id: str, output_dir: str = './runs'):
+@router.get('/api/runs/{run_handle}/export-candidates')
+async def get_run_export_candidates(*, run_id: str = Depends(approved_run), output_dir: str = Depends(approved_root)):
     run_dir = get_run_dir(output_dir, run_id)
     if not run_dir.exists():
         raise HTTPException(status_code=404, detail=f'Run not found: {run_id}')
     candidates = get_export_candidates(run_dir)
     return {'run_id': run_id, 'count': len(candidates), 'candidates': candidates}
+
+
+@router.post('/api/runs/{run_handle}/proposals/undo')
+async def undo_action(request: dict, run_id: str = Depends(approved_run), output_dir: str = Depends(approved_root)):
+    from ...review import undo_review_action
+    try:
+        records = undo_review_action(get_run_dir(output_dir, run_id), str(request.get('action_id', '')))
+        return {'decisions': [r.model_dump() for r in records]}
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@router.get('/api/runs/{run_handle}/export-preview')
+async def export_preview(run_id: str = Depends(approved_run), output_dir: str = Depends(approved_root)):
+    from ...review import get_progress
+    from ...export import detect_unsupported_features
+    from ...ingest import load_table
+    from ...ids import row_id_for_run
+    from ..._security import check_table_file
+    import openpyxl
+    run_dir = get_run_dir(output_dir, run_id)
+    table_path = resource_path(run_dir, 'table_path')
+    check_table_file(table_path)
+    table = load_table(str(table_path))
+    baseline = {row_id_for_run(run_dir, int(i), str(row.get('Title', ''))): row.to_dict() for i, row in table.iterrows()}
+    changes = get_export_candidates(run_dir)
+    for item in changes:
+        item['before'] = baseline.get(item['row_id'], {}).get(item['column_name'], '')
+        item['after'] = item['export_value']
+    warnings = []
+    if table_path.suffix.lower() == '.xlsx':
+        workbook = openpyxl.load_workbook(table_path, data_only=False)
+        try: warnings = detect_unsupported_features(workbook)
+        finally: workbook.close()
+    changed = {(item['row_id'], item['column_name']) for item in changes}
+    preserved = sum(bool(str(value).strip()) and (rid, col) not in changed for rid, row in baseline.items() for col, value in row.items())
+    return {'changes': changes, 'counts': get_progress(run_dir), 'preserved_values': preserved,
+        'destination': str(run_dir / 'exports'), 'warnings': warnings,
+        'fidelity': 'Content-only workbook; formatting and workbook features are not preserved.'}

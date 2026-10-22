@@ -139,7 +139,7 @@ def test_write_proposal_tables_exports_proposals_scored_cells_and_difficulty(tmp
     matched = next(row for row in review if row["column_name"] == "Spatial platform or method")
     assert matched["gold_value"] == "Visium"
     assert matched["proposed_value"] == "Visium"
-    assert matched["is_correct"] == "true"
+    assert matched["is_correct"] == "True"
     assert matched["proposal_values_all"] == '["Visium"]'
     missing = next(row for row in review if row["column_name"] == "Main analysis output")
     assert missing["join_status"] == "missing_proposal"

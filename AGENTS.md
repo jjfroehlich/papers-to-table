@@ -15,7 +15,7 @@ The main product is a local-first paper-to-table review app that ingests PDFs pl
 - Unknown or obsolete provider identifiers must fail early and clearly.
 - Silent fallback to demo, stub, disabled, or misleadingly "successful" behavior is not acceptable.
 - Update docs, specs, tests, and screenshots in the same pass when repo truth changes.
-- If code, specs, docs, tests, config examples, screenshots, or run artifacts disagree, fix the disagreement before calling the task done.
+- Resolve disagreements across code, specs, docs, tests, config examples, screenshots, and run artifacts that are caused by or necessary to the requested change. Report unrelated drift separately.
 - Keep archive material historical only; current behavior must be justified by current owning files.
 
 ## Spec-driven development invariant
@@ -28,7 +28,7 @@ For any substantial change of: behavior, architecture, workflow, config, artifac
 - keep specs detailed enough that a capable coding assistant could rebuild a similar app from the specs alone
 - do not let implementation behavior exist only in code, tests, README, run artifacts, screenshots, or chat history
 - do not add temporary notes to normative specs; promote durable truth into the correct owning spec section
-- if current code and specs disagree, either fix the code or fix the specs before calling the work done
+- resolve code/spec disagreements caused by or necessary to the requested change before calling it done; report unrelated drift separately
 
 ## Rebuild standard
 
@@ -58,11 +58,11 @@ If instructions conflict, use this order while honoring the most specific applic
 6. Consistency with repo conventions.
 7. Performance and polish.
 
-When sources conflict, identify the owning current spec, update code/docs/tests to match it, or update the owning spec first if the intended behavior has changed.
+For conflicts caused by or necessary to the requested change, identify the owning current spec, update code/docs/tests to match it, or update the owning spec first if the intended behavior has changed. Report unrelated drift separately.
 
 ## Evidence-first workflow
 
-1. Read `README.md`, `specs/README.md`, `specs/spec.md`, and the focused owning spec before behavior changes. Focused owners are `specs/architecture.md`, `specs/contracts.md`, `specs/ui-review-workflow.md`, and `specs/eval-and-optimizer.md`.
+1. Read the owning spec and affected code for the requested change. Consult `specs/spec.md` for cross-component behavior and `specs/README.md` when ownership is unclear. Use `README.md` when install, startup, or operator entrypoints are affected.
 2. Prefer the existing wrapper scripts in `scripts/` for install, run, test, and verification flows.
 3. Trace the current code path before editing; do not rely on filenames or older docs alone.
 4. Inspect relevant tests, fixtures, config examples, and run artifacts before changing behavior or declaring artifacts stale.
@@ -79,7 +79,7 @@ When a task bundle is large but coherent:
 
 - keep going independently through the full bundle
 - solve adjacent issues revealed by the work when they are required for a coherent result
-- do not stop after the first batch if the repo is still obviously mid-migration
+- complete the requested migration or bundle rather than stopping after its first batch; report unrelated unfinished work separately
 - only stop for a true blocker, contradiction, missing secret, or safety issue
 - prefer documenting the decision you made and continuing over asking for clarification on normal ambiguity
 
@@ -94,14 +94,19 @@ Use these as the default happy path unless the task specifically needs lower-lev
   - frontend tests: `bash scripts/test-main-frontend.sh`
   - combined verification: `bash scripts/verify-main-app-full.sh`
   - minimum smoke pass: `bash scripts/verify-minimum-smoke.sh`
-- install backend deps: `cd app && python -m pip install -e ./backend[test]`
-- install frontend deps: `cd app/frontend && npm install`
+- install/update managed runtimes and all app dependencies: `python scripts/papers_to_table.py install` / `update`
+- inspect setup: `python scripts/papers_to_table.py doctor`
+- run development tools: `python scripts/papers_to_table.py exec python|node|npm ...`
 
 ## Definition of done
 
-For this repo, "smallest coherent implementation" means the smallest slice a normal local operator can actually use from install and startup through run launch, run-state visibility, review, and export.
+Match completion to the requested change:
 
-Do not treat any of the following as done:
+- For end-to-end product work, complete a slice a normal local operator can use from install and startup through run launch, run-state visibility, review, and export.
+- For a localized fix, verify the affected behavior and relevant failure path, update the owning contract and affected documentation when their truth changes, and run the narrowest meaningful checks. Include adjacent integration only where needed to establish correctness.
+- For instruction or documentation changes, verify the affected rules, links, examples, and consistency; run `python scripts/check_specs.py` for spec/doc-governance changes. No full app launch, provider run, or screenshot refresh is required unless their behavior or documented appearance changed.
+
+For end-to-end product work, do not treat any of the following as done:
 
 - a backend-complete but operator-confusing slice
 - a browser shell with vague or misleading empty/loading/failure states
@@ -109,35 +114,37 @@ Do not treat any of the following as done:
 - a nominally completed run that cannot produce reviewer-usable proposals on the canonical fixture path
 - a UI change that leaves screenshots and operator docs stale
 
-Done means the operator can understand what to do next without reading source code, and the docs, UI, runtime behavior, tests, and screenshots agree on the same workflow.
+For the affected workflow, the operator must understand what to do next without reading source code, and its docs, UI, runtime behavior, tests, and screenshots must agree. Resolve inconsistencies caused by or necessary to the change; report unrelated drift without expanding the task.
 
 ### Completion checklist
+
+Apply each item to the affected scope; do not use the checklist to expand a localized task into a product-wide audit.
 
 - Behavior was changed or deliberately reviewed against the owning specs.
 - `specs/spec.md` and the owning supporting spec were updated, or the final response states why no spec update was needed.
 - README/manual docs were updated if operator or developer workflow changed.
 - Config files, examples, fixtures, screenshots, and run-artifact expectations were updated if relevant.
-- Tests were added or updated for changed behavior.
+- Relevant tests were added or updated when needed to verify changed executable behavior; instruction-only edits use focused validation.
 - The narrowest relevant verification command was run, or the final response states the exact gap.
-- Stale paths, commands, provider names, and obsolete behavior claims were removed.
+- Stale paths, commands, provider names, and obsolete behavior claims were removed where caused by or necessary to the change; unrelated drift was reported.
 - No secrets, machine-local absolute paths, or local-only assumptions were introduced.
 
 ## Verification expectations
 
 - Verify behavior; do not stop at structural correctness.
-- Prefer integration and end-to-end validation when the repo supports it.
+- Use focused checks for localized changes and integration/end-to-end validation when the affected behavior crosses those boundaries.
 - For UI-affecting work, browser-level verification or equivalent e2e coverage is part of done.
-- Preflight and readiness checks are part of done, not polish.
+- Preflight and readiness checks are required when the change affects startup, providers, run launch, or the documented live extraction path.
 - Provider-affecting work must verify parity across runtime validation, config examples, docs, tests, and UI summaries.
 - Spec/doc-governance changes should run `python scripts/check_specs.py`.
-- A documented live path is not done unless it either:
+- A new or changed documented live extraction path is not done unless it either:
   - produces at least one non-empty proposal with reviewer-usable evidence on the canonical checked-in fixture path, or
   - fails early with a clear readiness error explaining why proposal generation cannot proceed.
 
 ## Documentation and spec rules
 
 - Current source of truth: `specs/README.md` for the spec-system guide, `specs/spec.md` for integrated current product/system truth, `specs/architecture.md` for layout/integration boundaries, `specs/contracts.md` for human-readable shared contracts, `specs/ui-review-workflow.md` for browser review workflow, `specs/eval-and-optimizer.md` for companion-tool behavior, `specs/decisions.md` for durable decisions, `specs/improvement-ideas.md` for active improvement ideas, `specs/experiment-results.md` for tested improvement evidence and decisions, `specs/plan.md` for current direction, `specs/tasks.md` for living status/backlog, `specs/contracts/schemas/*.json` for machine-readable contracts, and this file for repo-level operating rules.
-- Required spec read order: `specs/README.md`, then `specs/spec.md`, then the focused owner for the change, then `specs/decisions.md`, then `specs/improvement-ideas.md` and `specs/experiment-results.md` for experiment work, then `specs/plan.md` and `specs/tasks.md` when direction or status matters.
+- Use the Evidence-first workflow to route spec reading. Consult `specs/decisions.md` for relevant durable choices, the improvement/results ledgers for experiment work, and `specs/plan.md`/`specs/tasks.md` when direction or status matters.
 - Historical compatibility references and old ledgers under `specs/archive/` are non-normative. Do not use archive material to justify current behavior unless the needed truth has been promoted into the active owning spec.
 - When working inside `specs/`, follow `specs/AGENTS.md` for the spec-specific workflow.
 - `README.md` is the short repo entry point. `docs/` is the MkDocs manual for operators, agents, and developers. `specs/` is canonical implementation truth. 
@@ -196,9 +203,9 @@ Done means the operator can understand what to do next without reading source co
 
 ## Final rule
 
-Leave the repository more truthful than you found it:
+Leave the affected scope more truthful than you found it:
 
 - code aligned with behavior
 - tests aligned with code
 - docs aligned with reality
-- no stale remnants from older app versions
+- stale remnants removed where caused by or necessary to the requested change; unrelated drift reported separately

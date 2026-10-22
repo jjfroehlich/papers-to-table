@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ._security import write_spreadsheet_csv
 
 import csv
 import json
@@ -9,7 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from .acceptance import degraded_score_policy, is_degraded_score
+from .acceptance import degraded_score_policy, is_degraded_score, scoring_gate
 from .benchmarks import Benchmarks
 from .bundle import build_candidate_from_dict, candidate_hash
 from .contracts import Candidate, CandidateResult
@@ -586,7 +587,7 @@ def _evaluate_candidate_with_suite_and_replicates(
             if int(suite_row.get("degraded_replicate_count", 0) or 0) > 0
             else "scored"
         ),
-        metadata={"suite_summary": suite_row, "benchmark_summaries": benchmark_rows, "replicate_count": plan.replicate_count},
+        metadata={"replicate_scoring_gates":[scoring_gate(item) for item in all_replicates], "suite_summary": suite_row, "benchmark_summaries": benchmark_rows, "replicate_count": plan.replicate_count},
     )
 
 
@@ -697,7 +698,7 @@ def _evaluate_external_result_with_suite_and_replicates(
         score=suite_row.get("suite_primary_metric_weighted_mean"),
         runtime_seconds=suite_row.get("runtime_total_seconds"),
         score_status=("scored_degraded" if int(suite_row.get("degraded_replicate_count", 0) or 0) > 0 else "scored"),
-        metadata={"suite_summary": suite_row, "benchmark_summaries": benchmark_rows, "replicate_count": plan.replicate_count},
+        metadata={"replicate_scoring_gates":[scoring_gate(item) for item in all_replicates], "suite_summary": suite_row, "benchmark_summaries": benchmark_rows, "replicate_count": plan.replicate_count},
     )
 
 
@@ -728,6 +729,9 @@ def evaluate_candidate_suite(
 
 
 def _winner_eligible(result: CandidateResult, acceptance_cfg: dict[str, Any]) -> bool:
+    from .acceptance import scoring_gate
+    if not scoring_gate(result)[0]:
+        return False
     if result.candidate_status != "completed" or not result.scored:
         return False
     if degraded_score_policy(acceptance_cfg) == "disallow" and is_degraded_score(result):
@@ -1133,11 +1137,7 @@ def _write_candidate_diagnostics(experiment_dir: Path, results: list[CandidateRe
         csv_path.write_text("", encoding="utf-8")
         return
     fieldnames = list(rows[0].keys())
-    with csv_path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(rows)
-
+    write_spreadsheet_csv(csv_path, rows, fieldnames)
 
 def _write_compare_summary(
     experiment_dir: Path,

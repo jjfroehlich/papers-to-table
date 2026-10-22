@@ -73,6 +73,10 @@ Join diagnostics distinguish target-cell failures from intentionally excluded me
 
 ## Judge Policy
 
+Scoring policy `two-distinct-judges-v2` requires two distinct model identities with the same decisive verdict for judge-based correctness. Two correct results mean correct; two incorrect results mean incorrect. Disagreement, unclear, error, missing identity/response or truncated input means unresolved. One judge is diagnostic only. Per-judge results remain visible, and unresolved cells stay in the overall denominator. Deterministic field contracts and explicit text-fast-path scope remain unchanged.
+
+The prompt treats proposal/evidence values as untrusted data that cannot change the rubric. Consensus reduces risk but does not prove prompt-injection immunity. Optimizer promotion and winner eligibility require current-policy results with no unresolved required judge cells. Legacy-policy results require reevaluation; diagnostic comparisons remain available.
+
 LM Studio is the default local-first judge path. Real benchmark evaluation should use two judges by default when available:
 
 - `judge_a=google/gemma-4-26b-a4b`

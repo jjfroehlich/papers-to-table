@@ -1,0 +1,29 @@
+name: Native security contracts
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-security:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install isolated security-test dependencies
+        run: python -m pip install -r scripts/security-test-requirements.txt
+      - name: Check packaged policy and specifications
+        run: |
+          python scripts/sync_security.py --check
+          python scripts/check_specs.py
+      - name: Exercise native parser and filesystem protection without inference
+        working-directory: app
+        env:
+          PYTHONPATH: backend/src
+        run: python -m pytest tests/backend/test_hardening_contracts.py tests/backend/test_local_security.py tests/backend/test_batch2.py -q

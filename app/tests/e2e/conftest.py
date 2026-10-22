@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import pathlib
 import socket
 import subprocess
@@ -57,7 +58,11 @@ def _wait_for_http(url: str, timeout_seconds: int = 60) -> None:
 def _stop_process(process: subprocess.Popen[str] | None) -> None:
     if process is None or process.poll() is not None:
         return
-    process.terminate()
+    if os.name == "nt":
+        # npm.cmd starts a process tree; terminating only its shell leaks Vite.
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, check=False)
+    else:
+        process.terminate()
     try:
         process.wait(timeout=10)
     except subprocess.TimeoutExpired:
@@ -81,7 +86,11 @@ def live_stack(tmp_path_factory) -> dict[str, object]:
     backend_log = (runtime_root / "backend.log").open("w", encoding="utf-8")
     frontend_log = (runtime_root / "frontend.log").open("w", encoding="utf-8")
 
+    token = secrets.token_urlsafe(32)
     backend_env = os.environ.copy()
+    backend_env["PAPER_APP_SESSION_TOKEN"] = token
+    import json
+    backend_env["PAPER_APP_APPROVED_ROOTS"] = json.dumps([str(demo_runtime.runs_dir)])
     backend_env["PYTHONPATH"] = str(APP_DIR) + os.pathsep + backend_env.get("PYTHONPATH", "")
     backend_env["PAPER_APP_CORS_ORIGINS"] = ",".join(
         [frontend_url, "http://localhost:5173", "http://127.0.0.1:5173"]
@@ -92,6 +101,7 @@ def live_stack(tmp_path_factory) -> dict[str, object]:
             "-m",
             "uvicorn",
             "backend.app.main:app",
+            "--no-proxy-headers",
             "--host",
             "127.0.0.1",
             "--port",
@@ -120,7 +130,7 @@ def live_stack(tmp_path_factory) -> dict[str, object]:
         _wait_for_http(frontend_url)
         yield {
             "backend_url": backend_url,
-            "frontend_url": frontend_url,
+            "frontend_url": frontend_url + "/#session=" + token,
             "runtime_root": runtime_root,
             "demo_runtime": demo_runtime,
         }

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from path_policy import stage_inputs, resources, validate_tree, atomic_write
 import csv
 import hashlib
 import json
@@ -523,9 +524,13 @@ def scaffold(
     if output_root is not None:
         review_input["output_table_path"] = str(output_root / output_table_name)
     filled_table = Path(str(review_input["output_table_path"])) if "output_table_path" in review_input else run_dir / output_table_name
+    validate_tree(run_dir)
+    approved = {key: Path(owner[field]) for key, owner, field in resources(review_input)}
+    review_input = stage_inputs(run_dir, review_input, approved)
+    filled_table = run_dir / "exports" / output_table_name
     path = review_input_path(run_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(review_input, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    atomic_write(path, (json.dumps(review_input, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
 
     return {
         "run_dir": str(run_dir),

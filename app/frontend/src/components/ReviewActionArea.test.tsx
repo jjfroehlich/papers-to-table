@@ -80,7 +80,7 @@ describe('ReviewActionArea', () => {
     )
 
     expect(screen.getByTestId('decision-controls')).toHaveClass('justify-center')
-    expect(screen.getByText(/Bulk accept 1 pending/i).parentElement).toHaveClass('justify-center')
+    expect(screen.getByText(/Bulk accept 2 pending/i).parentElement).toHaveClass('justify-center')
   })
 
   it('accept button calls recordDecision with accepted', async () => {
@@ -151,10 +151,10 @@ describe('ReviewActionArea', () => {
         focusEditSignal={0}
       />
     )
-    const bulkBtn = screen.getByText(/Bulk accept 1 pending/i)
+    const bulkBtn = screen.getByText(/Bulk accept 2 pending/i)
     fireEvent.click(bulkBtn)
     expect(screen.getByText(/Confirm bulk accept/i)).toBeInTheDocument()
-    expect(screen.getByText(/decision_source=human_bulk_accept/i)).toBeInTheDocument()
+    expect(screen.getByText(/recorded as bulk acceptance/i)).toBeInTheDocument()
   })
 
   it('accept-with-edit shows text input when clicked', () => {
@@ -249,4 +249,21 @@ describe('ReviewActionArea', () => {
       expect(screen.getByPlaceholderText(/Enter corrected value/i)).toHaveFocus()
     })
   })
+})
+
+
+it('keeps an unsaved multiline draft with its proposal across navigation', () => {
+  const a = makeProposal({ proposal_id: 'draft-a', proposed_value: 'original a' })
+  const b = makeProposal({ proposal_id: 'draft-b', proposed_value: 'original b' })
+  const props = { runId: 'draft-run', outputDir: './runs', onDecisionRecorded: vi.fn(), onNext: vi.fn(), onPrev: vi.fn(), visibleProposals: [a, b] }
+  const { rerender } = render(<ReviewActionArea key={a.proposal_id} {...props} proposal={a} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  expect(screen.getByLabelText('Corrected value')).toHaveValue('original a')
+  fireEvent.change(screen.getByLabelText('Corrected value'), { target: { value: 'draft\nsecond line' } })
+  rerender(<ReviewActionArea key={b.proposal_id} {...props} proposal={b} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  expect(screen.getByLabelText('Corrected value')).toHaveValue('original b')
+  rerender(<ReviewActionArea key={a.proposal_id} {...props} proposal={a} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  expect(screen.getByLabelText('Corrected value')).toHaveValue('draft\nsecond line')
 })

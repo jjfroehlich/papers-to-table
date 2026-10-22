@@ -81,3 +81,29 @@ Can also be configured in the browser interface.
 - `extraction.candidate_selection_enabled`: when `true`, the app can run one generic selector call if collected candidates conflict or evidence is weak. Default is `true`.
 - `extraction.max_candidate_selection_calls_per_cell`: hard cap on selector calls per cell. Default is `1`.
 - `diagnostics.verbose_provider_logging`: record detailed provider request/response logs in the run bundle. Useful for debugging and development.
+
+## Processing limits
+
+Defaults suit ordinary literature tables. If a trusted workload exceeds them, change only the relevant bound. Headless configuration accepts `resource_limits`; for browser launches, supply a JSON file:
+
+```bash
+python scripts/papers_to_table.py review --resource-limits limits.json
+```
+
+For example, `{"file_bytes": 209715200}` allows a 200 MiB file. Browser-selected configuration and imported runs cannot raise launch limits.
+
+| Resource | Default limit |
+| --- | --- |
+| Individual file | 100 MiB |
+| Upload batch | 1 GiB / 200 files |
+| Inputs per run | 2 GiB |
+| PDF pages | 1,000 per PDF / 20,000 per run |
+| Rendered image | 32 megapixels |
+| Document extraction | 20 million text characters / 5,000 figures |
+| Table | 100,000 rows / 1,000 columns / 2 million populated cells |
+| Cell text | 1 million characters |
+| Expanded XLSX archive | 512 MiB / 10,000 members / 100:1 expansion ratio |
+| Native parser worker | 8 GiB / 10 minutes per document, one worker at a time |
+| Run artifacts | 20 GiB |
+
+The [resource-limit schema](https://github.com/jjfroehlich/papers-to-table/blob/main/specs/contracts/schemas/resource_limits.schema.json) lists the available fields. Errors report the limit exceeded; see [Troubleshooting](troubleshooting.md#processing-limit-reached).

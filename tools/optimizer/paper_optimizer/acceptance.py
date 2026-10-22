@@ -72,7 +72,26 @@ def _guardrail_ok(metric_name: str, value: float | None, incumbent_value: float 
     return True, "ok"
 
 
+def scoring_gate(result):
+    gates=result.metadata.get("replicate_scoring_gates")
+    if gates is not None and (not gates or any(not item[0] for item in gates)):
+        return False, "One or more replicates require current-policy consensus reevaluation"
+    summary = result.metadata.get("eval_summary", {})
+    metrics = summary.get("metrics", {})
+    if metrics.get("scoring_policy_version") != "two-distinct-judges-v2":
+        return False, "Reevaluate with the current scoring policy before promotion"
+    unresolved=metrics.get("unresolved_judge_cell_count")
+    if type(unresolved) is not int or unresolved<0:
+        return False,"Missing or invalid judge-resolution accounting; reevaluate before promotion"
+    if unresolved:
+        return False, "Required judge cells remain unresolved; configure two distinct judges and reevaluate"
+    return True, "ok"
+
+
 def _deterministic_gate_ok(result: CandidateResult, *, role: str) -> tuple[bool, str]:
+    score_ok, score_reason = scoring_gate(result)
+    if not score_ok:
+        return False, f"{role}: {score_reason}"
     if result.candidate_status != "completed":
         return False, f"{role} candidate did not complete"
 

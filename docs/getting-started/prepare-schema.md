@@ -2,6 +2,8 @@
 
 The app needs a table and a schema that define which information needs to be extracted.
 
+The browser launch form offers matching starter table/schema downloads. **Check inputs** previews ten table rows and all schema fields, checks target-column names and categories, and shows nonblocking suggestions for short descriptions.
+
 ## Table
 
 Each row is a paper, and each column is a field you want filled or checked. The app uses `Title`, `Authors`, and `Publication Year` to match PDFs to existing rows. If a PDF does not match any row, the app makes a new row from extracted paper metadata.

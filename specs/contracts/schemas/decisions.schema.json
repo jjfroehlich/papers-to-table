@@ -30,7 +30,8 @@
         "accepted",
         "accepted_with_edit",
         "confirmed_no_data",
-        "rejected"
+        "rejected",
+        "reopened"
       ]
     },
     "decision_source": {
@@ -57,6 +58,37 @@
     },
     "decided_at": {
       "type": "string"
+    },
+    "run_content_digest": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Substantive snapshot digest; null legacy decisions cannot authorize export."
+    },
+    "decision_revision": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "server_session_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "action_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "undo_of": {
+      "type": [
+        "string",
+        "null"
+      ]
     }
   },
   "additionalProperties": true

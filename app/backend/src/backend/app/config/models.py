@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any, Optional
+from .._security import ResourceLimits, local_endpoint
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -67,6 +68,12 @@ class ProviderConfig(BaseModel):
     lm_studio_lock_timeout_seconds: float = Field(default=900.0, ge=1)
     lm_studio_lock_path: Optional[str] = None
 
+    @model_validator(mode='after')
+    def validate_local_destination(self):
+        if self.token == 'lm_studio':
+            if self.locality != 'local': raise ValueError('lm_studio requires locality=local')
+            self.base_url = local_endpoint(self.base_url)
+        return self
 
 class ParserConfig(BaseModel):
     backend: str = 'docling'
@@ -193,6 +200,8 @@ class DiagnosticsConfig(BaseModel):
 
 
 class RunConfig(BaseModel):
+    selective_rerun: Optional[dict] = None
+    resource_limits: ResourceLimits = Field(default_factory=ResourceLimits)
     table_path: str
     schema_path: Optional[str] = None
     pdf_dir: str

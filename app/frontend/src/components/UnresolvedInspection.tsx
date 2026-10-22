@@ -38,7 +38,7 @@ function Card({ title, tone, children }: { title: string; tone: 'slate' | 'amber
     rose: 'border-rose-200 bg-rose-50',
   }[tone]
   return (
-    <section className={`rounded-3xl border p-4 shadow-sm ${className}`}>
+    <section className={`rounded-3xl border p-4 shadow-xs ${className}`}>
       <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
       <div className="mt-3 space-y-2 text-sm text-slate-600">{children}</div>
     </section>
@@ -97,7 +97,7 @@ export function UnresolvedInspection({ run, runId, outputDir }: Props) {
   }, [run.warnings])
 
   if (loading) {
-    return <div className="rounded-3xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-400 shadow-sm">Loading diagnostics…</div>
+    return <div className="rounded-3xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-400 shadow-xs">Loading diagnostics…</div>
   }
 
   return (

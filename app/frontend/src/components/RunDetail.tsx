@@ -5,6 +5,8 @@ interface Props {
   run: RunData
   onAbort?: (run: RunData) => void
   onStartReview?: (run: RunData) => void
+  onSelectRelated?: (id: string) => void
+  childRuns?: RunData[]
   aborting?: boolean
 }
 
@@ -57,7 +59,7 @@ function InputRow({
   )
 }
 
-export function RunDetail({ run, onAbort, onStartReview, aborting }: Props) {
+export function RunDetail({ run, onAbort, onStartReview, aborting, onSelectRelated, childRuns = [] }: Props) {
   const isAbortable = !!onAbort && (run.status === 'created' || run.status === 'validating' || run.status === 'running')
   const isReviewable = !!onStartReview && (run.status === 'completed' || run.status === 'completed_with_warnings')
   const resolvedTable = run.resolved_inputs?.table_path
@@ -77,7 +79,7 @@ export function RunDetail({ run, onAbort, onStartReview, aborting }: Props) {
             <button
               type="button"
               onClick={() => onStartReview?.(run)}
-              className="rounded-xl bg-slate-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-300 focus:ring-offset-2 active:translate-y-px"
+              className="rounded-xl bg-slate-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 focus:outline-hidden focus:ring-2 focus:ring-slate-300 focus:ring-offset-2 active:translate-y-px"
             >
               Start human review
             </button>
@@ -90,7 +92,7 @@ export function RunDetail({ run, onAbort, onStartReview, aborting }: Props) {
         </div>
       </div>
 
-      <section className="rounded-[28px] border border-slate-200 bg-white p-4 shadow-sm">
+      <section className="rounded-[28px] border border-slate-200 bg-white p-4 shadow-xs">
         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Runtime details</p>
         <div className="mt-2">
           <InputRow label="Table" source={resolvedTable?.logical_source ?? run.table_path} locator={resolvedTable?.runtime_locator ?? null} />
@@ -115,6 +117,9 @@ export function RunDetail({ run, onAbort, onStartReview, aborting }: Props) {
         </div>
       </section>
 
+      {run.last_export?.predates_review && <p className="text-sm text-amber-800">The existing export predates the latest review. Export again to include current decisions.</p>}
+      {childRuns.length > 0 && <section className="text-sm">Linked reruns: {childRuns.map(child => <button key={child.run_id} className="mr-3 underline" onClick={() => onSelectRelated?.(child.run_id)}>{child.run_id}</button>)}</section>}
+      {run.lineage && <section className="rounded border p-3 text-sm"><p>Continues reviewed run: <button className="underline" onClick={() => onSelectRelated?.(run.lineage!.parent_run_id)}>{run.lineage.parent_run_id}</button></p><p>{run.lineage.targets.length} selected cells · {run.lineage.inherited_accepted_count} inherited accepted values</p></section>}
       {run.error_message && (
         <div className="rounded-[24px] border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
           <p className="font-semibold">Run failed</p>

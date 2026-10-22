@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from .contracts import Candidate
+from ._security import safe_id, contained
 from .utils import flatten_dict, sha256_text, stable_json_dumps, write_json
 
 
@@ -45,7 +46,7 @@ def build_candidate_from_dict(
 
 
 def materialize_candidate_bundle(base_dir: Path, candidate: Candidate, benchmark_id: str) -> Path:
-    candidate_dir = base_dir / "candidates" / candidate.candidate_id
+    candidate_dir = contained(base_dir, "candidates/" + safe_id(candidate.candidate_id))
     candidate_dir.mkdir(parents=True, exist_ok=True)
 
     candidate_hash_value = candidate_hash(candidate)

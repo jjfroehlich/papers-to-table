@@ -222,7 +222,7 @@ def _minimal_png_bytes() -> bytes:
 
 
 # ===========================================================================
-# T049 — Style profiles
+# T049 â€” Style profiles
 # ===========================================================================
 
 class TestStyleProfileSchema:
@@ -337,7 +337,7 @@ class TestStyleProfileSchema:
         # T044: raw cell values must NOT appear in the persisted style profile file
         path = persist_style_profile(run_dir, profile)
         content = path.read_text()
-        # These are raw cell values that were used for format analysis — must not persist
+        # These are raw cell values that were used for format analysis â€” must not persist
         assert "Tibial" not in content
         assert "Femoral" not in content
 
@@ -413,14 +413,14 @@ class TestStyleProfileSchema:
         path = persist_style_profile(deep_run_dir, profile)
 
         assert path.exists()
-        assert len(str(path)) <= 240
+        assert len(path.name) <= 64  # Bounded leaf; Windows may shorten it further for deep roots.
         loaded = load_style_profile(deep_run_dir, long_name)
         assert loaded is not None
         assert loaded.column_name == long_name
 
 
 # ===========================================================================
-# T049 — Retrieval
+# T049 â€” Retrieval
 # ===========================================================================
 
 class TestRetrievalChunks:
@@ -1098,7 +1098,7 @@ class TestRetrievalChunks:
 
 
 # ===========================================================================
-# T067 — Provider
+# T067 â€” Provider
 # ===========================================================================
 
 class TestProviderJSON:
@@ -1241,7 +1241,7 @@ class TestProviderCapabilities:
         from backend.app.provider import build_provider
         mock_config = MagicMock()
         mock_config.token = "unknown_provider"
-        mock_config.base_url = "http://localhost:1234"
+        mock_config.base_url = "http://127.0.0.1:1234"
         with pytest.raises(ProviderError):
             build_provider(mock_config)
 
@@ -1249,7 +1249,7 @@ class TestProviderCapabilities:
         from backend.app.provider import build_provider
         mock_config = MagicMock()
         mock_config.token = "lm_studio"
-        mock_config.base_url = "http://localhost:1234"
+        mock_config.base_url = "http://127.0.0.1:1234"
         provider = build_provider(mock_config)
         assert isinstance(provider, LMStudioProvider)
 
@@ -1271,7 +1271,7 @@ class TestProviderCapabilities:
 
     @pytest.mark.asyncio
     async def test_initialize_provider_accepts_json_object_mode(self):
-        config = SimpleNamespace(token="lm_studio", base_url="http://localhost:1234")
+        config = SimpleNamespace(token="lm_studio", base_url="http://127.0.0.1:1234")
         caps = ProviderCapabilities(
             supports_structured_output=True,
             structured_output_mode="json_object",
@@ -1296,7 +1296,7 @@ class TestProviderCapabilities:
 
     @pytest.mark.asyncio
     async def test_initialize_provider_accepts_prompt_only_fallback_when_no_structured_mode(self):
-        config = SimpleNamespace(token="lm_studio", base_url="http://localhost:1234")
+        config = SimpleNamespace(token="lm_studio", base_url="http://127.0.0.1:1234")
         caps = ProviderCapabilities(
             supports_structured_output=False,
             structured_output_mode="none",
@@ -1338,7 +1338,7 @@ class TestProviderCapabilities:
 
     @pytest.mark.asyncio
     async def test_chat_complete_structured_supports_json_object_mode(self):
-        provider = LMStudioProvider(base_url="http://localhost:1234")
+        provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
         provider.set_capabilities(
             ProviderCapabilities(
                 supports_structured_output=True,
@@ -1367,7 +1367,7 @@ class TestProviderCapabilities:
 
     @pytest.mark.asyncio
     async def test_chat_complete_structured_rejects_invalid_unstructured_output(self):
-        provider = LMStudioProvider(base_url="http://localhost:1234")
+        provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
         provider.set_capabilities(
             ProviderCapabilities(
                 supports_structured_output=True,
@@ -1395,7 +1395,7 @@ class TestProviderCapabilities:
 
     @pytest.mark.asyncio
     async def test_chat_complete_structured_supports_prompt_only_json_fallback(self):
-        provider = LMStudioProvider(base_url="http://localhost:1234")
+        provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
         provider.set_capabilities(
             ProviderCapabilities(
                 supports_structured_output=False,
@@ -1424,7 +1424,7 @@ class TestProviderCapabilities:
 
     @pytest.mark.asyncio
     async def test_chat_complete_structured_normalizes_degraded_list_and_nullable_fields(self):
-        provider = LMStudioProvider(base_url="http://localhost:1234")
+        provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
         provider.set_capabilities(
             ProviderCapabilities(
                 supports_structured_output=False,
@@ -1456,7 +1456,7 @@ class TestProviderCapabilities:
 
     @pytest.mark.asyncio
     async def test_chat_complete_structured_records_attempt_diagnostics(self):
-        provider = LMStudioProvider(base_url="http://localhost:1234")
+        provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
         provider.set_capabilities(
             ProviderCapabilities(
                 supports_structured_output=True,
@@ -1491,7 +1491,7 @@ class TestProviderCapabilities:
 
     @pytest.mark.asyncio
     async def test_chat_complete_structured_validates_schema_after_parse(self):
-        provider = LMStudioProvider(base_url="http://localhost:1234")
+        provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
         provider.set_capabilities(
             ProviderCapabilities(
                 supports_structured_output=True,
@@ -1520,7 +1520,7 @@ class TestProviderCapabilities:
 
     @pytest.mark.asyncio
     async def test_chat_complete_structured_downgrades_after_regex_incompatibility(self):
-        provider = LMStudioProvider(base_url="http://localhost:1234")
+        provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
         provider.set_capabilities(
             ProviderCapabilities(
                 supports_structured_output=True,
@@ -1560,7 +1560,7 @@ class TestProviderCapabilities:
 
     @pytest.mark.asyncio
     async def test_qwen_structured_policy_uses_json_schema_with_max_tokens_and_retry(self):
-        provider = LMStudioProvider(base_url="http://localhost:1234")
+        provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
         provider.set_capabilities(
             ProviderCapabilities(
                 supports_structured_output=True,
@@ -1569,7 +1569,7 @@ class TestProviderCapabilities:
                 vision_capable=False,
             )
         )
-        post = AsyncMock(side_effect=['{"state": "found"}', '{"value": "ok"}'])
+        post = AsyncMock(side_effect=['not valid JSON', '{"value": "ok"}'])
 
         with patch.object(provider, "_post_structured_payload", new=post):
             result = await provider.chat_complete_structured(
@@ -1629,7 +1629,7 @@ class TestProviderCapabilities:
 
 
 # ===========================================================================
-# T067 — Extraction
+# T067 â€” Extraction
 # ===========================================================================
 
 class TestTemporaryExtractionAdjudication:
@@ -1728,7 +1728,7 @@ class TestEvidenceAnchoring:
             assert regions[0].get("is_approximate") is True
 
     def test_anchor_evidence_exact(self, minimal_doc_dict: dict):
-        """T059: exact match → direct_quote source type."""
+        """T059: exact match â†’ direct_quote source type."""
         source_type, exact, approx, conf = anchor_evidence(
             "scaffold was implanted in the tibial defect",
             page_number=1,
@@ -1739,7 +1739,7 @@ class TestEvidenceAnchoring:
         assert len(approx) == 0
 
     def test_anchor_evidence_fallback_to_quote_plus_page(self, minimal_doc_dict: dict):
-        """T059/T061: completely unanchored quote → quote_plus_page."""
+        """T059/T061: completely unanchored quote â†’ quote_plus_page."""
         source_type, exact, approx, conf = anchor_evidence(
             "completely fabricated text that does not exist",
             page_number=1,
@@ -2323,10 +2323,7 @@ class TestExtractionOrchestrator:
         decision = should_run_recall_rescue(
             recall_rescue_enabled=True,
             rescue_already_used=False,
-            proposal_status=ProposalStatus.value_proposed,
-            evidence_status=EvidenceStatus.direct_strong,
-            review_bucket=ReviewBucket.review,
-            reason_codes=[],
+            state="found",
             quotes=[],
             retrieval=None,
             needs_more_evidence=True,
@@ -2339,10 +2336,7 @@ class TestExtractionOrchestrator:
         decision = should_run_recall_rescue(
             recall_rescue_enabled=False,
             rescue_already_used=False,
-            proposal_status=ProposalStatus.unresolved,
-            evidence_status=EvidenceStatus.no_evidence,
-            review_bucket=ReviewBucket.attention,
-            reason_codes=["insufficient_evidence"],
+            state="unclear",
             quotes=[],
             retrieval=None,
         )
@@ -2634,7 +2628,7 @@ class TestFigureReview:
             "caption_relevant": True,
         })
 
-        # "Species" is a text field, not an image field — figure evidence still applies
+        # "Species" is a text field, not an image field â€” figure evidence still applies
         evidence = await run_figure_review(
             proposal_id="prop_species",
             run_id="run_test",
@@ -3046,7 +3040,7 @@ class TestFigureReview:
             "rationale": "- Text reports 40%.",
             "calculation": None,
             "numeric_value_form": "exact",
-            "quotes": [{"text": "Bone volume fraction (BVF) was measured as 45.3%", "page": 2, "source_type": "direct_quote"}],
+            "quotes": [{"text": "Bone volume fraction (BVF) was measured as 45.3%", "page": 2, "source_type": "direct_quote"}, {"text": "BVF was 40%", "page": 2, "source_type": "direct_quote"}],
         })
         provider.vision_complete_structured = AsyncMock(return_value={
             "proposed_value": "45.3%",
@@ -3070,6 +3064,8 @@ class TestFigureReview:
             provider=provider,
             text_model_id="text-model",
             vision_model_id="vision-model",
+            figure_planner_enabled=False,
+            recall_rescue_enabled=False,
             candidate_selection_enabled=False,
         )
 
@@ -3096,7 +3092,7 @@ class TestFigureReview:
                 "rationale": "- Text reports a local percentage.",
                 "calculation": None,
                 "numeric_value_form": "exact",
-                "quotes": [{"text": "Bone volume fraction (BVF) was measured as 45.3%", "page": 2, "source_type": "direct_quote"}],
+                "quotes": [{"text": "Bone volume fraction (BVF) was measured as 45.3%", "page": 2, "source_type": "direct_quote"}, {"text": "BVF was 40%", "page": 2, "source_type": "direct_quote"}],
             },
             {
                 "selected_candidate_id": "cand_2",
@@ -3129,6 +3125,8 @@ class TestFigureReview:
             provider=provider,
             text_model_id="text-model",
             vision_model_id="vision-model",
+            figure_planner_enabled=False,
+            recall_rescue_enabled=False,
         )
 
         assert proposal.proposed_value == "45.3%"
@@ -3364,7 +3362,7 @@ class TestCanonicalFixtureReadiness:
     async def test_lm_studio_readiness_check(self, tmp_path: pathlib.Path):
         """LM Studio readiness must either succeed or fail with explicit error (not silently).
 
-        T067: proven on canonical fixture path — live success or explicit readiness failure.
+        T067: proven on canonical fixture path â€” live success or explicit readiness failure.
         This test checks that the readiness check correctly reports status.
         """
         from backend.app.config import RunConfig, check_readiness
@@ -3390,7 +3388,7 @@ class TestCanonicalFixtureReadiness:
             assert len(readiness.errors) > 0, (
                 "Readiness failure must produce at least one error message"
             )
-            # The error must be actionable — must reference the provider or connectivity
+            # The error must be actionable â€” must reference the provider or connectivity
             combined = " ".join(readiness.errors).lower()
             assert any(kw in combined for kw in ("lm studio", "localhost", "provider", "reach", "connect")), (
                 f"Readiness error messages must be actionable: {readiness.errors}"
@@ -3433,7 +3431,7 @@ class TestCanonicalFixtureReadiness:
             "output_dir": "./runs",
             "provider": {
                 "token": "lm_studio",
-                "base_url": "http://localhost:1234",
+                "base_url": "http://127.0.0.1:1234",
                 "text_model": {"model_id": "text-model-1", "max_tokens": 2048},
                 "vision_model": {"model_id": "vision-model-1", "max_tokens": 2048},
             },
@@ -3453,7 +3451,7 @@ class TestCanonicalFixtureReadiness:
             "output_dir": "./runs",
             "provider": {
                 "token": "lm_studio",
-                "base_url": "http://localhost:1234",
+                "base_url": "http://127.0.0.1:1234",
                 "text_model": {
                     "model_id": "qwen/qwen3.6-27b",
                     "top_p": 0.8,

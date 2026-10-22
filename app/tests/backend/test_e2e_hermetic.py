@@ -100,6 +100,12 @@ def _make_run(
         "verify_mode": verify_mode,
         "provider": {"token": "lm_studio", "base_url": "http://localhost:1234"},
     })
+    from backend.app.input_snapshots import copy_inputs
+    from backend.app._security import sha256
+    records=[]
+    for key,source in [('table_path',pathlib.Path(FIXTURE_TABLE)),('schema_path',pathlib.Path(FIXTURE_SCHEMA))]:
+        records.append({'resource_id':key,'source':str(source),'size':source.stat().st_size,'sha256':sha256(source)})
+    copy_inputs(run_dir,records)
     return run_dir, run_id
 
 
@@ -140,6 +146,12 @@ def _seed_proposal(
         existing_value=existing_value,
         created_at=datetime.now(timezone.utc).isoformat(),
     )
+    from backend.app._security import sha256
+    manifest=read_json(run_dir/'inputs/resources.json')
+    if 'pdf:'+pdf_id not in {r['resource_id'] for r in manifest['resources']}:
+        path=run_dir/'inputs/resources'/f'{pdf_id}.pdf';path.write_bytes(b'%PDF-1.4 fixture')
+        manifest['resources'].append({'resource_id':'pdf:'+pdf_id,'path':path.relative_to(run_dir).as_posix(),'size':path.stat().st_size,'sha256':sha256(path)})
+        write_json(run_dir/'inputs/resources.json',manifest)
     persist_proposal(run_dir, prop)
     return prop
 

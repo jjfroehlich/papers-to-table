@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ._security import no_links, safe_id
 import hashlib
 import json
 import re
@@ -27,7 +28,7 @@ SAFE_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 
 def slugify_identifier(value: str) -> str:
-    slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", value.strip()).strip("_")
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "_", value.strip()).strip("_")
     return slug or "external"
 
 
@@ -44,7 +45,7 @@ def shorten_identifier(value: str, *, max_length: int = EXTERNAL_CANDIDATE_ID_MA
 def external_candidate_id(external_result: dict[str, Any]) -> str:
     explicit = external_result.get("candidate_id")
     if isinstance(explicit, str) and explicit.strip():
-        return shorten_identifier(explicit)
+        return safe_id(explicit)
     label = str(external_result.get("label") or external_result.get("system") or "external")
     return shorten_identifier(f"external_{label}")
 
@@ -110,9 +111,9 @@ def normalize_python_command_prefix(command_prefix: list[str]) -> list[str]:
 
 
 def write_json(path: Path, data: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, sort_keys=True, ensure_ascii=True) + "\n", encoding="utf-8")
+    from ._security import atomic_json
+    atomic_json(path,data)
 
 
 def read_json(path: Path) -> Any:
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(no_links(path).read_text(encoding="utf-8"))

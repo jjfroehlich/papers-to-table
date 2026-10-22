@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Trusted operator resource limits",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "resource-limits-v1"
+    },
+    "file_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 104857600
+    },
+    "upload_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1073741824
+    },
+    "upload_files": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 200
+    },
+    "input_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 2147483648
+    },
+    "document_pages": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1000
+    },
+    "run_pages": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 20000
+    },
+    "render_pixels": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 32000000
+    },
+    "document_text": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 20000000
+    },
+    "document_figures": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 5000
+    },
+    "table_rows": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 100000
+    },
+    "table_columns": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1000
+    },
+    "table_cells": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 2000000
+    },
+    "cell_text": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1000000
+    },
+    "archive_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 536870912
+    },
+    "archive_members": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 10000
+    },
+    "archive_ratio": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 100
+    },
+    "worker_memory": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 8589934592
+    },
+    "worker_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 600
+    },
+    "workers": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1
+    },
+    "output_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 21474836480
+    }
+  }
+}

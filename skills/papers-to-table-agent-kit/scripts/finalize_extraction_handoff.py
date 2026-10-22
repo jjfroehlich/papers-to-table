@@ -23,6 +23,9 @@ from review_package_common import (  # noqa: E402
 )
 
 
+from validate_review_package import validate_authoring, validate_generated  # noqa: E402
+
+
 REVIEW_QUESTION = "Do you want to review the results in the browser interface?"
 QUALITY_WARNING_MARKERS = (
     "generic proposal-level rationale",
@@ -85,6 +88,15 @@ def inspect_run(run_dir: Path, output_dir: Path) -> dict[str, Any]:
 
     if report.get("ok") is not True:
         errors.append(f"Validation report is not ok for run: {run_dir}")
+    # Recheck current files: a saved report must not conceal later edits.
+    for validate in (validate_authoring, validate_generated):
+        try:
+            current = validate(run_dir)
+            errors.extend(current["errors"])
+            errors.extend(f"Unresolved provenance-quality warning in {run_dir.name}: {warning}"
+                          for warning in _quality_warnings(current))
+        except Exception as exc:
+            errors.append(f"Current validation failed for {run_dir.name}: {exc}")
     quality_warnings = _quality_warnings(report)
     if quality_warnings:
         errors.extend(
@@ -102,7 +114,9 @@ def inspect_run(run_dir: Path, output_dir: Path) -> dict[str, Any]:
     }
 
 
-def finalize_handoff(output_dir: Path, run_dirs: list[Path]) -> dict[str, Any]:
+def finalize_handoff(output_dir: Path, run_dirs: list[Path], *, review_state: str = "undecided") -> dict[str, Any]:
+    if review_state not in {"undecided", "requested", "declined", "completed"}:
+        raise ValueError(f"Unknown review state: {review_state}")
     output_dir = output_dir.resolve()
     runs = [inspect_run(run_dir, output_dir) for run_dir in run_dirs]
     errors = [error for run in runs for error in run["errors"]]
@@ -115,7 +129,8 @@ def finalize_handoff(output_dir: Path, run_dirs: list[Path]) -> dict[str, Any]:
         "errors": errors,
         "warnings": warnings,
         "review_question": REVIEW_QUESTION,
-        "required_final_prompt": REVIEW_QUESTION,
+        "review_state": review_state,
+        "required_final_prompt": REVIEW_QUESTION if review_state == "undecided" else None,
     }
 
 
@@ -123,10 +138,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify extraction artifacts before the final papers-to-table handoff.")
     parser.add_argument("--output-dir", required=True, type=Path, help="Output workspace containing final filled CSVs.")
     parser.add_argument("--run", required=True, action="append", type=Path, help="Run directory. Repeat for multiple runs.")
+    parser.add_argument("--review-state", choices=["undecided", "requested", "declined", "completed"], default="undecided", help="Existing user review decision; does not verify review completion.")
     parser.add_argument("--json", action="store_true", help="Print machine-readable handoff check results.")
     args = parser.parse_args(argv)
 
-    result = finalize_handoff(args.output_dir, args.run)
+    result = finalize_handoff(args.output_dir, args.run, review_state=args.review_state)
     if args.json:
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
     else:
@@ -140,7 +156,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: {error}")
         for warning in result["warnings"]:
             print(f"WARNING: {warning}")
-        print(result["required_final_prompt"])
+        if result["required_final_prompt"]:
+            print(result["required_final_prompt"])
     return 0 if result["ok"] else 1
 
 

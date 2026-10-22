@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from typing import Any
+from ._security import safe_id
 
 
 @dataclass(frozen=True)
@@ -13,6 +14,10 @@ class Candidate:
     optimizer_knobs: dict[str, Any]
     parent_candidate_id: str | None = None
     round_index: int | None = None
+
+    def __post_init__(self):
+        safe_id(self.candidate_id)
+        if self.parent_candidate_id is not None: safe_id(self.parent_candidate_id)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

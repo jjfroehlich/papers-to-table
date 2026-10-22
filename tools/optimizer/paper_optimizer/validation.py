@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ._security import check_table_file
 
 import csv
 import shutil
@@ -159,6 +160,7 @@ def _read_tabular_header(path: Path, *, sheet_name: str | None = None) -> list[s
     if suffix in {".xlsx", ".xlsm"}:
         from openpyxl import load_workbook
 
+        check_table_file(path)
         workbook = load_workbook(path, read_only=True, data_only=True)
         try:
             selected_sheet_name = sheet_name or workbook.sheetnames[0]
@@ -188,6 +190,7 @@ def _read_tabular_shape(path: Path, *, sheet_name: str | None = None) -> tuple[l
     if suffix in {".xlsx", ".xlsm"}:
         from openpyxl import load_workbook
 
+        check_table_file(path)
         workbook = load_workbook(path, read_only=True, data_only=True)
         try:
             selected_sheet_name = sheet_name or workbook.sheetnames[0]

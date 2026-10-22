@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ._security import safe_id, no_links, owned_reference
 
 import json
 from json import JSONDecodeError
@@ -128,6 +129,8 @@ def discover_run_directories(run_paths: list[Path], runs_root: Path | None, *, a
 
 
 def load_run(run_dir: Path) -> LoadedRun:
+    run_dir=no_links(run_dir)
+    for item in run_dir.rglob("*"):no_links(item)
     if not run_dir.exists():
         raise ContractError(f"Run bundle directory does not exist: {run_dir}")
     if not run_dir.is_dir():
@@ -223,7 +226,7 @@ def _load_proposals(
 ) -> list[ProposalRecord]:
     proposal_path = run_dir / "proposals" / "proposals.jsonl"
     proposals: list[ProposalRecord] = []
-    with proposal_path.open("r", encoding="utf-8") as handle:
+    with no_links(proposal_path).open("r", encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, start=1):
             line = line.strip()
             if not line:
@@ -303,6 +306,7 @@ def _build_run_metadata(
         or _required_text(run_summary_payload.get("run_id"))
         or run_dir.name
     )
+    safe_id(run_id)
     eval_provenance = {
         field_name: _first_present(
             run_payload,
@@ -545,9 +549,7 @@ def _validate_eval_mode_provenance(*, metadata: RunMetadata, run_dir: Path) -> N
         path_text = _required_text(getattr(metadata, field_name))
         if path_text is None:
             continue
-        path = Path(path_text)
-        if not path.is_absolute():
-            path = run_dir / path
+        path = owned_reference(run_dir,path_text)
         if not path.exists():
             raise ContractError(
                 f"Eval-mode run '{metadata.run_id}' references missing provenance artifact "
@@ -596,7 +598,7 @@ def _first_present_list(*payloads: dict[str, Any], keys: tuple[tuple[str, ...], 
 
 def _load_json(path: Path) -> dict[str, Any]:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(no_links(path).read_text(encoding="utf-8"))
     except JSONDecodeError as exc:
         raise ContractError(f"Invalid JSON in {path}: {exc.msg}") from exc
 
@@ -723,7 +725,7 @@ def _load_evidence_records(run_dir: Path) -> dict[str, dict[str, Any]]:
                     if evidence_id:
                         evidence_by_id[evidence_id] = item
         elif path.suffix == ".jsonl":
-            with path.open("r", encoding="utf-8") as handle:
+            with no_links(path).open("r", encoding="utf-8") as handle:
                 for line in handle:
                     line = line.strip()
                     if not line:

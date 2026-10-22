@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+from path_policy import locked_run, server_action_context
+
 import argparse
+from path_policy import validate_tree, verify_resources, digest, no_links
 import json
 import sys
 from datetime import datetime, timezone
@@ -58,7 +61,7 @@ def _load_decisions_payload(path: Path, *, run_id: str) -> list[dict[str, Any]]:
     normalized: list[dict[str, Any]] = []
     for index, row in enumerate(rows):
         if not isinstance(row, dict):
-            continue
+            raise ValueError("Decision rows must be objects")
         proposal_id = str(row.get("proposal_id") or row.get("item_id") or "").strip()
         decision = str(row.get("decision") or "").strip()
         if not proposal_id:
@@ -101,13 +104,49 @@ def _auto_accept_decisions(proposals: list[dict[str, Any]], *, run_id: str) -> l
     return rows
 
 
+def validate_decision_records(run_dir, combined):
+    package = _load_package(run_dir)
+    proposals = _load_proposals(run_dir)
+    run_id = str(package.get("run_id") or run_dir.name)
+    column_types = {c.get("column_name"): c for c in package.get("columns", [])}
+    proposal_map = {p["proposal_id"]: p for p in proposals}
+    for decision in combined:
+        proposal = proposal_map.get(decision.get("proposal_id"))
+        if not proposal or decision.get("decision") not in DECISIONS:
+            raise ValueError("Invalid persisted or imported decision")
+        if decision.get("run_id") != run_id: raise ValueError("Decision belongs to another run")
+        if decision.get("decision") == "accepted_with_edit":
+            value = decision.get("edited_value")
+            if not isinstance(value, (str, int, float, bool)) and value is not None: raise ValueError("Edited value must be a scalar")
+            import math
+            if isinstance(value, float) and not math.isfinite(value): raise ValueError("Edited value must be finite")
+            column = column_types.get(proposal.get("column_name"), {})
+            if column.get("field_type") == "boolean" and not isinstance(value, bool): raise ValueError("Edited value must be a boolean")
+            if column.get("field_type") in ("number", "numeric"):
+                import math
+                try: valid = not isinstance(value, bool) and math.isfinite(float(value))
+                except (ValueError, TypeError): valid = False
+                if not valid: raise ValueError("Edited value must be a finite number")
+            allowed = column.get("allowed_values")
+            if isinstance(allowed, list) and allowed and value not in allowed: raise ValueError("Edited value is outside allowed categories")
+
+
+@locked_run
 def write_latest_decisions(run_dir: Path, new_decisions: list[dict[str, Any]]) -> list[dict[str, Any]]:
     existing = read_jsonl(decisions_path(run_dir))
-    latest = latest_decisions([*existing, *new_decisions])
-    rows = list(latest.values())
-    rows.sort(key=lambda row: (str(row.get("proposal_id") or ""), str(row.get("decided_at") or "")))
-    write_jsonl(decisions_path(run_dir), rows)
-    return rows
+    package = _load_package(run_dir)
+    verify_resources(run_dir, package)
+    current = package["run_content_digest"]
+    # Only newly authorized actions receive a binding. Never rebind persisted history.
+    new_decisions = [dict(row, run_content_digest=current, server_session_id=server_action_context.get(), decision_revision=digest(decisions_path(run_dir)) if decisions_path(run_dir).exists() else 'initial') for row in new_decisions]
+    validate_decision_records(run_dir, new_decisions)
+    from uuid import uuid4
+    action_id = str(uuid4())
+    for row in new_decisions:
+        row.setdefault('action_id', action_id)
+    write_jsonl(decisions_path(run_dir), [*existing, *new_decisions])
+    return [row for row in latest_decisions([*existing, *new_decisions]).values() if row.get("run_content_digest") == current]
+
 
 
 def _base_rows_and_fields(run_dir: Path, package: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str], dict[str, dict[str, Any]]]:
@@ -153,12 +192,12 @@ def _export_value(proposal: dict[str, Any], decision: dict[str, Any]) -> Any:
     return "" if value is None else value
 
 
-def export_reviewed_table(run_dir: Path, proposals: list[dict[str, Any]], decisions: list[dict[str, Any]], package: dict[str, Any]) -> Path:
+def export_reviewed_table(run_dir: Path, proposals: list[dict[str, Any]], decisions: list[dict[str, Any]], package: dict[str, Any], *, output_dir=None, replace_hash=None) -> Path:
     rows, fieldnames, rows_by_id = _base_rows_and_fields(run_dir, package)
     latest = latest_decisions(decisions)
     for proposal in proposals:
         decision = latest.get(str(proposal.get("proposal_id") or ""))
-        if not decision or decision.get("decision") not in ACCEPTED_DECISIONS:
+        if not decision or decision.get("run_content_digest") != package["run_content_digest"] or decision.get("decision") not in ACCEPTED_DECISIONS:
             continue
         row_id = str(proposal.get("row_id") or "")
         if row_id not in rows_by_id:
@@ -180,8 +219,8 @@ def export_reviewed_table(run_dir: Path, proposals: list[dict[str, Any]], decisi
             "output_table_path": source.get("output_table_path"),
         },
     )
-    write_csv(out_path, rows, fieldnames)
-    return out_path
+    if output_dir is not None: out_path = no_links(output_dir) / out_path.name
+    return write_csv(out_path, rows, fieldnames, replace_hash=replace_hash)
 
 
 def write_audit_and_summary(
@@ -219,7 +258,7 @@ def write_audit_and_summary(
                 "decided_at": decision.get("decided_at") if decision else None,
             }
         )
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     audit_path = run_dir / "human_review" / f"audit_log_{timestamp}.json"
     diagnostics_path = run_dir / "human_review" / f"diagnostics_{timestamp}.json"
     write_json(audit_path, {"generated_at": utc_now(), "entries": audit_entries})
@@ -247,6 +286,7 @@ def write_audit_and_summary(
     return {"audit_log_path": str(audit_path), "diagnostics_path": str(diagnostics_path), "reviewer_summary": reviewer_summary}
 
 
+@locked_run
 def apply_decisions(
     run_dir: Path,
     *,
@@ -254,9 +294,12 @@ def apply_decisions(
     accept_all: bool = False,
     use_existing_decisions: bool = False,
     export: bool = True,
+    output_dir: Path | None = None,
+    replace_hash: str | None = None,
 ) -> dict[str, Any]:
-    run_dir = run_dir.resolve()
+    run_dir = validate_tree(run_dir)
     package = _load_package(run_dir)
+    verify_resources(run_dir, package)
     proposals = _load_proposals(run_dir)
     run_id = str(package.get("run_id") or run_dir.name)
     proposal_ids = {str(proposal.get("proposal_id") or "") for proposal in proposals}
@@ -264,6 +307,11 @@ def apply_decisions(
     if accept_all:
         new_decisions = _auto_accept_decisions(proposals, run_id=run_id)
     elif decisions_path is not None:
+        imported = read_json(decisions_path)
+        if not isinstance(imported, dict) or imported.get("run_content_digest") != package["run_content_digest"]:
+            raise ValueError("Decision file requires the matching run-content digest")
+        if any(not isinstance(row,dict) or row.get('run_content_digest') != package['run_content_digest'] for row in imported.get('decisions',[])):
+            raise ValueError('Unbound or stale decision rows require re-review; original decision file preserved')
         new_decisions = _load_decisions_payload(decisions_path, run_id=run_id)
     elif use_existing_decisions:
         new_decisions = []
@@ -275,8 +323,10 @@ def apply_decisions(
             raise ValueError(f"Decision references unknown proposal_id: {decision.get('proposal_id')}")
         if decision.get("decision") not in DECISIONS:
             raise ValueError(f"Unsupported decision: {decision.get('decision')!r}")
+    combined = [*read_jsonl(run_dir / "human_review/decisions.jsonl"), *new_decisions]
+    validate_decision_records(run_dir, new_decisions)
     decisions = write_latest_decisions(run_dir, new_decisions)
-    reviewed_path = export_reviewed_table(run_dir, proposals, decisions, package) if export else None
+    reviewed_path = export_reviewed_table(run_dir, proposals, decisions, package, output_dir=output_dir, replace_hash=replace_hash) if export else None
     summaries = write_audit_and_summary(run_dir, proposals, decisions, reviewed_path)
     accepted_count = sum(1 for decision in decisions if decision.get("decision") in ACCEPTED_DECISIONS)
     return {
@@ -291,6 +341,8 @@ def apply_decisions(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Apply papers-to-table human review decisions and export reviewed CSV.")
+    parser.add_argument("--output-dir", type=Path, help="Operator-selected export directory")
+    parser.add_argument("--replace", metavar="SHA256", help="Replace the exact default export only if this hash still matches")
     parser.add_argument("--run", required=True, help="Path to the generated review run directory.")
     parser.add_argument("--decisions", help="Downloaded decisions JSON.")
     parser.add_argument("--accept-all", action="store_true", help="Record automation_accept_all decisions for every proposal.")
@@ -305,6 +357,7 @@ def main(argv: list[str] | None = None) -> int:
         accept_all=args.accept_all,
         use_existing_decisions=args.use_existing_decisions,
         export=not args.no_export,
+        output_dir=args.output_dir, replace_hash=args.replace,
     )
     if args.json:
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))

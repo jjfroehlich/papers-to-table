@@ -10,8 +10,11 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import urllib.parse
 import uuid
 from pathlib import Path
+
+import pytest
 
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
@@ -29,7 +32,25 @@ RUNTIME_TMP = SKILL_DIR / "tests" / "tmp_runtime"
 
 sys.path.insert(0, str(SCRIPT_DIR))
 from build_and_serve_review import build_and_serve_review  # noqa: E402
-from serve_review import serve  # noqa: E402
+from serve_review import serve as _serve  # noqa: E402
+SESSION_TOKENS = {}
+
+def serve(*args, **kwargs):
+    server, url = _serve(*args, **kwargs)
+    SESSION_TOKENS[url.split("/human_review/")[0]] = server.session_token
+    return server, url
+
+def session_urlopen(request, **kwargs):
+    url = request if isinstance(request, str) else request.full_url
+    base = url.split("/human_review/")[0] if "/human_review/" in url else urllib.parse.urlsplit(url).scheme + "://" + urllib.parse.urlsplit(url).netloc
+    if "#session=" in url: SESSION_TOKENS[base] = url.split("#session=", 1)[1]
+    request = urllib.request.Request(url.split("#",1)[0]) if isinstance(request, str) else request
+    if base in SESSION_TOKENS: request.add_header("Authorization", "Bearer " + SESSION_TOKENS[base])
+    if request.get_method()=='POST' and base in SESSION_TOKENS:
+        probe=urllib.request.Request(base+'/api/package',headers={'Authorization':'Bearer '+SESSION_TOKENS[base]})
+        with urllib.request.urlopen(probe,timeout=5) as current:request.add_header('If-Match',current.headers['X-Decision-Revision'])
+    return urllib.request.urlopen(request, **kwargs)
+
 
 
 def make_workspace(name: str) -> Path:
@@ -53,6 +74,15 @@ def read_csv(path: Path) -> list[dict[str, str]]:
 
 
 def run_cmd(*args: str) -> subprocess.CompletedProcess[str]:
+    # These fixtures represent decisions downloaded by the current viewer.
+    if "--decisions" in args:
+        run = Path(args[args.index("--run") + 1])
+        target = Path(args[args.index("--decisions") + 1])
+        payload = json.loads(target.read_text(encoding="utf-8"))
+        if isinstance(payload, list): payload = {"decisions": payload}
+        payload["run_content_digest"] = json.loads((run / "human_review/review_package.json").read_text())["run_content_digest"]
+        for row in payload.get("decisions",[]): row["run_content_digest"] = payload["run_content_digest"]
+        target.write_text(json.dumps(payload), encoding="utf-8")
     return subprocess.run([sys.executable, *args], check=True, text=True, capture_output=True)
 
 
@@ -79,7 +109,7 @@ def write_dummy_pdf(path: Path, text: str = "dummy") -> None:
 
 def make_run(tmp_path: Path, *, with_source_table: bool = True) -> Path:
     run_dir = tmp_path / "agent_review"
-    input_dir = tmp_path / "source_inputs"
+    input_dir = run_dir / "inputs"
     write_dummy_pdf(input_dir / "pdfs" / "paper_a.pdf", "Paper A")
     write_dummy_pdf(input_dir / "pdfs" / "paper_b.pdf", "Paper B")
     source_table_path = input_dir / "source_table.csv"
@@ -105,11 +135,11 @@ def make_run(tmp_path: Path, *, with_source_table: bool = True) -> Path:
         "schema_version": "papers_to_table.review_input.v1",
         "run_id": "agent_review",
         "output_table_name": "agent_review_filled.csv",
-        "source_table_path": str(source_table_path.resolve()) if with_source_table else None,
-        "schema_path": str(schema_path.resolve()),
+        "source_table_path": source_table_path.relative_to(run_dir).as_posix() if with_source_table else None,
+        "schema_path": schema_path.relative_to(run_dir).as_posix(),
         "pdfs": [
-            {"pdf_id": "paper_a", "path": str((input_dir / "pdfs" / "paper_a.pdf").resolve()), "label": "Paper A"},
-            {"pdf_id": "paper_b", "path": str((input_dir / "pdfs" / "paper_b.pdf").resolve()), "label": "Paper B"},
+            {"pdf_id": "paper_a", "path": (input_dir / "pdfs/paper_a.pdf").relative_to(run_dir).as_posix(), "label": "Paper A"},
+            {"pdf_id": "paper_b", "path": (input_dir / "pdfs/paper_b.pdf").relative_to(run_dir).as_posix(), "label": "Paper B"},
         ],
         "columns": [
             {"column_name": "Finding", "description": "Main reported finding", "field_type": "text"},
@@ -189,40 +219,26 @@ def write_review_input(run_dir: Path, payload: dict) -> None:
 
 
 def assert_no_old_layout(run_dir: Path) -> None:
-    for name in ("pdfs", "normalized", "summaries", "exports", "review", "source_table.csv", "schema.json", "schema.csv"):
+    for name in ("pdfs", "normalized", "summaries", "review", "source_table.csv", "schema.json", "schema.csv"):
         assert not (run_dir / name).exists(), f"old layout artifact should not exist: {name}"
 
 
-def test_instructions_describe_lean_optional_review_contract() -> None:
-    instruction_files = {
-        "SKILL.md": SKILL_DIR / "SKILL.md",
-        "references/extraction_workflow.md": SKILL_DIR / "references" / "extraction_workflow.md",
-        "templates/extraction_to_review_prompt.md": SKILL_DIR / "templates" / "extraction_to_review_prompt.md",
-    }
-    required_phrases = [
-        "extraction/review_input.json",
-        "output_table_name",
-        "output_table_path",
-        "scratch_delete_after_success",
-        "prepare_output_workspace.py",
-        "cleanup_scratch.py",
-        "finalize_extraction_handoff.py",
-        "human_review",
-        "Do you want to review the results in the browser interface?",
-        "exact clickable URL",
-        "/human_review/index.html",
-        "proposal-level `rationale`",
-        "cell-by-cell",
-        "validate_review_package.py --run RUN_DIR --mode authoring --json",
-        "generic-rationale",
-        "reused-evidence",
-        "launch_review_servers.py",
-        "_reviewed.csv",
-    ]
-    for label, path in instruction_files.items():
-        text = path.read_text(encoding="utf-8")
-        for phrase in required_phrases:
-            assert phrase in text, f"{phrase!r} missing from {label}"
+def test_instructions_route_to_one_completion_contract() -> None:
+    skill = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
+    for phrase in ("Explicit minimal output", "Review undecided", "Review requested",
+                   "Review declined", "Review completed", "evidence_reuse",
+                   "Do you want to review the results in the browser interface?"):
+        assert phrase in skill
+    for relative in ("references/extraction_workflow.md", "templates/extraction_to_review_prompt.md"):
+        text = (SKILL_DIR / relative).read_text(encoding="utf-8")
+        assert "../SKILL.md" in text
+        assert "Completion Gate" in text
+    normalization = (SKILL_DIR / "references/review_export_normalization.md").read_text(encoding="utf-8")
+    assert "CSV exports default to `RUN_DIR/exports/`" in normalization
+    assert "## Browser Interaction" in normalization
+    assert "spatial keyboard controls" not in skill
+    assert "Do not send a final answer while" not in skill
+    assert "unless the user has already declined review" not in skill
 
 
 def test_authoring_validation_and_default_build_generate_lean_extraction_artifacts() -> None:
@@ -235,9 +251,9 @@ def test_authoring_validation_and_default_build_generate_lean_extraction_artifac
         result = build_package(run_dir)
 
         assert result["review_items"] == 3
-        assert result["filled_table_path"] == str(run_dir / "agent_review_filled.csv")
+        assert result["filled_table_path"] == str(run_dir / "exports" / "agent_review_filled.csv")
         assert result["human_review_built"] is False
-        assert (run_dir / "agent_review_filled.csv").exists()
+        assert (run_dir / "exports" / "agent_review_filled.csv").exists()
         assert (run_dir / "extraction" / "review_input.json").exists()
         assert (run_dir / "extraction" / "proposals.jsonl").exists()
         assert (run_dir / "extraction" / "evidence.jsonl").exists()
@@ -263,7 +279,7 @@ def test_build_writes_root_filled_table_before_decisions() -> None:
 
         result = build_package(run_dir)
 
-        filled_path = run_dir / "agent_review_filled.csv"
+        filled_path = run_dir / "exports" / "agent_review_filled.csv"
         rows = read_csv(filled_path)
         assert result["filled_table_path"] == str(filled_path)
         assert rows[0]["Finding"] == "directly supported value"
@@ -274,33 +290,19 @@ def test_build_writes_root_filled_table_before_decisions() -> None:
         shutil.rmtree(tmp_path, ignore_errors=True)
 
 
-def test_output_table_path_writes_filled_and_reviewed_tables_to_output_root() -> None:
+def test_output_table_path_metadata_cannot_authorize_external_exports() -> None:
     tmp_path = make_workspace("output_path")
     try:
         run_dir = make_run(tmp_path)
         output_root = tmp_path / "paper_outputs"
-        input_path = run_dir / "extraction" / "review_input.json"
-        payload = json.loads(input_path.read_text(encoding="utf-8"))
+        payload = read_review_input(run_dir)
         payload["output_table_path"] = str(output_root / "agent_review_filled.csv")
-        input_path.write_text(json.dumps(payload), encoding="utf-8")
-
+        write_review_input(run_dir, payload)
         result = build_package(run_dir, with_review=True)
-
-        assert result["filled_table_path"] == str(output_root / "agent_review_filled.csv")
-        assert (output_root / "agent_review_filled.csv").exists()
-        assert not (run_dir / "agent_review_filled.csv").exists()
-
-        proposals = read_jsonl(run_dir / "extraction" / "proposals.jsonl")
-        decisions_path = run_dir / "human_review" / "downloaded_decisions.json"
-        decisions_path.write_text(
-            json.dumps({"decisions": [{"proposal_id": proposals[0]["proposal_id"], "decision": "accepted"}]}),
-            encoding="utf-8",
-        )
-        export_result = json.loads(run_cmd(str(APPLY_SCRIPT), "--run", str(run_dir), "--decisions", str(decisions_path), "--json").stdout)
-
-        assert export_result["reviewed_table_path"] == str(output_root / "agent_review_reviewed.csv")
-        assert (output_root / "agent_review_reviewed.csv").exists()
-        assert not (run_dir / "agent_review_reviewed.csv").exists()
+        assert Path(result["filled_table_path"]).parent == run_dir / "exports"
+        assert not output_root.exists()
+        explicit = json.loads(run_cmd(str(APPLY_SCRIPT), "--run", str(run_dir), "--accept-all", "--output-dir", str(output_root), "--json").stdout)
+        assert Path(explicit["reviewed_table_path"]).parent == output_root
     finally:
         shutil.rmtree(tmp_path, ignore_errors=True)
 
@@ -318,7 +320,7 @@ def test_explicit_review_build_creates_human_review_package() -> None:
         assert (run_dir / "human_review" / "assets").exists()
         assert not (run_dir / "human_review" / "assets" / "pdf-data.js").exists()
         package = json.loads((run_dir / "human_review" / "review_package.json").read_text(encoding="utf-8"))
-        assert Path(package["pdfs"][0]["path"]).is_absolute()
+        assert not Path(package["pdfs"][0]["path"]).is_absolute()
         assert package["source"]["output_table_name"] == "agent_review_filled.csv"
         assert_no_old_layout(run_dir)
     finally:
@@ -336,7 +338,7 @@ def test_build_and_serve_wrapper_build_only_json_generates_optional_review_packa
         assert result["served"] is False
         assert result["review_url"] is None
         assert result["human_review_built"] is True
-        assert (run_dir / "agent_review_filled.csv").exists()
+        assert (run_dir / "exports" / "agent_review_filled.csv").exists()
         assert (run_dir / "human_review" / "index.html").exists()
         assert (run_dir / "human_review" / "review_package.json").exists()
         assert (run_dir / "extraction" / "proposals.jsonl").exists()
@@ -353,15 +355,15 @@ def test_build_and_serve_wrapper_can_start_localhost_server() -> None:
         try:
             assert result["served"] is True
             assert "/human_review/index.html" in result["review_url"]
-            with urllib.request.urlopen(result["review_url"], timeout=5) as response:
+            with session_urlopen(result["review_url"], timeout=5) as response:
                 assert response.status == 200
                 assert b"Papers-to-table rich review" in response.read()
             base_url = result["review_url"].rsplit("/human_review/", 1)[0]
-            with urllib.request.urlopen(base_url + "/review", timeout=5) as response:
+            with session_urlopen(base_url + "/review", timeout=5) as response:
                 assert response.status == 200
                 assert response.geturl().endswith("/human_review/index.html")
             worker_asset = next((run_dir / "human_review" / "assets").glob("pdf.worker*.mjs"))
-            with urllib.request.urlopen(base_url + f"/human_review/assets/{worker_asset.name}", timeout=5) as response:
+            with session_urlopen(base_url + f"/human_review/assets/{worker_asset.name}", timeout=5) as response:
                 assert response.status == 200
                 assert "javascript" in response.headers.get("Content-Type", "")
         finally:
@@ -399,11 +401,11 @@ def test_launch_review_servers_starts_background_server_and_returns_urls() -> No
         server = result["servers"][0]
         process_id = int(server["process_id"])
         assert server["status"] == "running"
-        assert server["review_url"].endswith("/human_review/index.html")
+        assert server["review_url"].split("#")[0].endswith("/human_review/index.html")
         assert Path(server["stdout_log"]).exists()
         assert Path(server["stderr_log"]).exists()
 
-        with urllib.request.urlopen(server["review_url"], timeout=5) as response:
+        with session_urlopen(server["review_url"], timeout=5) as response:
             assert response.status == 200
             assert b"Papers-to-table rich review" in response.read()
     finally:
@@ -489,7 +491,7 @@ def test_finalize_handoff_outputs_exact_review_question_for_valid_package() -> N
         assert result["ok"] is True
         assert result["review_question"] == "Do you want to review the results in the browser interface?"
         assert result["required_final_prompt"] == "Do you want to review the results in the browser interface?"
-        assert result["runs"][0]["filled_table_path"] == str(run_dir / "agent_review_filled.csv")
+        assert result["runs"][0]["filled_table_path"] == str(run_dir / "exports" / "agent_review_filled.csv")
         assert result["runs"][0]["validation_status"] == "ok"
     finally:
         shutil.rmtree(tmp_path, ignore_errors=True)
@@ -499,7 +501,8 @@ def test_finalize_handoff_fails_when_package_builder_was_skipped() -> None:
     tmp_path = make_workspace("handoff_missing_artifacts")
     try:
         run_dir = make_run(tmp_path)
-        (run_dir / "agent_review_filled.csv").write_text("row_id,Finding\nrow_1,value\n", encoding="utf-8")
+        (run_dir / "exports").mkdir(exist_ok=True)
+        (run_dir / "exports" / "agent_review_filled.csv").write_text("row_id,Finding\nrow_1,value\n", encoding="utf-8")
 
         completed = subprocess.run(
             [
@@ -621,6 +624,108 @@ def test_authoring_validation_warns_on_reused_evidence_and_generic_rationale() -
         shutil.rmtree(tmp_path, ignore_errors=True)
 
 
+def test_legitimate_reused_evidence_is_auditable_and_passes_final_handoff() -> None:
+    tmp_path = make_workspace("justified_evidence_reuse")
+    try:
+        run_dir = make_run(tmp_path)
+        input_path = run_dir / "extraction" / "review_input.json"
+        payload = json.loads(input_path.read_text(encoding="utf-8"))
+        shared_quote = payload["proposals"][0]["evidence"][0]["quote_text"]
+
+        first = payload["proposals"][0]
+        first["rationale"] = "The sentence states the reported outcome used for the Finding value."
+        first["evidence_reuse"] = {
+            "column_name": first["column_name"],
+            "proposed_value": first["proposed_value"],
+            "rationale": first["rationale"],
+            "source_excerpt": "supporting sentence",
+        }
+
+        second = payload["proposals"][1]
+        second["row_id"] = "row_1"
+        second["column_name"] = "Weak field"
+        second["proposed_value"] = "another value"
+        second["rationale"] = "The sentence independently supplies the classification used for Weak field."
+        second["evidence"] = json.loads(json.dumps(first["evidence"]))
+        second["evidence_reuse"] = {
+            "column_name": second["column_name"],
+            "proposed_value": second["proposed_value"],
+            "rationale": second["rationale"],
+            "source_excerpt": "supporting sentence",
+        }
+        assert second["evidence"][0]["quote_text"] == shared_quote
+        input_path.write_text(json.dumps(payload), encoding="utf-8")
+
+        authoring = json.loads(
+            run_cmd(str(VALIDATE_SCRIPT), "--run", str(run_dir), "--mode", "authoring", "--json").stdout
+        )
+        assert "reuse the same evidence set" not in "\n".join(authoring["warnings"])
+
+        build_package(run_dir)
+        normalized = read_jsonl(run_dir / "extraction" / "proposals.jsonl")
+        reused = [proposal for proposal in normalized if proposal["row_id"] == "row_1"]
+        assert len(reused) == 2
+        assert all(proposal["evidence_reuse"]["source_excerpt"] == "supporting sentence" for proposal in reused)
+
+        handoff = json.loads(
+            run_cmd(
+                str(FINALIZE_HANDOFF_SCRIPT),
+                "--output-dir",
+                str(tmp_path),
+                "--run",
+                str(run_dir),
+                "--json",
+            ).stdout
+        )
+        assert handoff["ok"] is True
+    finally:
+        shutil.rmtree(tmp_path, ignore_errors=True)
+
+
+def test_partial_reuse_attestation_remains_handoff_blocking() -> None:
+    tmp_path = make_workspace("partial_evidence_reuse")
+    try:
+        run_dir = make_run(tmp_path)
+        input_path = run_dir / "extraction" / "review_input.json"
+        payload = json.loads(input_path.read_text(encoding="utf-8"))
+
+        first = payload["proposals"][0]
+        first["rationale"] = "The sentence states the reported outcome used for the Finding value."
+        first["evidence_reuse"] = {
+            "column_name": first["column_name"],
+            "proposed_value": first["proposed_value"],
+            "rationale": first["rationale"],
+            "source_excerpt": "supporting sentence",
+        }
+        second = payload["proposals"][1]
+        second["row_id"] = "row_1"
+        second["column_name"] = "Weak field"
+        second["proposed_value"] = "another value"
+        second["rationale"] = "The sentence independently supplies the classification used for Weak field."
+        second["evidence"] = json.loads(json.dumps(first["evidence"]))
+        input_path.write_text(json.dumps(payload), encoding="utf-8")
+        build_package(run_dir)
+
+        completed = subprocess.run(
+            [
+                sys.executable,
+                str(FINALIZE_HANDOFF_SCRIPT),
+                "--output-dir",
+                str(tmp_path),
+                "--run",
+                str(run_dir),
+                "--json",
+            ],
+            text=True,
+            capture_output=True,
+        )
+        assert completed.returncode == 1
+        result = json.loads(completed.stdout)
+        assert any("reuse the same evidence set" in error for error in result["errors"])
+    finally:
+        shutil.rmtree(tmp_path, ignore_errors=True)
+
+
 def test_authoring_validation_warns_on_formulaic_rationale_but_allows_specific_summary() -> None:
     tmp_path = make_workspace("formulaic_rationale")
     try:
@@ -712,9 +817,9 @@ def test_scaffold_benchmark_run_creates_reference_only_review_input_skeleton() -
         assert result["filled_table"].endswith("dataset_filled.csv")
         assert payload["extraction_mode"] == "fill_blanks"
         assert payload["output_table_name"] == "dataset_filled.csv"
-        assert Path(payload["pdfs"][0]["path"]).is_absolute()
-        assert Path(payload["source_table_path"]).is_absolute()
-        assert Path(payload["schema_path"]).is_absolute()
+        assert not Path(payload["pdfs"][0]["path"]).is_absolute()
+        assert not Path(payload["source_table_path"]).is_absolute()
+        assert not Path(payload["schema_path"]).is_absolute()
         assert [row["row_id"] for row in payload["rows"]] == ["row_1", "row_2"]
         assert [row["pdf_id"] for row in payload["rows"]] == ["paper_a", "paper_b"]
         assert payload["columns"] == [{"column_name": "Finding", "description": "Main reported finding", "field_type": "text"}]
@@ -842,7 +947,7 @@ def test_authoritative_baseline_is_preserved_visible_validated_and_reported() ->
         payload_path = run_dir / "extraction" / "review_input.json"
         payload = json.loads(payload_path.read_text(encoding="utf-8"))
         manifest = json.loads((run_dir / "extraction" / "baseline_manifest.json").read_text(encoding="utf-8"))
-        baseline_rows = read_csv(Path(payload["source_table_path"]))
+        baseline_rows = read_csv((run_dir / payload["source_table_path"]))
 
         assert result["baseline_status"] == "authoritative_baseline_applied"
         assert result["authoritative_restored_cells"] == 1
@@ -885,7 +990,7 @@ def test_authoring_validation_rejects_hidden_preexisting_target_values() -> None
         run_dir = make_run(tmp_path)
         payload_path = run_dir / "extraction" / "review_input.json"
         payload = json.loads(payload_path.read_text(encoding="utf-8"))
-        source_path = Path(payload["source_table_path"])
+        source_path = (run_dir / payload["source_table_path"])
         rows = read_csv(source_path)
         rows[0]["Finding"] = "approved value"
         write_csv(source_path, rows, list(rows[0]))
@@ -921,9 +1026,9 @@ def test_scaffold_benchmark_run_output_root_places_runs_and_final_csv_in_workspa
         payload = json.loads(payload_path.read_text(encoding="utf-8"))
 
         assert result["run_dir"] == str(run_dir.resolve())
-        assert result["filled_table"] == str(output_root.resolve() / "dataset_filled.csv")
+        assert result["filled_table"] == str(run_dir / "exports/dataset_filled.csv")
         assert payload["output_table_name"] == "dataset_filled.csv"
-        assert payload["output_table_path"] == str(output_root.resolve() / "dataset_filled.csv")
+        assert "output_table_path" not in payload
         assert (output_root / "scratch_delete_after_success").exists()
         assert (output_root / "scratch_delete_after_success" / ".papers_to_table_scratch_root").exists()
         assert (output_root / "scratch_delete_after_success" / "dataset" / ".papers_to_table_scratch").exists()
@@ -949,8 +1054,8 @@ def test_scaffold_benchmark_run_output_root_places_runs_and_final_csv_in_workspa
 
         build_result = build_package(run_dir)
 
-        assert build_result["filled_table_path"] == str(output_root.resolve() / "dataset_filled.csv")
-        assert (output_root / "dataset_filled.csv").exists()
+        assert build_result["filled_table_path"] == str(run_dir / "exports/dataset_filled.csv")
+        assert (run_dir / "exports/dataset_filled.csv").exists()
         assert not (run_dir / "dataset_filled.csv").exists()
     finally:
         shutil.rmtree(tmp_path, ignore_errors=True)
@@ -1118,7 +1223,7 @@ def test_build_remains_portable_when_only_skill_directory_is_copied() -> None:
     tmp_path = make_workspace("portable")
     try:
         skill_copy = tmp_path / "portable_skill"
-        shutil.copytree(SKILL_DIR, skill_copy, ignore=shutil.ignore_patterns("tmp_runtime", ".tmp", "__pycache__"))
+        shutil.copytree(SKILL_DIR, skill_copy, ignore=shutil.ignore_patterns("tmp_runtime", ".tmp", "__pycache__", "node_modules"))
         run_dir = make_run(tmp_path)
 
         completed = run_cmd(str(skill_copy / "scripts" / "build_review_package.py"), "--run", str(run_dir), "--with-review", "--json")
@@ -1226,9 +1331,9 @@ def test_apply_decisions_exports_accepted_only_reviewed_csv() -> None:
 
         result = json.loads(run_cmd(str(APPLY_SCRIPT), "--run", str(run_dir), "--decisions", str(decisions_path), "--json").stdout)
 
-        reviewed_rows = read_csv(run_dir / "agent_review_reviewed.csv")
+        reviewed_rows = read_csv(run_dir / "exports" / "agent_review_reviewed.csv")
         assert result["accepted_changes_count"] == 2
-        assert result["reviewed_table_path"] == str(run_dir / "agent_review_reviewed.csv")
+        assert result["reviewed_table_path"] == str(run_dir / "exports" / "agent_review_reviewed.csv")
         assert reviewed_rows[0]["Finding"] == "directly supported value"
         assert reviewed_rows[1]["Weak field"] == "reviewer edited value"
         assert reviewed_rows[1]["Finding"] == ""
@@ -1267,7 +1372,7 @@ def test_serve_review_bulk_accepts_only_provided_pending_ids() -> None:
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(existing_request, timeout=5) as response:
+            with session_urlopen(existing_request, timeout=5) as response:
                 assert response.status == 200
 
             bulk_payload = json.dumps(
@@ -1279,7 +1384,7 @@ def test_serve_review_bulk_accepts_only_provided_pending_ids() -> None:
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(bulk_request, timeout=5) as response:
+            with session_urlopen(bulk_request, timeout=5) as response:
                 result = json.loads(response.read().decode("utf-8"))
 
             decisions = read_jsonl(run_dir / "human_review" / "decisions.jsonl")
@@ -1311,7 +1416,7 @@ def test_serve_review_bulk_selection_is_pending_only_unless_replacement_is_confi
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(request, timeout=5) as response:
+                with session_urlopen(request, timeout=5) as response:
                     return json.loads(response.read().decode("utf-8"))
 
             post(
@@ -1361,32 +1466,32 @@ def test_serve_review_react_adapter_endpoints_and_pdf_reference_serving() -> Non
         server, url = serve(run_dir, open_browser=False, quiet=True)
         try:
             base_url = url.rsplit("/human_review/", 1)[0]
-            with urllib.request.urlopen(base_url + "/api/proposals", timeout=5) as response:
+            with session_urlopen(base_url + "/api/proposals", timeout=5) as response:
                 proposals_payload = json.loads(response.read().decode("utf-8"))
             assert proposals_payload["count"] == 3
             assert proposals_payload["proposals"][0]["paper_title"] == "Paper A"
 
-            with urllib.request.urlopen(base_url + f"/api/proposals/{proposal['proposal_id']}", timeout=5) as response:
+            with session_urlopen(base_url + f"/api/proposals/{proposal['proposal_id']}", timeout=5) as response:
                 detail_payload = json.loads(response.read().decode("utf-8"))
             assert detail_payload["proposal"]["proposal_id"] == proposal["proposal_id"]
             assert detail_payload["evidence"][0]["quote_text"] == "Exact supporting sentence from the PDF."
             assert detail_payload["row_context"]["Title"] == "Paper A"
 
-            with urllib.request.urlopen(base_url + "/api/review-table", timeout=5) as response:
+            with session_urlopen(base_url + "/api/review-table", timeout=5) as response:
                 table_payload = json.loads(response.read().decode("utf-8"))
             assert table_payload["proposal_count"] == 3
             assert table_payload["rows"][0]["cells"]["Finding"]["proposal"]["proposal_id"] == proposal["proposal_id"]
 
-            with urllib.request.urlopen(base_url + "/api/progress-review", timeout=5) as response:
+            with session_urlopen(base_url + "/api/progress-review", timeout=5) as response:
                 progress_payload = json.loads(response.read().decode("utf-8"))
             assert progress_payload["pending"] == 3
 
-            with urllib.request.urlopen(base_url + "/api/assets/pdf/paper_a", timeout=5) as response:
+            with session_urlopen(base_url + "/api/assets/pdf/paper_a", timeout=5) as response:
                 assert response.status == 200
                 assert response.read(8).startswith(b"%PDF")
 
             try:
-                urllib.request.urlopen(base_url + "/api/assets/pdf/missing", timeout=5)
+                session_urlopen(base_url + "/api/assets/pdf/missing", timeout=5)
                 raise AssertionError("missing PDF should 404")
             except urllib.error.HTTPError as exc:
                 assert exc.code == 404
@@ -1398,7 +1503,7 @@ def test_serve_review_react_adapter_endpoints_and_pdf_reference_serving() -> Non
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(decision_request, timeout=5) as response:
+            with session_urlopen(decision_request, timeout=5) as response:
                 decision_result = json.loads(response.read().decode("utf-8"))
             assert decision_result["decision"] == "accepted"
             assert decision_result["decision_source"] == "human_individual"
@@ -1416,17 +1521,17 @@ def test_serve_review_writes_decisions_and_exports_reviewed_table() -> None:
         proposal = read_jsonl(run_dir / "extraction" / "proposals.jsonl")[0]
         server, url = serve(run_dir, open_browser=False, quiet=True)
         try:
-            with urllib.request.urlopen(url, timeout=5) as response:
+            with session_urlopen(url, timeout=5) as response:
                 assert response.status == 200
                 assert b"Papers-to-table rich review" in response.read()
             html = (run_dir / "human_review" / "index.html").read_text(encoding="utf-8")
             assert "__REVIEW_PACKAGE_JSON__" not in html
             assert "window.__REVIEW_PACKAGE__ = {" in html
-            assert "./assets/index-" in html
+            assert '<script type="module">' in html
             assert "./logo_1.svg" in html or (run_dir / "human_review" / "logo_1.svg").exists()
-            assert 'type="module"' not in html
-            assert "crossorigin" not in html
-            assert '<script defer src="./assets/index-' in html
+            assert 'src="./assets/' not in html
+            assert '<script type="module" crossorigin' not in html
+            assert '<script type="module">' in html
             assert "pdf-data.js" not in html
 
             app_source = (SKILL_DIR / "review_app" / "src" / "App.tsx").read_text(encoding="utf-8")
@@ -1443,7 +1548,7 @@ def test_serve_review_writes_decisions_and_exports_reviewed_table() -> None:
             assert "Download mode" not in review_workspace_source
             assert "downloaded_decisions.json" in review_workspace_source
             assert "role=\"separator\"" in review_workspace_source
-            assert "decision_source=human_bulk_accept" in action_source
+            assert "recorded as bulk acceptance" in action_source
             assert "Quote-anchored highlight" in evidence_source
             assert "Quote + page fallback" in evidence_source
             assert "Approximate region highlight" in evidence_source
@@ -1473,16 +1578,16 @@ def test_serve_review_writes_decisions_and_exports_reviewed_table() -> None:
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(request, timeout=5) as response:
+            with session_urlopen(request, timeout=5) as response:
                 assert response.status == 200
 
             export_request = urllib.request.Request(url.rsplit("/human_review/", 1)[0] + "/api/export", data=b"{}", method="POST")
-            with urllib.request.urlopen(export_request, timeout=5) as response:
+            with session_urlopen(export_request, timeout=5) as response:
                 export_result = json.loads(response.read().decode("utf-8"))
             assert export_result["ok"] is True
-            assert export_result["reviewed_table_path"] == str(run_dir / "agent_review_reviewed.csv")
+            assert export_result["reviewed_table_path"] == str(run_dir / "exports" / "agent_review_reviewed.csv")
             assert (run_dir / "human_review" / "decisions.jsonl").exists()
-            assert (run_dir / "agent_review_reviewed.csv").exists()
+            assert (run_dir / "exports" / "agent_review_reviewed.csv").exists()
             assert_no_old_layout(run_dir)
         finally:
             server.shutdown()
@@ -1568,7 +1673,7 @@ def test_default_fill_blanks_rejects_proposal_for_populated_cell() -> None:
     tmp_path = make_workspace("populated_default")
     try:
         run_dir = make_run(tmp_path)
-        source_path = Path(read_review_input(run_dir)["source_table_path"])
+        source_path = (run_dir / read_review_input(run_dir)["source_table_path"])
         rows = read_csv(source_path)
         rows[0]["Finding"] = "existing value"
         write_csv(source_path, rows, list(rows[0]))
@@ -1587,7 +1692,7 @@ def test_fill_and_verify_preserves_unreviewed_value_and_applies_accepted_correct
     try:
         run_dir = make_run(tmp_path)
         payload = read_review_input(run_dir)
-        source_path = Path(payload["source_table_path"])
+        source_path = (run_dir / payload["source_table_path"])
         rows = read_csv(source_path)
         rows[0]["Finding"] = "existing value"
         write_csv(source_path, rows, list(rows[0]))
@@ -1619,10 +1724,10 @@ def test_fill_and_verify_preserves_unreviewed_value_and_applies_accepted_correct
         proposal = read_jsonl(run_dir / "extraction" / "proposals.jsonl")[0]
         assert proposal["is_verify_mode"] is True
         assert proposal["existing_value"] == "existing value"
-        assert read_csv(run_dir / "agent_review_filled.csv")[0]["Finding"] == "existing value"
+        assert read_csv(run_dir / "exports" / "agent_review_filled.csv")[0]["Finding"] == "existing value"
 
         run_cmd(str(APPLY_SCRIPT), "--run", str(run_dir), "--accept-all", "--json")
-        assert read_csv(run_dir / "agent_review_reviewed.csv")[0]["Finding"] == "corrected value"
+        assert read_csv(run_dir / "exports" / "agent_review_reviewed.csv")[0]["Finding"] == "corrected value"
     finally:
         shutil.rmtree(tmp_path, ignore_errors=True)
 
@@ -1677,3 +1782,150 @@ def test_mixed_derivation_fixture_builds_and_routes_inferences_to_attention() ->
         assert calculation["evidence_status"] == "inferred_strong"
     finally:
         shutil.rmtree(tmp_path, ignore_errors=True)
+
+
+def make_shared_evidence_run(tmp_path: Path) -> Path:
+    run_dir = make_run(tmp_path)
+    payload = read_review_input(run_dir)
+    payload["proposals"] = payload["proposals"][:2]
+    shared = {"pdf_id": "paper_a", "source_type": "direct_quote", "page_number": 1,
+              "quote_text": "Treatment improved survival in mouse hepatocytes."}
+    for proposal, value, rationale, excerpt in zip(
+        payload["proposals"],
+        ("improved survival", "mouse hepatocytes"),
+        ("Treatment improved survival, supporting improved survival for Finding.",
+         "The assayed cells were mouse hepatocytes, supporting mouse hepatocytes for Weak field."),
+        ("improved survival", "mouse hepatocytes"),
+    ):
+        proposal.update(row_id="row_1", proposed_value=value, rationale=rationale,
+                        evidence=[dict(shared)])
+        proposal["evidence_reuse"] = {"column_name": proposal["column_name"],
+                                      "proposed_value": value, "rationale": rationale,
+                                      "source_excerpt": excerpt}
+    write_review_input(run_dir, payload)
+    return run_dir
+
+
+def test_shared_evidence_audit_survives_build_and_handoff(tmp_path: Path) -> None:
+    from finalize_extraction_handoff import finalize_handoff
+    from validate_review_package import validate_authoring, validate_generated
+
+    run_dir = make_shared_evidence_run(tmp_path)
+    original = read_review_input(run_dir)
+    assert validate_authoring(run_dir)["warnings"] == []
+    build_package(run_dir)
+    assert validate_generated(run_dir)["warnings"] == []
+    normalized = read_jsonl(run_dir / "extraction/proposals.jsonl")
+    assert [p["evidence_reuse"] for p in normalized] == [p["evidence_reuse"] for p in original["proposals"]]
+    evidence = read_jsonl(run_dir / "extraction/evidence.jsonl")
+    assert all(e["quote_text"] == original["proposals"][0]["evidence"][0]["quote_text"] for e in evidence)
+    assert finalize_handoff(tmp_path, [run_dir])["ok"] is True
+
+
+@pytest.mark.parametrize("damage", ["missing_all", "missing_one", "stale_value", "stale_column",
+                                     "stale_rationale", "absent_excerpt", "empty_excerpt",
+                                     "extra_key", "null", "boolean", "generic", "same_rationale"])
+def test_shared_evidence_invalid_or_unresolved_audit_blocks_handoff(tmp_path: Path, damage: str) -> None:
+    from finalize_extraction_handoff import finalize_handoff
+    from validate_review_package import validate_authoring, validate_generated
+
+    run_dir = make_shared_evidence_run(tmp_path)
+    build_package(run_dir)
+    payload = read_review_input(run_dir)
+    proposal = payload["proposals"][0]
+    if damage == "missing_all":
+        for item in payload["proposals"]:
+            del item["evidence_reuse"]
+    elif damage == "missing_one":
+        del proposal["evidence_reuse"]
+    elif damage.startswith("stale_"):
+        field = {"stale_value": "proposed_value", "stale_column": "column_name", "stale_rationale": "rationale"}[damage]
+        proposal["evidence_reuse"][field] = "outdated"
+    elif damage in {"absent_excerpt", "empty_excerpt"}:
+        proposal["evidence_reuse"]["source_excerpt"] = "not in source" if damage == "absent_excerpt" else ""
+    elif damage == "extra_key":
+        proposal["evidence_reuse"]["approved"] = True
+    elif damage in {"null", "boolean"}:
+        proposal["evidence_reuse"] = None if damage == "null" else True
+    elif damage == "generic":
+        proposal["rationale"] = "The quoted sentence directly supports the proposed value."
+        proposal["evidence_reuse"]["rationale"] = proposal["rationale"]
+    else:
+        for item in payload["proposals"]:
+            item["rationale"] = "Treatment improved survival in the assayed mouse hepatocytes."
+            item["evidence_reuse"]["rationale"] = item["rationale"]
+    write_review_input(run_dir, payload)
+    authoring = validate_authoring(run_dir)
+    assert authoring["errors"] or any("reuse the same evidence set" in w for w in authoring["warnings"])
+    # Also damage the generated stream; the old saved report remains successful.
+    path = run_dir / "extraction/proposals.jsonl"
+    generated = read_jsonl(path)
+    for actual, authored in zip(generated, payload["proposals"]):
+        actual.pop("evidence_reuse", None)
+        if "evidence_reuse" in authored:
+            actual["evidence_reuse"] = authored["evidence_reuse"]
+        actual["rationale"] = authored["rationale"]
+    path.write_text("".join(json.dumps(item) + "\n" for item in generated), encoding="utf-8")
+    report = validate_generated(run_dir)
+    assert report["errors"] or any("reuse the same evidence set" in w for w in report["warnings"])
+    # Restore authoring so only current generated validation can catch this.
+    good_run = make_shared_evidence_run(tmp_path / "good")
+    good = read_review_input(good_run)
+    payload["proposals"] = good["proposals"]
+    write_review_input(run_dir, payload)
+    assert validate_authoring(run_dir)["ok"]
+    assert finalize_handoff(tmp_path, [run_dir])["ok"] is False
+
+
+@pytest.mark.parametrize("state", ["undecided", "requested", "declined", "completed"])
+def test_handoff_review_state_controls_exact_question(tmp_path: Path, state: str) -> None:
+    run_dir = make_shared_evidence_run(tmp_path)
+    build_package(run_dir)
+    result = json.loads(run_cmd(str(FINALIZE_HANDOFF_SCRIPT), "--output-dir", str(tmp_path),
+                                "--run", str(run_dir), "--review-state", state, "--json").stdout)
+    assert result["ok"] is True
+    assert result["review_state"] == state
+    question = "Do you want to review the results in the browser interface?"
+    assert result["required_final_prompt"] == (question if state == "undecided" else None)
+
+
+def test_reuse_value_type_and_unshared_invalid_record_are_checked(tmp_path: Path) -> None:
+    from validate_review_package import validate_authoring, _valid_reuse_record
+
+    run_dir = make_shared_evidence_run(tmp_path)
+    payload = read_review_input(run_dir)
+    proposal = payload["proposals"][0]
+    proposal["proposed_value"] = 1
+    proposal["evidence_reuse"]["proposed_value"] = True
+    assert not _valid_reuse_record(proposal, proposal["evidence"])
+    payload["proposals"] = [proposal]
+    write_review_input(run_dir, payload)
+    assert any("invalid or stale evidence_reuse" in error for error in validate_authoring(run_dir)["errors"])
+
+
+def test_shared_evidence_rationale_whitespace_survives_normalization(tmp_path: Path) -> None:
+    from validate_review_package import validate_generated
+
+    run_dir = make_shared_evidence_run(tmp_path)
+    payload = read_review_input(run_dir)
+    proposal = payload["proposals"][0]
+    proposal["rationale"] = "  " + proposal["rationale"] + "  "
+    proposal["evidence_reuse"]["rationale"] = proposal["rationale"]
+    write_review_input(run_dir, payload)
+    build_package(run_dir)
+    assert validate_generated(run_dir)["ok"]
+
+
+def test_reuse_record_matches_published_json_schemas(tmp_path: Path) -> None:
+    from jsonschema import Draft202012Validator
+
+    run_dir = make_shared_evidence_run(tmp_path)
+    payload = read_review_input(run_dir)
+    authoring_schema = json.loads((SKILL_DIR / "templates/review_input.schema.json").read_text(encoding="utf-8"))
+    Draft202012Validator(authoring_schema).validate(payload)
+    build_package(run_dir)
+    proposal_schema = json.loads((SKILL_DIR.parents[1] / "specs/contracts/schemas/proposals.schema.json").read_text(encoding="utf-8"))
+    for proposal in read_jsonl(run_dir / "extraction/proposals.jsonl"):
+        Draft202012Validator(proposal_schema).validate(proposal)
+    payload["proposals"][0]["evidence_reuse"]["extra"] = True
+    assert list(Draft202012Validator(authoring_schema).iter_errors(payload))

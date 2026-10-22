@@ -67,6 +67,7 @@ export function ReviewTag({
 export function ReviewStatusTag({ decision, size = 'sm', muted = false }: { decision: ReviewDecision | null | undefined; size?: Size; muted?: boolean }) {
   if (!decision) return <ReviewTag category="Review" value="pending" tone="sky" size={size} muted={muted} />
   const map: Record<ReviewDecision, { value: string; tone: Tone }> = {
+    reopened: { value: 'Pending', tone: 'slate' },
     accepted: { value: 'accepted', tone: 'green' },
     accepted_with_edit: { value: 'edited', tone: 'teal' },
     confirmed_no_data: { value: 'no data', tone: 'violet' },

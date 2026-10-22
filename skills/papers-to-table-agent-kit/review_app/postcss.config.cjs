@@ -1,6 +1,7 @@
+const { createRequire } = require('node:module')
+const path = require('node:path')
+const fromFrontend = createRequire(path.resolve(__dirname, '../../../app/frontend/package.json'))
+
 module.exports = {
-  plugins: [
-    require('../../../app/frontend/node_modules/tailwindcss'),
-    require('../../../app/frontend/node_modules/autoprefixer'),
-  ],
+  plugins: [fromFrontend('@tailwindcss/postcss')],
 }

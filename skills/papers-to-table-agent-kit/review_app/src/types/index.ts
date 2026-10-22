@@ -19,7 +19,7 @@ export type EvidenceSourceType =
   | 'quote_plus_page'
   | 'caption_grounded_figure_evidence'
   | 'visual_interpretation_figure_evidence'
-export type ReviewDecision = 'accepted' | 'accepted_with_edit' | 'confirmed_no_data' | 'rejected'
+export type ReviewDecision = 'reopened' | 'accepted' | 'accepted_with_edit' | 'confirmed_no_data' | 'rejected'
 
 export interface WarningItem {
   category: string
@@ -232,6 +232,9 @@ export interface EvidenceItem {
 }
 
 export interface DecisionRecord {
+  action_id?: string
+  undo_of?: string
+  run_content_digest?: string
   review_decision_id: string
   run_id: string
   proposal_id: string
@@ -412,6 +415,7 @@ export interface ReviewerSummary {
 }
 
 export interface ExportResult {
+  downloads?: Record<string, string>
   run_id: string
   exported_at: string
   accepted_changes_count: number

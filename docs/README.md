@@ -6,10 +6,10 @@ the Docs without changing the local workflow.
 
 ## Build And Preview
 
-Install docs dependencies:
+After app installation, install optional docs dependencies into the managed environment:
 
 ```bash
-python -m pip install -r tools/docs/requirements.txt
+python scripts/papers_to_table.py exec python -m pip install -r tools/docs/requirements.txt
 ```
 
 Serve locally:
@@ -27,8 +27,8 @@ python scripts/papers_to_table.py docs build
 Direct MkDocs commands from the repo root:
 
 ```bash
-mkdocs serve -f tools/docs/mkdocs.yml
-mkdocs build -f tools/docs/mkdocs.yml
+python scripts/papers_to_table.py exec python -m mkdocs serve -f tools/docs/mkdocs.yml
+python scripts/papers_to_table.py exec python -m mkdocs build -f tools/docs/mkdocs.yml
 ```
 
 ## Read the Docs Hosting
@@ -55,3 +55,17 @@ Before importing into Read the Docs Community:
 Read the Docs supplies `READTHEDOCS_CANONICAL_URL` during hosted builds. The
 MkDocs configuration uses it as the canonical site URL while keeping the local
 build valid when that variable is absent.
+
+For documentation-only environments (including Read the Docs), install `tools/docs/requirements.txt` into a separate Python environment and run MkDocs there; application setup is unnecessary.
+
+## Companion UI and platform checks
+
+After installing the app, build the Agent Kit review UI with:
+
+```bash
+python scripts/papers_to_table.py exec npm --prefix skills/papers-to-table-agent-kit/review_app run build
+```
+
+The portable skill includes prebuilt review assets; users do not need this build step.
+
+The manually dispatched **Native security contracts** workflow tests Windows, Ubuntu and macOS with disposable inputs and no model inference. Its `scripts/security-test-requirements.txt` dependencies are for validation only. Check each platform's actual results before claiming support; a PDFium test alone does not validate Docling or OCR. Native workers require Windows Job Object or POSIX resource-limit support.

@@ -3,11 +3,17 @@ name: papers-to-table-local-app
 description: Operate the installed papers-to-table local app/headless workflow with local LLMs, usually LM Studio. Use when a user wants app-backed PDF-to-table extraction with config preflight, run bundles, accept-all decisions, diagnostics, and exported workbook artifacts.
 ---
 
+## Local security boundary
+
+Use trusted installed launchers and the complete per-launch session URL. Never serve imported run HTML or treat artifact paths as permission to access files. Copy approved inputs with explicit `--input RESOURCE_ID=PATH` mappings; migrate legacy runs to a new directory using `migrate_run.py`. Exports default to numbered files in `exports/`; only explicit operator `--output-dir` and hash-bound replacement may override this. Standalone HTML is offline-only, with embedded PDFs and digest-bound decision downloads. See the repository installation guide for commands.
+
 # Papers-To-Table Local App Skill
+
+When installation is authorized, use `python scripts/papers_to_table.py install` to prepare project-local Python and latest-LTS Node, then `doctor` to check readiness. Use `update` after checkout updates. Do not install app dependencies into system Python or run automatic `npm audit fix`. Runtime setup details are in the repository installation guide.
 
 ## Purpose
 
-Use this skill when a user wants structured table values extracted from scientific PDFs using the installed papers-to-table app, without browser review.
+Use this skill when a user wants structured table values extracted from scientific PDFs using the installed papers-to-table app, through headless extraction, with browser review or explicitly authorized automatic acceptance.
 
 ## When to use
 
@@ -17,7 +23,7 @@ Use this skill when a user wants structured table values extracted from scientif
 
 ## When not to use
 
-- when the user expects human-reviewed acceptance but no reviewer is available
+- when the user requires completed human review but no reviewer is available (extraction may still proceed if useful within the requested scope)
 - when the app is not installed and installation is out of scope
 - when LM/provider readiness is broken and cannot be fixed in-session
 
@@ -31,7 +37,7 @@ Use this skill when a user wants structured table values extracted from scientif
 
 1. Run preflight:
    `python scripts/papers_to_table.py preflight --config app/config.json`
-2. Confirm readiness success and resolved paths.
+2. Confirm readiness success and resolved paths. Prefer task-specific `--table-path`, `--schema-path`, and `--pdf-dir` overrides, or a copied task config, for one-off runs; use the same effective inputs for preflight and extraction. Do not change persistent configuration for a one-off run unless requested.
 3. If readiness fails, report clear blocker details before extraction.
 
 ## Required inputs
@@ -43,21 +49,19 @@ Use this skill when a user wants structured table values extracted from scientif
 
 ## Schema guidance
 
-Schema descriptions are converted into extraction prompts. Before running, inspect descriptions for vague wording, missing units, overloaded concepts, or unclear evidence criteria. If needed, use an LLM to improve the descriptions, then verify that each description states exactly what should be extracted and what evidence is acceptable.
+Schema descriptions are converted into extraction prompts. Preserve supplied schema semantics. Inspect vague wording, missing units, overloaded concepts, and unclear evidence criteria. Wording clarification may correct spelling or restate an already explicit definition without changing its meaning; prefer leaving clear supplied text intact and document any clarification in a task-specific copy.
+
+Changing units, allowed categories, thresholds, evidence criteria, the target concept, population, assay stage, or how absence is interpreted changes the extraction contract. Surface the proposed change before dependent extraction; use an already authorized choice when it covers the change, otherwise obtain the user's decision. Do not silently select an interpretation or let an LLM rewrite material ambiguity away. Resolve material ambiguity before dependent extraction; continue independent file inventory, provider/readiness checks, and other preflight work while the decision is pending. Use a task-specific schema/config copy after resolution, preserving the original.
 
 ## Headless command pattern
 
+Ordinary extraction leaves proposals pending for review:
+
 ```bash
-python scripts/papers_to_table.py headless \
-  --config app/config.json \
-  [--table-path /abs/table.xlsx] \
-  [--schema-path /abs/schema.csv] \
-  [--pdf-dir /abs/pdfs] \
-  [--accept-all] \
-  [--export]
+python scripts/papers_to_table.py headless --config app/config.json
 ```
 
-Use `--accept-all` only when explicitly requested or clearly appropriate for unattended automation.
+Add task-specific input overrides as needed; see [Headless usage](references/headless-usage.md). Use `--accept-all` only under this rule: Automatic acceptance requires user authorization, including standing authorization already given for the current scope. Do not ask again when that authorization applies. An unattended run, a request to extract, or a request to export alone does not establish authorization. Auto-accepted values are not human-reviewed. Export with pending reviewable proposals is blocked unless automatic acceptance is explicitly selected; otherwise complete review in the browser first.
 
 ## Expected outputs
 
@@ -89,7 +93,7 @@ Return:
 
 1. exported table path (or explain why no export path exists)
 2. run bundle path
-3. acceptance mode used (human-reviewed vs auto-accepted)
+3. acceptance mode used (pending review, human-reviewed, or explicitly auto-accepted)
 4. reliability caveats from diagnostics
 5. recommended next step (manual review, rerun with fixed config/provider, or eval)
 
@@ -108,3 +112,14 @@ Return:
 - `references/diagnostics.md`
 - `references/config-template.md`
 - manual page: `docs/tools/papers-to-table-local-app.md`
+
+### Filesystem and review authority
+
+Approve additional folders explicitly in the browser; paths in imported run data are not permissions. Session handles expire on restart. New main-app inputs are copied into contained snapshots. Re-review legacy or stale decisions; do not rebind them automatically. Spreadsheet exports are literal data with lossless `.raw.json` companions. Keep raw JSON for evaluation/interchange. Native PDF opening requires confirmation of the registered target. See the installation guidance and root `specs/contracts.md` for migration, resource limits and session contracts.
+
+
+### Review conflicts and recovery
+
+A concurrent edit or changed evidence returns a conflict. Use **Download unsaved review** to preserve the local request, then **Reload review** and re-review against current evidence. The recovery JSON is diagnostic data, not an accepted decision import. Session handles expire on restart; reapprove additional folders and inputs when prompted.
+
+Spreadsheet recovery: keep each spreadsheet with its `.raw.json` companion. If validation reports an incomplete or changed pair, preserve both files and regenerate the export from original run artifacts. Do not edit hashes to force acceptance or score escaped CSV values. Cache refresh never deletes an existing parsed destination; use a new run if reparsing is required.

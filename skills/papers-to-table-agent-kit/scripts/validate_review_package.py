@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from path_policy import validate_tree
 import hashlib
 import json
 import math
@@ -254,30 +255,64 @@ def _evidence_signature(evidence_items: list[Any], *, inherited_pdf_id: str = ""
     return tuple(sorted(signature))
 
 
+def _valid_reuse_record(proposal: dict[str, Any], evidence: list[Any]) -> bool:
+    """Check an auditable attestation, not the scientific truth of its claim."""
+    record = proposal.get("evidence_reuse")
+    if not isinstance(record, dict):
+        return False
+    if set(record) != {"column_name", "proposed_value", "rationale", "source_excerpt"}:
+        return False
+    for field in ("column_name", "proposed_value", "rationale"):
+        if field not in proposal or type(record[field]) is not type(proposal[field]) or record[field] != proposal[field]:
+            return False
+    if not isinstance(record["column_name"], str) or record["column_name"] != record["column_name"].strip():
+        return False
+    if not isinstance(record["rationale"], str):
+        return False
+    rationale = _compact_text(proposal.get("rationale"))
+    excerpt = record.get("source_excerpt")
+    if not rationale or _is_generic_rationale(rationale) or not isinstance(excerpt, str) or not excerpt.strip():
+        return False
+    return any(
+        isinstance(item, dict)
+        and _page_number(item.get("page_number")) is not None
+        and any(isinstance(item.get(key), str) and excerpt in item[key]
+                for key in ("quote_text", "table_text", "caption_text", "evidence_text"))
+        for item in evidence
+    )
+
+
 def _warn_reused_evidence_sets(
-    groups: dict[tuple[str, str, tuple[tuple[str, int, str, str, str], ...]], list[tuple[str, str]]],
+    groups: dict[tuple, list[tuple[str, str, dict[str, Any], list[Any]]]],
     warnings: list[str],
 ) -> None:
     for (row_id, pdf_id, _signature), references in sorted(groups.items()):
-        columns = {column_name for _, column_name in references}
+        columns = {column_name for _, column_name, _, _ in references}
         if len(columns) < 2:
             continue
-        examples = ", ".join(f"{reference}/{column_name}" for reference, column_name in references[:5])
+        rationales = {_compact_text(proposal.get("rationale")).casefold()
+                      for _, _, proposal, _ in references}
+        if len(rationales) == len(references) and all(
+            _valid_reuse_record(proposal, evidence) for _, _, proposal, evidence in references
+        ):
+            continue
+        examples = ", ".join(f"{reference}/{column_name}" for reference, column_name, _, _ in references[:5])
         suffix = "" if len(references) <= 5 else f" and {len(references) - 5} more"
         warnings.append(
             f"{examples}{suffix} reuse the same evidence set for different columns in row_id={row_id} pdf_id={pdf_id}; "
-            "evidence should be column-specific unless the same quoted/table passage directly supports each value."
+            "each proposal needs a valid evidence_reuse record and a distinct value-specific rationale. "
+            "Do not alter accurate quotations to evade this check."
         )
 
 
-def validate_authoring(run_dir: Path) -> dict[str, Any]:
-    run_dir = run_dir.resolve()
+def validate_authoring(run_dir: Path, payload=None) -> dict[str, Any]:
+    run_dir = validate_tree(run_dir)
     errors: list[str] = []
     warnings: list[str] = []
     counts = {"pdfs": 0, "rows": 0, "columns": 0, "proposals": 0, "evidence": 0}
 
     try:
-        payload = load_review_input(run_dir)
+        payload = load_review_input(run_dir) if payload is None else payload
     except Exception as exc:
         return _report("authoring", [str(exc)], warnings, counts)
 
@@ -409,7 +444,7 @@ def validate_authoring(run_dir: Path) -> dict[str, Any]:
 
     seen_proposal_ids: set[str] = set()
     seen_evidence_ids: set[str] = set()
-    evidence_signature_groups: dict[tuple[str, str, tuple[tuple[str, int, str, str, str], ...]], list[tuple[str, str]]] = {}
+    evidence_signature_groups: dict[tuple, list[tuple[str, str, dict[str, Any], list[Any]]]] = {}
     for proposal_index, proposal in enumerate(proposals):
         if not isinstance(proposal, dict):
             errors.append(f"proposals[{proposal_index}] must be an object.")
@@ -470,10 +505,12 @@ def validate_authoring(run_dir: Path) -> dict[str, Any]:
         if "calculation" in reason_codes and not is_non_empty(proposal.get("calculation")):
             errors.append(f"proposals[{proposal_index}] uses reason code 'calculation' but has no calculation.")
         evidence_items = proposal.get("evidence") if isinstance(proposal.get("evidence"), list) else []
+        if "evidence_reuse" in proposal and not _valid_reuse_record(proposal, evidence_items):
+            errors.append(f"proposals[{proposal_index}] has an invalid or stale evidence_reuse record.")
         signature = _evidence_signature(evidence_items, inherited_pdf_id=proposal_pdf_id)
         if signature and row_id and column_name:
             group_key = (row_id, proposal_pdf_id, signature)
-            evidence_signature_groups.setdefault(group_key, []).append((f"proposals[{proposal_index}]", column_name))
+            evidence_signature_groups.setdefault(group_key, []).append((f"proposals[{proposal_index}]", column_name, proposal, evidence_items))
         counts["evidence"] += len(evidence_items)
         valid_evidence_count = 0
         has_figure_evidence = False
@@ -559,7 +596,7 @@ def validate_authoring(run_dir: Path) -> dict[str, Any]:
 
 
 def validate_generated(run_dir: Path) -> dict[str, Any]:
-    run_dir = run_dir.resolve()
+    run_dir = validate_tree(run_dir)
     errors: list[str] = []
     warnings: list[str] = []
     counts = {"proposals": 0, "evidence": 0, "decisions": 0, "tables": 0}
@@ -573,7 +610,6 @@ def validate_generated(run_dir: Path) -> dict[str, Any]:
         evidence_path(run_dir),
         validation_report_path(run_dir),
         extraction_summary_path(run_dir),
-        filled_table_path(run_dir, payload),
     ]
     for path in required_paths:
         try:
@@ -616,7 +652,7 @@ def validate_generated(run_dir: Path) -> dict[str, Any]:
         errors.append("extraction/proposals.jsonl contains duplicate or missing proposal_id values.")
     if len(evidence_ids) != len(evidence):
         errors.append("extraction/evidence.jsonl contains duplicate or missing evidence_id values.")
-    evidence_signature_groups: dict[tuple[str, str, tuple[tuple[str, int, str, str, str], ...]], list[tuple[str, str]]] = {}
+    evidence_signature_groups: dict[tuple, list[tuple[str, str, dict[str, Any], list[Any]]]] = {}
     for index, proposal in enumerate(proposals):
         for field in ["proposal_id", "run_id", "row_id", "column_name", "cell_id", "proposal_status", "evidence_status", "review_bucket", "evidence_ids"]:
             if field not in proposal:
@@ -631,6 +667,10 @@ def validate_generated(run_dir: Path) -> dict[str, Any]:
             warnings.append(
                 f"proposal {proposal.get('proposal_id')} has a generic proposal-level rationale; explain why the value follows from the specific evidence."
             )
+        if "evidence_reuse" in proposal and not _valid_reuse_record(
+            proposal, evidence_by_proposal.get(str(proposal.get("proposal_id")), [])
+        ):
+            errors.append(f"proposal {proposal.get('proposal_id')} has an invalid or stale evidence_reuse record.")
         signature = _evidence_signature(
             evidence_by_proposal.get(str(proposal.get("proposal_id")), []),
             inherited_pdf_id=str(proposal.get("pdf_id") or ""),
@@ -640,7 +680,7 @@ def validate_generated(run_dir: Path) -> dict[str, Any]:
         pdf_id = str(proposal.get("pdf_id") or "")
         if signature and row_id and column_name:
             reference = str(proposal.get("proposal_id") or f"proposal #{index + 1}")
-            evidence_signature_groups.setdefault((row_id, pdf_id, signature), []).append((reference, column_name))
+            evidence_signature_groups.setdefault((row_id, pdf_id, signature), []).append((reference, column_name, proposal, evidence_by_proposal.get(str(proposal.get("proposal_id")), [])))
         for evidence_id in proposal.get("evidence_ids", []) or []:
             if evidence_id not in evidence_ids:
                 errors.append(f"proposal {proposal.get('proposal_id')} references missing evidence_id {evidence_id}.")

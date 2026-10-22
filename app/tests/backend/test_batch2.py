@@ -47,7 +47,7 @@ from backend.app.parsing import (
     generate_page_artifacts,
     get_parsed_dir,
     normalize_text,
-    parse_pdf,
+    _parse_pdf_unisolated as parse_pdf,
     persist_parse_artifacts,
     _extract_metadata_from_text,
     _extract_authors_from_lines,
@@ -123,8 +123,11 @@ class TestParserAdapterInterface:
     def test_docling_adapter_available_if_importable(self):
         adapter = DoclingParserAdapter()
         ok, reason = adapter.is_available()
-        # docling is installed so should be importable
-        assert ok, reason
+        import importlib.util
+        if importlib.util.find_spec("docling") is None:
+            assert not ok and "not importable" in reason
+        else:
+            assert ok, reason
 
     def test_docling_iterate_items_tuple_shape_unwrapped(self):
         """Regression: Docling iterate_items() may yield (item, level) tuples."""
@@ -214,7 +217,8 @@ class TestParserAdapterInterface:
         run_dir.mkdir(parents=True)
         pdf_id = "MPRA01_sahu_2022_sequence_determinants"
 
-        monkeypatch.setattr(parsing_module.os, "name", "nt", raising=False)
+        from types import SimpleNamespace
+        monkeypatch.setattr(parsing_module, "os", SimpleNamespace(**{**vars(parsing_module.os), "name":"nt"}))
         base_dir = (run_dir / "parsed").resolve()
         forced_budget = len(str(base_dir)) + len("\\") + parsing_module._PARSED_ARTIFACT_PATH_RESERVE + 20
         monkeypatch.setattr(parsing_module, "_WINDOWS_PATH_BUDGET", forced_budget)
@@ -287,7 +291,7 @@ class TestMetadataHeuristics:
         with patch(
             "backend.app.parsing.DoclingParserAdapter.parse",
             side_effect=RuntimeError("model unavailable"),
-        ):
+        ), patch("backend.app.parsing.DoclingParserAdapter.is_available", return_value=(True, None)):
             with pytest.raises(RuntimeError, match="Parser 'docling' failed"):
                 parse_pdf(
                     pdf_path=PAPER_2,
@@ -308,7 +312,7 @@ class TestMetadataHeuristics:
         with patch(
             "backend.app.parsing.DoclingParserAdapter.parse",
             side_effect=RuntimeError("model unavailable"),
-        ):
+        ), patch("backend.app.parsing.DoclingParserAdapter.is_available", return_value=(True, None)):
             doc, diag, _ = parse_pdf(
                 pdf_path=PAPER_2,
                 pdf_id="paper_2",

@@ -104,7 +104,7 @@ class LMStudioJudgeAdapterTests(unittest.TestCase):
         )
         captured_request = {}
 
-        def fake_urlopen(request_obj):
+        def fake_urlopen(request_obj, **kwargs):
             import json
 
             if request_obj.full_url.endswith("/models"):
@@ -120,7 +120,7 @@ class LMStudioJudgeAdapterTests(unittest.TestCase):
                 }
             )
 
-        with mock.patch("paper_eval.judge.request.urlopen", side_effect=fake_urlopen):
+        with mock.patch("paper_eval.judge.local_urlopen", side_effect=fake_urlopen):
             response = judge.judge(judge_request)
 
         self.assertEqual(captured_request["url"], f"{DEFAULT_LM_STUDIO_API_BASE}/chat/completions")
@@ -155,7 +155,7 @@ class LMStudioJudgeAdapterTests(unittest.TestCase):
         )
         seen_modes: list[str] = []
 
-        def fake_urlopen(request_obj):
+        def fake_urlopen(request_obj, **kwargs):
             import json
 
             if request_obj.full_url.endswith("/models"):
@@ -178,7 +178,7 @@ class LMStudioJudgeAdapterTests(unittest.TestCase):
                 }
             )
 
-        with mock.patch("paper_eval.judge.request.urlopen", side_effect=fake_urlopen):
+        with mock.patch("paper_eval.judge.local_urlopen", side_effect=fake_urlopen):
             response = judge.judge(judge_request)
 
         self.assertEqual(seen_modes, ["json_schema", "json_object"])
@@ -202,7 +202,7 @@ class LMStudioJudgeAdapterTests(unittest.TestCase):
         )
         seen_modes: list[str] = []
 
-        def fake_urlopen(request_obj):
+        def fake_urlopen(request_obj, **kwargs):
             import json
 
             if request_obj.full_url.endswith("/models"):
@@ -225,7 +225,7 @@ class LMStudioJudgeAdapterTests(unittest.TestCase):
                 }
             )
 
-        with mock.patch("paper_eval.judge.request.urlopen", side_effect=fake_urlopen):
+        with mock.patch("paper_eval.judge.local_urlopen", side_effect=fake_urlopen):
             response = judge.judge(judge_request)
 
         self.assertEqual(seen_modes, ["json_schema", "json_object", "none"])
@@ -252,7 +252,7 @@ class LMStudioJudgeAdapterTests(unittest.TestCase):
         load_payload = {}
         unload_payload = {}
 
-        def fake_urlopen(request_obj):
+        def fake_urlopen(request_obj, **kwargs):
             import json
 
             seen_urls.append(request_obj.full_url)
@@ -290,7 +290,7 @@ class LMStudioJudgeAdapterTests(unittest.TestCase):
                 )
             raise AssertionError(f"Unexpected URL {request_obj.full_url}")
 
-        with mock.patch("paper_eval.judge.request.urlopen", side_effect=fake_urlopen):
+        with mock.patch("paper_eval.judge.local_urlopen", side_effect=fake_urlopen):
             response = judge.judge(judge_request)
 
         self.assertEqual(load_payload["model"], "configured-model")
@@ -321,7 +321,7 @@ class LMStudioJudgeAdapterTests(unittest.TestCase):
         load_count = {"count": 0}
         unload_count = {"count": 0}
 
-        def fake_urlopen(request_obj):
+        def fake_urlopen(request_obj, **kwargs):
             if request_obj.full_url.endswith("/api/v1/models"):
                 management_probe_count["count"] += 1
                 return _FakeHTTPResponse(
@@ -354,7 +354,7 @@ class LMStudioJudgeAdapterTests(unittest.TestCase):
                 )
             raise AssertionError(f"Unexpected URL {request_obj.full_url}")
 
-        with mock.patch("paper_eval.judge.request.urlopen", side_effect=fake_urlopen):
+        with mock.patch("paper_eval.judge.local_urlopen", side_effect=fake_urlopen):
             judge.judge(judge_request)
             judge.judge(judge_request)
 
@@ -380,7 +380,7 @@ class LMStudioJudgeAdapterTests(unittest.TestCase):
         )
 
         with mock.patch(
-            "paper_eval.judge.request.urlopen",
+            "paper_eval.judge.local_urlopen",
             side_effect=error.URLError("connection refused"),
         ):
             with self.assertRaisesRegex(EvaluationError, "LM Studio judge request failed"):
@@ -390,7 +390,7 @@ class LMStudioJudgeAdapterTests(unittest.TestCase):
 class TextJudgeScoringTests(unittest.TestCase):
     def test_score_run_uses_judge_by_default_for_text_fields_and_persists_metadata(self) -> None:
         loaded_run = self._loaded_run(
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="notes",
@@ -424,15 +424,15 @@ class TextJudgeScoringTests(unittest.TestCase):
         scored_cell = result.scored_cells[0]
         judge_record = result.judge_records[0]
         self.assertEqual(scored_cell.scoring_policy, "judge")
-        self.assertTrue(scored_cell.was_scored)
-        self.assertTrue(scored_cell.is_correct)
+        self.assertFalse(scored_cell.was_scored)
+        self.assertIsNone(scored_cell.is_correct)
         self.assertEqual(scored_cell.judge_provider, DEFAULT_JUDGE_PROVIDER)
         self.assertEqual(scored_cell.judge_configured_model_id, "judge-model-1")
         self.assertEqual(scored_cell.judge_resolved_model_id, "runtime-qwen-model")
-        self.assertEqual(scored_cell.judge_verdict, "correct")
+        self.assertEqual(scored_cell.judge_verdict, "unresolved")
         self.assertEqual(scored_cell.judge_response_mode, "json_schema")
         self.assertEqual(scored_cell.judge_model_id, "judge-model-1")
-        self.assertEqual(scored_cell.judge_prompt_version, "batch3-text-judge-v1")
+        self.assertEqual(scored_cell.judge_prompt_version, "untrusted-data-consensus-v2")
         self.assertEqual(scored_cell.judge_input_hash, judge_record.judge_input_hash)
         self.assertEqual(judge_record.judge_provider, DEFAULT_JUDGE_PROVIDER)
         self.assertEqual(judge_record.judge_configured_model_id, "judge-model-1")
@@ -443,7 +443,7 @@ class TextJudgeScoringTests(unittest.TestCase):
 
     def test_text_fields_can_opt_into_deterministic_override(self) -> None:
         loaded_run = self._loaded_run(
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="label",
@@ -474,7 +474,7 @@ class TextJudgeScoringTests(unittest.TestCase):
 
     def test_missing_judge_configuration_fails_truthfully_for_judge_text_policy(self) -> None:
         loaded_run = self._loaded_run(
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="notes",
@@ -532,10 +532,10 @@ class TextJudgeScoringTests(unittest.TestCase):
         self.assertEqual(len(judge.requests), 1)
         self.assertEqual(len(result.judge_records), 1)
         scored_cell = result.scored_cells[0]
-        self.assertTrue(scored_cell.was_scored)
-        self.assertFalse(scored_cell.is_correct)
+        self.assertFalse(scored_cell.was_scored)
+        self.assertIsNone(scored_cell.is_correct)
         self.assertEqual(scored_cell.scoring_policy, "judge")
-        self.assertEqual(scored_cell.judge_verdict, "incorrect")
+        self.assertEqual(scored_cell.judge_verdict, "unresolved")
         self.assertNotIn("text_exact_match_fast_path", scored_cell.diagnostic_flags)
 
     def test_exact_text_match_fast_path_can_be_enabled_explicitly(self) -> None:
@@ -601,7 +601,7 @@ class TextJudgeScoringTests(unittest.TestCase):
 
     def test_structured_fields_remain_deterministic_when_text_judge_runs(self) -> None:
         loaded_run = self._loaded_run(
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="status",
@@ -609,7 +609,7 @@ class TextJudgeScoringTests(unittest.TestCase):
                 proposed_value="yes",
                 field_type="boolean",
             ),
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="notes",
@@ -650,7 +650,7 @@ class TextJudgeScoringTests(unittest.TestCase):
         self.assertTrue(status_cell.was_scored)
         self.assertTrue(status_cell.is_correct)
         self.assertIsNone(status_cell.judge_verdict)
-        self.assertTrue(notes_cell.was_scored)
+        self.assertFalse(notes_cell.was_scored)
         self.assertEqual(notes_cell.judge_resolved_model_id, "runtime-qwen-model")
         self.assertEqual(len(result.judge_records), 1)
 
@@ -1121,7 +1121,7 @@ class TextJudgeScoringTests(unittest.TestCase):
 
     def test_structured_support_proxy_marks_supported_numeric_and_categorical_values(self) -> None:
         loaded_run = self._loaded_run(
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="status",
@@ -1136,7 +1136,7 @@ class TextJudgeScoringTests(unittest.TestCase):
                     )
                 ],
             ),
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="score",
@@ -1185,7 +1185,7 @@ class TextJudgeScoringTests(unittest.TestCase):
 
     def test_structured_support_proxy_marks_missing_searchable_evidence_as_unvalidated(self) -> None:
         loaded_run = self._loaded_run(
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="score",
@@ -1219,7 +1219,7 @@ class TextJudgeScoringTests(unittest.TestCase):
 
     def test_judge_runtime_failure_becomes_unclear_record_instead_of_aborting(self) -> None:
         loaded_run = self._loaded_run(
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="notes",
@@ -1252,7 +1252,7 @@ class TextJudgeScoringTests(unittest.TestCase):
         scored_cell = result.scored_cells[0]
         self.assertFalse(scored_cell.was_scored)
         self.assertIsNone(scored_cell.is_correct)
-        self.assertEqual(scored_cell.judge_verdict, "unclear")
+        self.assertEqual(scored_cell.judge_verdict, "unresolved")
         self.assertIn("judge_verdict_unclear", scored_cell.diagnostic_flags)
         self.assertIn("judge_request_failed", scored_cell.diagnostic_flags)
         self.assertEqual(
@@ -1264,7 +1264,7 @@ class TextJudgeScoringTests(unittest.TestCase):
 
     def test_headline_correctness_counts_missing_proposals(self) -> None:
         loaded_run = self._loaded_run(
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="status",
@@ -1360,7 +1360,7 @@ class TextJudgeScoringTests(unittest.TestCase):
                 style_profile_mode="masked_rows",
             ),
             proposals=[
-                ProposalRecord(
+                ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                     run_id="run-a",
                     row_id="row-1",
                     column_name="status",
@@ -1376,7 +1376,7 @@ class TextJudgeScoringTests(unittest.TestCase):
                     ],
                     extraction_lane="content",
                 ),
-                ProposalRecord(
+                ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                     run_id="run-a",
                     row_id="row-1",
                     column_name="year",
@@ -1428,7 +1428,7 @@ class TextJudgeScoringTests(unittest.TestCase):
 
     def test_dual_judge_summary_records_disagreement_and_per_judge_counts(self) -> None:
         loaded_run = self._loaded_run(
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="notes",
@@ -1482,7 +1482,7 @@ class TextJudgeScoringTests(unittest.TestCase):
                 cleanup_calls.append(self.label)
 
         loaded_run = self._loaded_run(
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="notes",
@@ -1490,7 +1490,7 @@ class TextJudgeScoringTests(unittest.TestCase):
                 proposed_value="expanded biology description with assay context",
                 field_type="text",
             ),
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-2",
                 column_name="notes",
@@ -1550,7 +1550,7 @@ class TextJudgeScoringTests(unittest.TestCase):
 
     def test_run_summary_never_reports_content_coverage_above_one(self) -> None:
         loaded_run = self._loaded_run(
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="Title",
@@ -1558,7 +1558,7 @@ class TextJudgeScoringTests(unittest.TestCase):
                 proposed_value="Paper Title",
                 field_type="text",
             ),
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="notes",
@@ -1585,7 +1585,7 @@ class TextJudgeScoringTests(unittest.TestCase):
 
     def test_dual_judge_partial_failure_preserves_successful_judge_result(self) -> None:
         loaded_run = self._loaded_run(
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="notes",
@@ -1616,8 +1616,8 @@ class TextJudgeScoringTests(unittest.TestCase):
         )
 
         scored_cell = result.scored_cells[0]
-        self.assertTrue(scored_cell.was_scored)
-        self.assertTrue(scored_cell.is_correct)
+        self.assertFalse(scored_cell.was_scored)
+        self.assertIsNone(scored_cell.is_correct)
         self.assertEqual(scored_cell.judge_results["judge_a"]["verdict"], "correct")
         self.assertEqual(scored_cell.judge_results["judge_b"]["verdict"], "unclear")
         self.assertIn("judge_request_failed", scored_cell.diagnostic_flags)
@@ -1625,7 +1625,7 @@ class TextJudgeScoringTests(unittest.TestCase):
 
     def test_evidence_anchor_audit_reports_reason_histograms(self) -> None:
         loaded_run = self._loaded_run(
-            ProposalRecord(
+            ProposalRecord(proposal_status="value_proposed", evidence_status="direct_strong", review_bucket="review",
                 run_id="run-a",
                 row_id="row-1",
                 column_name="status",

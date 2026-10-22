@@ -67,6 +67,20 @@
       }
     },
     "proposed_value": {},
+    "rationale": {
+      "type": ["string", "null"]
+    },
+    "evidence_reuse": {
+      "type": "object",
+      "required": ["column_name", "proposed_value", "rationale", "source_excerpt"],
+      "properties": {
+        "column_name": {"type": "string"},
+        "proposed_value": {},
+        "rationale": {"type": "string"},
+        "source_excerpt": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": false
+    },
     "evidence_ids": {
       "type": "array",
       "items": {

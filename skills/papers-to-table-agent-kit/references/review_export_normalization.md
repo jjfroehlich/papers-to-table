@@ -1,8 +1,10 @@
 # Review/Export Normalization
 
+Review actions carry action identifiers. Undo appends compensating records; `reopened` means pending and must never authorize export. Preserve full decision history on import and apply only the latest content-bound effective accepted decisions. Export preview is revision-bound; a conflict requires refreshing it. Offline review previews before decision download and does not claim that a reviewed CSV has been written.
+
 ## Boundary
 
-Extraction starts from `RUN_DIR/extraction/review_input.json`. The file references inputs by path and is the only agent-authored control file.
+For workflow authority, output exceptions, evidence reuse, and completion states, read [SKILL.md](../SKILL.md). Ordinary evidence-backed extraction starts from `RUN_DIR/extraction/review_input.json`. The file references inputs by path and is the only agent-authored control file.
 
 `build_review_package.py` owns normalization. It generates deterministic proposal, evidence, and cell identifiers when authored input omits them.
 
@@ -11,14 +13,16 @@ Extraction starts from `RUN_DIR/extraction/review_input.json`. The file referenc
 After a successful default build:
 
 ```text
-RUN_DIR/
+OUTPUT_DIR/
   <requested_or_dataset>_filled.csv
-  extraction/
-    review_input.json
-    proposals.jsonl
-    evidence.jsonl
-    validation_report.json
-    extraction_summary.json
+  runs/
+    RUN_ID/
+      extraction/
+        review_input.json
+        proposals.jsonl
+        evidence.jsonl
+        validation_report.json
+        extraction_summary.json
 ```
 
 `<requested_or_dataset>_filled.csv` is generated from proposed values before review. It is a usable agent-extracted table, but it is not human-reviewed.
@@ -39,7 +43,7 @@ Generated proposal records use a stable review/export shape:
   "pdf_id": "paper_a",
   "column_name": "Finding",
   "proposed_value": "Example value",
-  "rationale": "The quoted sentence directly supports the proposed value.",
+  "rationale": "The Results sentence names Example value as the study finding, supporting Example value for Finding.",
   "proposal_status": "value_proposed",
   "evidence_status": "direct_strong",
   "review_bucket": "review",
@@ -47,6 +51,8 @@ Generated proposal records use a stable review/export shape:
   "created_at": "2026-06-01T00:00:00Z"
 }
 ```
+
+Optional `evidence_reuse` records are preserved unchanged from authoring in normalized proposals; see the [shared-evidence record](shared_evidence.md).
 
 Supported review-facing decisions:
 
@@ -102,17 +108,26 @@ RUN_DIR/
 Generated after decisions are applied:
 
 ```text
-RUN_DIR/
-  <requested_or_dataset>_reviewed.csv
-  human_review/
-    reviewer_summary.json
-    audit_log_*.json
-    diagnostics_*.json
+OUTPUT_DIR/
+  runs/
+    RUN_ID/
+      exports/
+        <requested_or_dataset>_reviewed.csv
+      human_review/
+        reviewer_summary.json
+        audit_log_*.json
+        diagnostics_*.json
 ```
+
+CSV exports default to `RUN_DIR/exports/`. Operator `--output-dir` may select another directory; artifact `output_table_path` is ignored. Repeated exports allocate numbered names without overwriting.
 
 Only accepted and accepted-with-edit values populate the reviewed CSV. Rejected, confirmed-no-data, and undecided values remain in human review and audit artifacts.
 
-The source table is never modified in place. Source PDFs, source table, and schema are never copied into the run output; they are referenced by path.
+The source table is never modified in place. Approved PDFs, schemas and tables are copied into contained `inputs/` resources. An explicitly selected authoritative source may produce `extraction/authoritative_baseline.csv` with original paths and hashes recorded in `baseline_manifest.json`.
+
+## Browser Interaction
+
+The generated review UI keeps the shared main-app review interaction: Ctrl/Command-click toggles proposal cells, Shift-click selects a queue range or proposal-containing table rectangle, and primary-button dragging selects a rectangle in table mode. The guarded selection bar applies Accept, Reject, or No data to pending proposals after confirmation. After confirmation, focus stays local by moving to the nearest still-pending proposal in the active visible order, preferring the next item and then the previous item; grouped queues preserve source order among groups with the same pending/completed state instead of re-sorting by exact pending count. Replacing reviewed decisions requires its explicit checkbox and records `decision_source=human_bulk_selection`. Field-before-Value hierarchy, persistent Details and exception-oriented Diagnostics disclosures after Evidence, centered decisions, and spatial keyboard controls (`A`/left previous, `D`/right next, `W`/up accept, `S`/down reject, Ctrl/Command plus left/right for evidence, and `E` to edit) remain aligned. Shift is reserved for selection. Offline viewers download digest-bound decisions; served viewers use launch-authenticated local APIs.
 
 ## Optional Later Outputs
 
@@ -122,3 +137,43 @@ Optional generated outputs, not authored inputs:
 extraction/proposal_index.json
 extraction/review_lookup.json
 ```
+
+## Browser Setup And Export
+
+Follow the [root Completion Gate](../SKILL.md#completion-gate) and its existing review decision before building or starting review. Apply the root authorization rule before automatic acceptance.
+
+Reviewed tables use `RUN_DIR/exports/<name>_reviewed.csv`, then numbered filenames, unless the operator supplies `--output-dir`. Explicit replacement requires the exact destination's current SHA-256 hash.
+
+The trusted builder embeds PDF bytes and the PDF worker in standalone HTML, supporting offline PDF rendering and decision downloads without network access. The installed local server ignores run-contained HTML and serves its own application assets with authenticated data endpoints. Never use a generic static server for imported run directories.
+
+When browser review is authorized, do not stop after building files or showing a server command. Start the localhost review server, verify the review URL responds, and complete the handoff in one of these ways:
+
+- Open the review URL in the user's browser when the environment provides a browser-opening or browser-control tool and any required approval has been granted.
+- Always include the exact clickable URL in the chat, even if the browser was opened, so the user can reload or reopen it.
+
+Report the exact URL printed by `launch_review_servers.py`; it should end in `/human_review/index.html`. Do not shorten it to `/review`, because relative JS/CSS assets are resolved from the browser URL.
+
+If the user wants browser review, build and serve the optional review UI:
+
+```bash
+python skills/papers-to-table-agent-kit/scripts/launch_review_servers.py --run RUN_DIR --build --start-port 8761 --quiet --json
+```
+
+For multiple independent run directories, pass `--run` once per directory in one launcher call:
+
+```bash
+python skills/papers-to-table-agent-kit/scripts/launch_review_servers.py --run RUN_1 --run RUN_2 --run RUN_3 --build --start-port 8761 --quiet --json
+```
+
+`launch_review_servers.py` starts detached localhost servers, probes each `/human_review/index.html`, prints the verified `review_url` values, and exits. Prefer it over handwritten shell loops. Do not run `serve_review.py` in the foreground when the next user-visible step is giving review links, and do not improvise long-running PowerShell `Start-Process` loops; those can leave the agent turn waiting without returning URLs.
+
+Apply downloaded or server-written decisions:
+
+```bash
+python skills/papers-to-table-agent-kit/scripts/apply_review_decisions.py --run RUN_DIR --decisions RUN_DIR/human_review/downloaded_decisions.json
+python skills/papers-to-table-agent-kit/scripts/apply_review_decisions.py --run RUN_DIR --use-existing-decisions
+```
+
+Use `apply_review_decisions.py --run RUN_DIR --accept-all` only under the [root skill's automatic-acceptance authorization rule](../SKILL.md#human-review), including applicable standing authorization. Its filename does not make automatically accepted values human-reviewed.
+
+`apply_review_decisions.py` writes `exports/<stem>_reviewed.csv` (or the next numbered name) and `human_review/` audit files.

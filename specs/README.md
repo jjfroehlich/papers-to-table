@@ -26,16 +26,15 @@ Files under `archive/` are historical only. They may preserve old wording, detai
 
 Do not cite archive files as current authority. If an archived statement is needed for current behavior, promote the durable truth into the active owning spec first.
 
-## Required Read Order
+## Spec Reading
 
-For future agents:
+There is no mandatory overview sequence for every change. Read the owning spec and affected code or documentation first:
 
-1. `specs/README.md`
-2. `specs/spec.md`
-3. the focused spec that owns the work: `architecture.md`, `contracts.md`, `ui-review-workflow.md`, or `eval-and-optimizer.md`
-4. `specs/decisions.md`
-5. `specs/improvement-ideas.md` and `specs/experiment-results.md` when planning or interpreting extraction/eval/optimizer experiments
-6. `specs/plan.md` and `specs/tasks.md` when direction or current status matters
+- `architecture.md` for layout and integration boundaries; `contracts.md` for artifacts and data contracts; `ui-review-workflow.md` for browser behavior; `eval-and-optimizer.md` for companion tools.
+- Consult `spec.md` for cross-component behavior and this index when ownership is unclear.
+- Consult relevant sections of `decisions.md` for durable choices, `improvement-ideas.md` and `experiment-results.md` for experiment planning or interpretation, and `plan.md`/`tasks.md` when direction or status matters.
+
+Verification follows the affected scope under `AGENTS.md`: localized changes use focused checks, while end-to-end product work retains install-through-export validation. Resolve inconsistencies caused by or necessary to the requested change and report unrelated drift separately.
 
 ## Adding, Removing, Or Renaming Specs
 

@@ -31,20 +31,13 @@ def resolve_path_like(value: str, base_dir: pathlib.Path) -> str:
 
 
 def validate_output_dir_access(output_dir: str) -> pathlib.Path:
-    requested = pathlib.Path(output_dir).resolve()
-    enforce = os.environ.get("P2T_ENFORCE_OUTPUT_ROOT_POLICY", "").lower() in {"1", "true", "yes"}
-    if not enforce:
-        return requested
-    allowed_roots = os.environ.get("P2T_ALLOWED_OUTPUT_ROOTS", "./runs").split(os.pathsep)
-    allowed = [(pathlib.Path(root).resolve()) for root in allowed_roots if root.strip()]
-    if not any(requested == root or root in requested.parents for root in allowed):
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                f"output_dir '{requested}' is outside allowed roots. "
-                "Set P2T_ALLOWED_OUTPUT_ROOTS to opt into additional trusted output locations."
-            ),
-        )
+    from .authority import registry_context
+    from .._security import no_links
+    requested = no_links(output_dir).resolve()
+    registry = registry_context.get()
+    allowed = list(registry.roots.values()) if registry else [pathlib.Path('./runs').resolve()]
+    if requested not in allowed:
+        raise HTTPException(403, "Folder is not approved for this session")
     return requested
 
 
@@ -143,13 +136,11 @@ def pick_local_directory(initial_directory: str | None = None) -> str | None:
 
 
 def ensure_local_host_action_allowed(client_host: str | None) -> None:
-    if os.environ.get("P2T_ALLOW_NONLOCAL_HOST_ACTIONS", "").lower() in {"1", "true", "yes"}:
-        return
     trusted_hosts = {"127.0.0.1", "::1", "localhost"}
     if client_host not in trusted_hosts:
         raise HTTPException(
             status_code=403,
-            detail="Host OS viewer actions are disabled for non-local clients. Use trusted loopback access or set P2T_ALLOW_NONLOCAL_HOST_ACTIONS=true.",
+            detail="Host OS viewer actions are disabled for non-local clients. Use trusted loopback access.",
         )
 
 
@@ -158,14 +149,16 @@ def staged_root(output_dir: str) -> pathlib.Path:
 
 
 def staged_metadata_path(output_dir: str, handle: str) -> pathlib.Path:
-    return staged_root(output_dir) / handle / 'metadata.json'
+    from .._security import contained, safe_id
+    return contained(staged_root(output_dir), safe_id(handle) + '/metadata.json')
 
 
 def load_staged_input_metadata(output_dir: str, handle: str, expected_kind: str) -> dict[str, Any]:
-    meta_path = staged_metadata_path(output_dir, handle)
-    if not meta_path.exists():
-        raise HTTPException(status_code=422, detail=f'Unknown staged input handle: {handle}')
-    metadata = read_json(meta_path)
+    from .authority import registry_context
+    registry=registry_context.get()
+    key=(str(pathlib.Path(output_dir).resolve()),handle)
+    metadata=registry.staged.get(key) if registry else None
+    if metadata is None:raise HTTPException(403,'Staged resource is not registered in this session; upload again')
     if metadata.get('kind') != expected_kind:
         raise HTTPException(
             status_code=422,
@@ -194,6 +187,26 @@ async def materialize_staged_input_files(
     if kind in {'table_path', 'schema_path'} and len(files) != 1:
         raise HTTPException(status_code=422, detail=f'{kind} staging expects exactly one file.')
 
+    from .._security import ResourceLimits, check_limit, contained, no_links
+    from .authority import registry_context
+    registry = registry_context.get()
+    limits = registry.limits if registry else ResourceLimits()
+    check_limit(limits, 'upload_files', len(files))
+    total = 0
+    async def persist(upload, destination):
+        nonlocal total
+        size = 0
+        try:
+            with no_links(destination).open('xb') as stream:
+                while chunk := await upload.read(1024*1024):
+                    size += len(chunk); total += len(chunk)
+                    check_limit(limits, 'file_bytes', size)
+                    check_limit(limits, 'upload_bytes', total)
+                    stream.write(chunk)
+        except BaseException:
+            # Only this operation's exclusively created partial file is removable.
+            if size: no_links(destination).unlink(missing_ok=True)
+            raise
     handle = f'staged_{kind}_{uuid4().hex[:12]}'
     staged_dir = staged_root(output_dir) / handle
     staged_dir.mkdir(parents=True, exist_ok=True)
@@ -206,8 +219,8 @@ async def materialize_staged_input_files(
             filename = pathlib.Path(upload.filename or 'upload.pdf').name
             if not filename.lower().endswith('.pdf'):
                 continue
-            destination = runtime_dir / filename
-            destination.write_bytes(await upload.read())
+            destination = contained(runtime_dir, filename)
+            await persist(upload, destination)
             persisted_names.append(filename)
             await upload.close()
         if not persisted_names:
@@ -217,8 +230,8 @@ async def materialize_staged_input_files(
     else:
         upload = files[0]
         filename = pathlib.Path(upload.filename or 'upload').name
-        destination = staged_dir / filename
-        destination.write_bytes(await upload.read())
+        destination = contained(staged_dir, filename)
+        await persist(upload, destination)
         await upload.close()
         persisted_names = [filename]
         logical_source = filename
@@ -233,6 +246,7 @@ async def materialize_staged_input_files(
         'created_at': datetime.now(timezone.utc).isoformat(),
     }
     write_json(staged_dir / 'metadata.json', metadata)
+    if registry is not None: registry.staged[(str(pathlib.Path(output_dir).resolve()),handle)]=dict(metadata)
     return metadata
 
 

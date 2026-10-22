@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ._security import write_spreadsheet_csv, literal_xlsx, literal_worksheet, atomic_json, no_links, _atomic_bytes, write_export_pair
 
 import csv
 import json
@@ -51,6 +52,8 @@ def write_judge_records(path: Path, judge_records: Iterable[JudgeRecord]) -> Non
 
 def write_comparison_artifacts(path: Path, summaries: Iterable[RunSummary]) -> list[dict[str, Any]]:
     rows = [comparison_row_from_summary(summary) for summary in summaries]
+    versions={row.get('scoring_policy_version','legacy') for row in rows}
+    if len(versions)>1:raise ContractError('Incompatible scoring-policy versions; reevaluate before comparison')
     csv_path = path / "runs_comparison.csv"
     xlsx_path = path / "runs_comparison.xlsx"
     parquet_path = path / "runs_comparison.parquet"
@@ -62,6 +65,8 @@ def write_comparison_artifacts(path: Path, summaries: Iterable[RunSummary]) -> l
 
 def write_comparison_artifacts_from_rows(path: Path, rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     rows = list(rows)
+    versions={row.get('scoring_policy_version','legacy') for row in rows}
+    if len(versions)>1:raise ContractError('Incompatible scoring-policy versions; reevaluate before comparison')
     csv_path = path / "runs_comparison.csv"
     xlsx_path = path / "runs_comparison.xlsx"
     parquet_path = path / "runs_comparison.parquet"
@@ -124,11 +129,7 @@ def _write_csv(path: Path, rows: Iterable[dict[str, Any]]) -> None:
         for key in row:
             if key not in fieldnames:
                 fieldnames.append(key)
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames)
-        writer.writeheader()
-        for row in rows:
-            writer.writerow({key: _csv_value(value) for key, value in row.items()})
+    write_spreadsheet_csv(path, rows, fieldnames)
 
 
 def _write_xlsx(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -142,10 +143,14 @@ def _write_xlsx(path: Path, rows: list[dict[str, Any]]) -> None:
         worksheet = workbook.active
         worksheet.title = "runs_comparison"
         fieldnames = _fieldnames(rows)
-        worksheet.append(fieldnames)
-        for row in rows:
-            worksheet.append([_csv_value(row.get(field)) for field in fieldnames])
-        workbook.save(path)
+        for col,value in enumerate(fieldnames,1):literal_xlsx(worksheet.cell(1,col),value)
+        for index,row in enumerate(rows,2):
+            for col,field in enumerate(fieldnames,1):literal_xlsx(worksheet.cell(index,col),_csv_value(row.get(field)))
+        raw=literal_worksheet(worksheet);raw['original_rows']=rows
+        no_links(path)
+        import io
+        buffer=io.BytesIO();workbook.save(buffer)
+        write_export_pair(path,buffer.getvalue(),raw)
     finally:
         workbook.close()
 

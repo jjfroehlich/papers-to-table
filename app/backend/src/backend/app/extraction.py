@@ -66,6 +66,7 @@ from .proposal_semantics import (
     INSUFFICIENT_EVIDENCE,
     INVALID_MODEL_OUTPUT,
     PROVIDER_ERROR,
+    PDF_UNMATCHED,
     RETRIEVAL_EMPTY,
     build_semantics,
     semantics_from_extraction,
@@ -1651,6 +1652,8 @@ async def run_figure_planner(
         model_id=text_model_id,
         max_tokens=1400,
     )
+    from .provider import _validate_against_schema
+    _validate_against_schema(result, FIGURE_PLANNER_SCHEMA)
     valid_refs = {str(figure.get("figure_id")) for figure in figures if figure.get("figure_id")}
     targets: list[FigurePlannerTarget] = []
     for raw_target in result.get("target_figures") or []:
@@ -1719,8 +1722,8 @@ def _looks_like_explicit_figure_request(column_name: str, column_description: st
 def _resolve_artifact_path(run_dir: pathlib.Path, artifact_path: Optional[str]) -> Optional[pathlib.Path]:
     if not artifact_path:
         return None
-    path = pathlib.Path(artifact_path)
-    return path if path.is_absolute() else run_dir / path
+    from ._security import owned_reference
+    return owned_reference(run_dir,artifact_path)
 
 
 def _display_artifact_path(run_dir: pathlib.Path, path: pathlib.Path) -> str:
@@ -1731,30 +1734,23 @@ def _display_artifact_path(run_dir: pathlib.Path, path: pathlib.Path) -> str:
 
 
 def _encode_image_file_b64(path: pathlib.Path) -> Optional[str]:
+    from ._security import no_links, check_limit, ResourceLimits, output_budget, open_read
+    policy=output_budget.get();limits=policy[1] if policy else ResourceLimits()
+    path=no_links(path);check_limit(limits,"file_bytes",path.stat().st_size)
     try:
-        with open(path, "rb") as f:
-            return base64.b64encode(f.read()).decode("ascii")
+        with open_read(path) as f:
+            data=f.read(limits.file_bytes+1)
+            check_limit(limits,"file_bytes",len(data))
+            return base64.b64encode(data).decode("ascii")
     except Exception:
         return None
 
 
 def _assess_crop_quality(path: pathlib.Path) -> tuple[bool, str]:
-    try:
-        from PIL import Image, ImageStat
-
-        with Image.open(path) as image:
-            width, height = image.size
-            if width < 120 or height < 120:
-                return False, "too_small"
-            grayscale = image.convert("L")
-            stat = ImageStat.Stat(grayscale)
-            extrema = grayscale.getextrema()
-            variance = float(stat.var[0] if stat.var else 0.0)
-            if extrema[1] - extrema[0] < 10 or variance < 8.0:
-                return False, "mostly_blank"
-    except Exception:
-        return False, "unreadable"
-    return True, "ok"
+    from .parser_worker import run_image_check
+    from ._security import ResourceLimits,output_budget
+    policy=output_budget.get()
+    return run_image_check(path,policy[1] if policy else ResourceLimits())
 
 
 def _select_figure_image(
@@ -3385,6 +3381,8 @@ async def extract_cell(
         support = "blocked"
 
     warning_flags = []
+    if any(ev.is_figure_derived for ev in ranked_evidence):
+        warning_flags.append("figure_derived")
     if needs_more:
         warning_flags.append("needs_more_evidence")
     if recall_rescue_used:
@@ -3403,6 +3401,7 @@ async def extract_cell(
         reason_codes.append(CALCULATION)
     if any(ev.source_type == EvidenceSourceType.quote_plus_page for ev in ranked_evidence):
         reason_codes.append(ANCHOR_FALLBACK)
+        warning_flags.append("fallback_evidence_used")
     if any(ev.source_type == EvidenceSourceType.approximate_highlight for ev in ranked_evidence):
         reason_codes.append(APPROXIMATE_ANCHOR)
     retrieval_chunks = retrieval.chunks if retrieval is not None else []
@@ -4010,18 +4009,14 @@ def _normalize_quotes_payload(value: Any) -> list[dict]:
 
 
 def _safe_run_subpath(run_dir: pathlib.Path, *parts: str) -> pathlib.Path:
-    if not parts:
-        raise ValueError("Artifact subpath parts are required.")
-    base = run_dir.resolve()
-    path = base.joinpath(*parts).resolve()
-    if path == base or base not in path.parents:
-        raise ValueError("Artifact path must stay within the run directory.")
-    return path
+    from ._security import contained
+    return contained(run_dir, "/".join(parts))
 
 
 def _safe_evidence_filename(evidence_id: str, max_len: int = 16) -> str:
     """Return a deterministic short filename stem for persisted evidence."""
-    safe = re.sub(r'[\\/:*?"<>|]', "_", evidence_id)
+    from ._security import safe_id
+    safe = safe_id(evidence_id)
     safe = safe.replace(" ", "_")
     safe = re.sub(r"_+", "_", safe).strip("._")
     if not safe:
@@ -4035,6 +4030,8 @@ def _safe_evidence_filename(evidence_id: str, max_len: int = 16) -> str:
 
 def reason_code_for_blocked(blocked_reason: str) -> str:
     text = str(blocked_reason or "").lower()
+    if "pdf" in text and ("unmatched" in text or "no pdf matched" in text):
+        return PDF_UNMATCHED
     if "provider" in text:
         return PROVIDER_ERROR
     if "parser" in text or "parse" in text:

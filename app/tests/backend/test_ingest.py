@@ -90,8 +90,8 @@ class TestLoadSchema:
 
     def test_schema_none_path_empty_list(self, tmp_path):
         # No schema_path and no Schema sheet in XLSX
-        schema = load_schema(None, str(tmp_path / "nonexistent.xlsx"))
-        assert schema == []
+        with pytest.raises(FileNotFoundError):
+            load_schema(None, str(tmp_path / "nonexistent.xlsx"))
 
     def test_loads_improved_description_alias_from_csv(self, tmp_path: pathlib.Path):
         schema_path = tmp_path / "schema.csv"

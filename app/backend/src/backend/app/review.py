@@ -9,6 +9,8 @@ persistence), T073 (audit history), T074 (bulk-accept), T075/T075a
 """
 from __future__ import annotations
 
+from ._security import contained, safe_id
+from .decision_binding import content_digest
 import pathlib
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -53,14 +55,79 @@ def get_decisions_path(run_dir: pathlib.Path) -> pathlib.Path:
 
 def get_proposal_history_path(run_dir: pathlib.Path, proposal_id: str) -> pathlib.Path:
     """Per-proposal decision history JSON (latest + full log)."""
-    return run_dir / "review" / "history" / f"{proposal_id}.json"
+    return contained(run_dir, "review/history/" + safe_id(proposal_id) + ".json")
 
 
 # ---------------------------------------------------------------------------
 # T072/T073 — Decision persistence and audit history
 # ---------------------------------------------------------------------------
 
-def record_review_decision(
+from contextvars import ContextVar
+from functools import wraps
+from uuid import uuid4
+import json
+
+_action = ContextVar("review_action", default=None)
+
+
+def review_transaction(function):
+    """Publish a whole action in one atomic replacement of the audit stream."""
+    @wraps(function)
+    def wrapped(run_dir, *args, **kwargs):
+        from .decision_binding import held_review_lock
+        from ._security import contained, no_links, _atomic_bytes
+        import os
+        if _action.get() is not None:
+            return function(run_dir, *args, **kwargs)
+        lock = None
+        lock_token = None
+        if held_review_lock.get() != str(run_dir):
+            lock = contained(run_dir, 'review/.decision-lock')
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError:
+                raise ValueError('Concurrent review save; reload before retrying')
+            os.close(fd)
+            lock_token = held_review_lock.set(str(run_dir))
+        state = {'id': str(uuid4()), 'records': []}
+        token = _action.set(state)
+        try:
+            result = function(run_dir, *args, **kwargs)
+            if state['records']:
+                path = get_decisions_path(run_dir)
+                previous = no_links(path).read_bytes() if path.exists() else b''
+                if previous and not previous.endswith(b'\n'):
+                    previous += b'\n'
+                payload = ''.join(json.dumps(r.model_dump(), default=str) + '\n' for r in state['records'])
+                _atomic_bytes(path, previous + payload.encode('utf-8'))
+            return result
+        finally:
+            _action.reset(token)
+            if lock_token is not None:
+                held_review_lock.reset(lock_token)
+            if lock is not None:
+                no_links(lock).unlink()
+    return wrapped
+
+
+@review_transaction
+def record_review_decision(run_dir, *args, **kwargs):
+    from .decision_binding import held_review_lock
+    from ._security import no_links
+    import os
+    if held_review_lock.get() == str(run_dir):
+        return _record_review_decision(run_dir, *args, **kwargs)
+    lock=contained(run_dir,'review/.decision-lock');lock.parent.mkdir(parents=True,exist_ok=True)
+    try:fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+    except FileExistsError:raise ValueError('Concurrent review save; reload before retrying')
+    try:
+        os.close(fd)
+        return _record_review_decision(run_dir,*args,**kwargs)
+    finally:no_links(lock).unlink()
+
+
+def _record_review_decision(
     run_dir: pathlib.Path,
     proposal_id: str,
     cell_id: str,
@@ -70,6 +137,7 @@ def record_review_decision(
     resolution_reason: Optional[ReviewResolutionReason] = None,
     edited_value: Optional[str] = None,
     reviewer_note: Optional[str] = None,
+    undo_of: Optional[str] = None,
 ) -> ReviewDecisionRecord:
     """Persist a review decision as an explicit record.
 
@@ -77,10 +145,35 @@ def record_review_decision(
     - Overwrites the per-proposal history file so the latest decision is fast
       to look up while the full history remains in the JSONL.
     """
+    if decision == ReviewDecision.accepted_with_edit:
+        import math
+        from .input_snapshots import optional_resource_path, resource_path
+        from .ingest import load_schema
+        if edited_value is None or not edited_value.strip(): raise ValueError('Enter a non-empty corrected value')
+        schema_path = optional_resource_path(run_dir, 'schema_path')
+        if schema_path:
+            proposal = next((p for p in load_proposals(run_dir) if p.proposal_id == proposal_id), None)
+            fields = load_schema(schema_path, str(resource_path(run_dir, 'table_path')))
+            field = next((f for f in fields if proposal and f['column_name'] == proposal.column_name), {})
+            kind = field.get('field_type')
+            if kind in {'number', 'numeric'}:
+                try: valid = math.isfinite(float(edited_value))
+                except ValueError: valid = False
+                if not valid: raise ValueError('Edited value must be a finite number')
+            if kind == 'boolean' and edited_value.lower() not in {'true', 'false'}: raise ValueError('Choose true or false')
+            if kind == 'categorical' and edited_value not in (field.get('allowed_values') or []): raise ValueError('Choose one of the allowed values')
     decision_id = generate_review_decision_id(proposal_id)
     decided_at = datetime.now(timezone.utc).isoformat()
 
+    from .api.authority import registry_context
+    from ._security import sha256
+    registry = registry_context.get()
     record = ReviewDecisionRecord(
+        action_id=_action.get()["id"],
+        undo_of=undo_of,
+        server_session_id=registry.session_id if registry else None,
+        decision_revision=sha256(get_decisions_path(run_dir)) if get_decisions_path(run_dir).exists() else "initial",
+        run_content_digest=content_digest(run_dir),
         review_decision_id=decision_id,
         run_id=run_id,
         proposal_id=proposal_id,
@@ -93,75 +186,64 @@ def record_review_decision(
         decided_at=decided_at,
     )
 
-    # Append to global decisions log (audit trail)
-    append_jsonl(get_decisions_path(run_dir), record.model_dump())
-
-    # Write latest decision to per-proposal history file (fast lookup)
-    history_path = get_proposal_history_path(run_dir, proposal_id)
-    history_path.parent.mkdir(parents=True, exist_ok=True)
-
-    # Load existing history to preserve prior decisions
-    prior: list[dict] = []
-    if history_path.exists():
-        try:
-            existing = read_json(history_path)
-            prior = existing.get("history", [])
-        except Exception:
-            prior = []
-
-    write_json(
-        history_path,
-        {
-            "proposal_id": proposal_id,
-            "run_id": run_id,
-            "latest_decision": record.model_dump(),
-            "history": prior + [record.model_dump()],
-        },
-    )
+    _action.get()['records'].append(record)
 
     return record
+
+
+from contextvars import ContextVar
+from functools import wraps
+_review_read_digests=ContextVar('review_read_digests',default=None)
+
+def _read_snapshot(function):
+    @wraps(function)
+    def read(*args,**kwargs):
+        if _review_read_digests.get() is not None:return function(*args,**kwargs)
+        token=_review_read_digests.set({})
+        try:return function(*args,**kwargs)
+        finally:_review_read_digests.reset(token)
+    return read
+
+def _read_content_digest(run_dir):
+    cache=_review_read_digests.get();key=str(run_dir)
+    if cache is None:return content_digest(run_dir)
+    if key not in cache:cache[key]=content_digest(run_dir)
+    return cache[key]
 
 
 def get_latest_decision(
     run_dir: pathlib.Path, proposal_id: str
 ) -> Optional[ReviewDecisionRecord]:
     """Return the most-recent decision for a proposal, or None if undecided."""
-    history_path = get_proposal_history_path(run_dir, proposal_id)
-    if not history_path.exists():
-        return None
-    try:
-        data = read_json(history_path)
-        latest = data.get("latest_decision")
-        if latest is None:
-            return None
-        return ReviewDecisionRecord.model_validate(latest)
-    except Exception:
-        return None
+    for record in reversed(load_all_decisions(run_dir)):
+        if record.proposal_id == proposal_id and record.run_content_digest == _read_content_digest(run_dir):
+            return None if record.decision == ReviewDecision.reopened else record
+    return None
 
 
 def get_decision_history(
     run_dir: pathlib.Path, proposal_id: str
 ) -> list[ReviewDecisionRecord]:
     """Return full decision history for a proposal (oldest first)."""
-    history_path = get_proposal_history_path(run_dir, proposal_id)
-    if not history_path.exists():
-        return []
-    try:
-        data = read_json(history_path)
-        return [ReviewDecisionRecord.model_validate(d) for d in data.get("history", [])]
-    except Exception:
-        return []
+    return [record for record in load_all_decisions(run_dir) if record.proposal_id == proposal_id]
 
 
 def load_all_decisions(run_dir: pathlib.Path) -> list[ReviewDecisionRecord]:
     """Load every decision record from the append-only JSONL."""
+    cache = _review_read_digests.get()
+    cache_key = ('decisions', str(run_dir))
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
     records = read_jsonl(get_decisions_path(run_dir))
     result: list[ReviewDecisionRecord] = []
     for r in records:
+        if r.get("decision") not in {d.value for d in ReviewDecision}:
+            raise ValueError("Unsupported review decision; update this consumer before reading this run")
         try:
             result.append(ReviewDecisionRecord.model_validate(r))
         except Exception:
             pass
+    if cache is not None: cache[cache_key] = result
     return result
 
 
@@ -283,6 +365,7 @@ def _is_reviewable_proposal(proposal: ProposalRecord) -> bool:
     return proposal.review_bucket != ReviewBucket.diagnostic
 
 
+@_read_snapshot
 def list_proposals(
     run_dir: pathlib.Path,
     filt: Optional[ProposalFilter] = None,
@@ -327,6 +410,7 @@ def _display_status_for_review_cell(proposal: ProposalRecord, latest: Optional[R
     return proposal.proposal_status.value if hasattr(proposal.proposal_status, "value") else str(proposal.proposal_status)
 
 
+@_read_snapshot
 def build_review_table(run_dir: pathlib.Path, review_lookup: Optional[dict[str, Any]]) -> dict[str, Any]:
     """Return a grid-oriented review payload from table, proposal, evidence, and decision artifacts."""
     proposals = load_proposals(run_dir)
@@ -549,6 +633,7 @@ def _evidence_source_display(source_type: EvidenceSourceType) -> str:
 # T074 — Guarded bulk-accept
 # ---------------------------------------------------------------------------
 
+@review_transaction
 def bulk_accept_proposals(
     run_dir: pathlib.Path,
     run_id: str,
@@ -568,7 +653,7 @@ def bulk_accept_proposals(
     proposal_map = {p.proposal_id: p for p in proposals}
 
     recorded: list[ReviewDecisionRecord] = []
-    for pid in proposal_ids:
+    for pid in dict.fromkeys(proposal_ids):
         p = proposal_map.get(pid)
         if p is None:
             continue
@@ -590,6 +675,7 @@ def bulk_accept_proposals(
     return recorded
 
 
+@review_transaction
 def bulk_decide_proposals(
     run_dir: pathlib.Path,
     run_id: str,
@@ -643,6 +729,7 @@ def bulk_decide_proposals(
 # T075/T075a — Progress counters
 # ---------------------------------------------------------------------------
 
+@_read_snapshot
 def get_progress(run_dir: pathlib.Path) -> dict:
     """Return progress counters distinguished by decision type (T075/T075a).
 
@@ -695,6 +782,7 @@ def get_progress(run_dir: pathlib.Path) -> dict:
     }
 
 
+@_read_snapshot
 def get_progress_for_review(run_dir: pathlib.Path) -> dict:
     """Return progress counters for actionable review proposals only."""
     proposals = [p for p in load_proposals(run_dir) if _is_reviewable_proposal(p)]
@@ -740,6 +828,7 @@ def get_progress_for_review(run_dir: pathlib.Path) -> dict:
 # T076/T077 — Run and reviewer summary generation
 # ---------------------------------------------------------------------------
 
+@_read_snapshot
 def compute_reviewer_summary(run_dir: pathlib.Path, run_id: str) -> ReviewerSummary:
     """Pure function: compute reviewer summary from proposal + decision artifacts."""
     progress = get_progress(run_dir)
@@ -962,6 +1051,7 @@ def validate_reviewer_summary_integrity(summary: ReviewerSummary) -> None:
 # T079 — Export candidate selection (accepted-only, by construction)
 # ---------------------------------------------------------------------------
 
+@_read_snapshot
 def get_export_candidates(run_dir: pathlib.Path) -> list[dict]:
     """Return proposals that have been explicitly accepted (as-is or with edit).
 
@@ -1014,24 +1104,14 @@ def get_pdf_asset_path(run_dir: pathlib.Path, pdf_id: str) -> Optional[pathlib.P
 
     The original PDF path is stored in the parsed document metadata.
     """
-    parsed_path = get_parsed_dir(run_dir, pdf_id) / "parsed_document.json"
-    if not parsed_path.exists():
-        return None
-    try:
-        doc = read_json(parsed_path)
-        source_path = doc.get("source_path") or doc.get("pdf_path")
-        if source_path:
-            p = pathlib.Path(source_path)
-            if p.exists():
-                return p
-    except Exception:
-        pass
-    return None
+    from .input_snapshots import resource_path
+    return resource_path(run_dir, 'pdf:' + pdf_id)
 
 
 def get_page_image_path(run_dir: pathlib.Path, pdf_id: str, page: int) -> Optional[pathlib.Path]:
     """Return the path to a rendered page image if it was stored during parsing."""
     img_path = get_parsed_dir(run_dir, pdf_id) / "pages" / f"page_{page:04d}.png"
+    img_path = contained(run_dir, img_path.relative_to(run_dir).as_posix())
     if img_path.exists():
         return img_path
     return None
@@ -1041,30 +1121,16 @@ def get_figure_crop_path(
     run_dir: pathlib.Path, pdf_id: str, figure_id: str
 ) -> Optional[pathlib.Path]:
     """Return the path to a figure crop image if available."""
+    safe_id(figure_id)
     figures_dir = get_parsed_dir(run_dir, pdf_id) / "figures"
     for candidate in [
         figures_dir / f"{figure_id}.png",
         figures_dir / f"{figure_id}.jpg",
         figures_dir / f"{figure_id}_crop.png",
     ]:
+        candidate = contained(run_dir, candidate.relative_to(run_dir).as_posix())
         if candidate.exists():
             return candidate
-    parsed_path = get_parsed_dir(run_dir, pdf_id) / "parsed_document.json"
-    if parsed_path.exists():
-        try:
-            doc = read_json(parsed_path)
-            for figure in doc.get("figures", []) or []:
-                if not isinstance(figure, dict) or figure.get("figure_id") != figure_id:
-                    continue
-                crop_path = figure.get("crop_path")
-                if not isinstance(crop_path, str) or not crop_path.strip():
-                    continue
-                candidate = pathlib.Path(crop_path)
-                resolved = candidate if candidate.is_absolute() else run_dir / candidate
-                if resolved.exists():
-                    return resolved
-        except Exception:
-            pass
     return None
 
 
@@ -1077,3 +1143,27 @@ def get_evidence_asset_metadata(
         if ev.evidence_id == evidence_id:
             return ev.model_dump()
     return None
+
+
+@review_transaction
+def undo_review_action(run_dir: pathlib.Path, action_id: str):
+    records = load_all_decisions(run_dir)
+    if not records or records[-1].action_id != action_id or records[-1].undo_of:
+        raise ValueError('Review changed; only the latest action can be undone.')
+    selected = [r for r in records if r.action_id == action_id]
+    from .api.authority import registry_context
+    registry = registry_context.get()
+    if registry and any(r.server_session_id != registry.session_id for r in selected):
+        raise ValueError('This action belongs to another review session.')
+    if any(r.run_content_digest != content_digest(run_dir) for r in selected):
+        raise ValueError('Run content changed; reload before undoing.')
+    restored = []
+    for current in selected:
+        previous = next((r for r in reversed(records) if r.proposal_id == current.proposal_id and r.action_id != action_id and r.run_content_digest == current.run_content_digest), None)
+        restored.append(record_review_decision(run_dir, proposal_id=current.proposal_id,
+            cell_id=current.cell_id, run_id=current.run_id,
+            decision=previous.decision if previous else ReviewDecision.reopened,
+            edited_value=previous.edited_value if previous else None,
+            resolution_reason=previous.resolution_reason if previous else None,
+            reviewer_note='Undo previous review action', undo_of=action_id))
+    return restored

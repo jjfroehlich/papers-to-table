@@ -19,32 +19,22 @@ def test_browse_prefills_paths_without_removing_manual_editability(page: Page, f
     page.goto(frontend_url)
 
     launch_surface = page.locator("[data-testid='run-launch-surface']")
-    config_input = launch_surface.get_by_placeholder("e.g. config.example.json")
+    config_input = launch_surface.get_by_placeholder("config.json")
     file_inputs = launch_surface.locator("input[type='file']")
-
-    file_inputs.nth(0).set_input_files(
-        files=[{
-            "name": "picked-config.json",
-            "mimeType": "application/json",
-            "buffer": b"{}",
-        }]
-    )
-    expect(config_input).to_have_value("picked-config.json")
 
     config_input.fill("/tmp/runtime/config.json")
     expect(config_input).to_have_value("/tmp/runtime/config.json")
 
-    launch_surface.get_by_role("button", name="▼ Show optional path overrides").click()
-    table_input = launch_surface.get_by_placeholder("e.g. path/to/table.xlsx")
+    table_input = launch_surface.get_by_placeholder("Select a table file or enter a path on this computer")
 
-    file_inputs.nth(1).set_input_files(
+    file_inputs.nth(0).set_input_files(
         files=[{
-            "name": "picked-table.xlsx",
-            "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "buffer": b"fake-xlsx",
+            "name": "picked-table.csv",
+            "mimeType": "text/csv",
+            "buffer": b"Title\nPaper A\n",
         }]
     )
-    expect(table_input).to_have_value("picked-table.xlsx")
+    expect(table_input).to_have_value("picked-table.csv")
 
     table_input.fill("/tmp/runtime/table.xlsx")
     expect(table_input).to_have_value("/tmp/runtime/table.xlsx")
@@ -54,10 +44,9 @@ def test_picker_staging_shows_handle_for_table_override(page: Page, frontend_url
     page.goto(frontend_url)
 
     launch_surface = page.locator("[data-testid='run-launch-surface']")
-    launch_surface.get_by_role("button", name="▼ Show optional path overrides").click()
 
     file_inputs = launch_surface.locator("input[type='file']")
-    file_inputs.nth(1).set_input_files(
+    file_inputs.nth(0).set_input_files(
         files=[{
             "name": "picked-table.csv",
             "mimeType": "text/csv",
@@ -65,7 +54,7 @@ def test_picker_staging_shows_handle_for_table_override(page: Page, frontend_url
         }]
     )
 
-    expect(launch_surface.get_by_text("staged handle:")).to_be_visible()
+    expect(launch_surface.get_by_text("Ready — picked-table.csv")).to_be_visible()
 
 
 def test_selected_completed_run_starts_human_review(page: Page, frontend_url: str):

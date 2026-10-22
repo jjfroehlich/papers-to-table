@@ -155,6 +155,8 @@ def build_run_summary(
     judge_summary = _build_judge_summary(gold_present_records)
 
     metrics = {
+        "scoring_policy_version": "two-distinct-judges-v2",
+        "unresolved_judge_cell_count": sum(1 for cell in gold_present_records if cell.scoring_policy == "judge" and cell.field_type == "text" and cell.is_correct is None),
         "content_correctness": content_correctness_on_gold_present,
         "content_correctness_on_gold_present": content_correctness_on_gold_present,
         "content_correctness_mean": content_correctness_scored_only,

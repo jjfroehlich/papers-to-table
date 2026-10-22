@@ -212,7 +212,7 @@ def test_compare_ranking_penalizes_high_judge_disagreement() -> None:
                         "whole_document_eligible_count": 1,
                         "whole_document_skipped_count": 1,
                     }
-                    if degraded
+                    if disagreement > 0.5
                     else {
                         "text_model_call_count": 3,
                         "vision_model_call_count": 1,
@@ -628,8 +628,8 @@ def test_compare_report_surfaces_trust_notes_for_degraded_candidates(monkeypatch
         assert "evidence_outcomes" in report_html
         assert "judge_batches" in report_html
         assert "Capability Use and Suppression" in report_html
-        assert "planner=" in report_html
-        assert "planner/cell=" in report_html
+        assert "vision_considered=" in report_html
+        assert "vision_skipped=" in report_html
         assert "Figure review was triggered" in report_html
         assert "Recall rescue was eligible but skipped" in report_html
         assert "Dual-judge comparison was not recorded" not in report_html

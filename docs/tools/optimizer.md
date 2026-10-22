@@ -21,11 +21,10 @@ The main installation command includes Optimizer:
 python scripts/papers_to_table.py install
 ```
 
-Alternative low-level install:
+After initial setup, low-level reinstall from the repository root:
 
 ```bash
-cd tools/optimizer
-python -m pip install -e .[dev]
+python scripts/papers_to_table.py exec python -m pip install -e ./tools/optimizer[dev]
 ```
 
 Run its tests from the repository root:

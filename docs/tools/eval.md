@@ -17,6 +17,12 @@ Eval tool will:
 - quantify judge disagreement and degraded behavior
 - inspect deterministic structured false-negative risk through normal eval diagnostics
 
+## Interpreting scores
+
+For fields scored by LLM judges, configure both `--judge-model` and `--judge-model-b` with distinct models. A result is correct or incorrect only when both agree; disagreement, unclear responses and errors remain unresolved. Unresolved cells still count in the overall denominator. A single judge provides diagnostics only. Fields with deterministic scoring retain their own rules.
+
+Judge agreement does not prove correctness. Compare runs using compatible scoring policies. Keep exported spreadsheets with their [`.raw.json` companions](../main-app/outputs-and-artifacts.md#spreadsheet-files), which retain the original values used for scoring.
+
 ## Quick Start
 Eval a run bundle:
 
@@ -55,11 +61,10 @@ From the repository root:
 python scripts/papers_to_table.py install
 ```
 
-Low-level install from the tool directory:
+After initial setup, low-level reinstall from the repository root:
 
 ```bash
-cd tools/eval
-python -m pip install -e .[dev]
+python scripts/papers_to_table.py exec python -m pip install -e ./tools/eval[dev]
 ```
 
 ## Recommended Command

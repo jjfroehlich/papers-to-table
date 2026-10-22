@@ -5,7 +5,6 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/.." && pwd)"
 app_dir="$repo_root/app"
-python_bin="${PAPER_APP_PYTHON:-python}"
 port="${PAPER_APP_HEALTH_PORT:-8010}"
 timeout_seconds="${PAPER_APP_HEALTH_TIMEOUT_SECONDS:-30}"
 health_url="http://127.0.0.1:${port}/api/health"
@@ -23,7 +22,7 @@ cleanup() {
 trap cleanup EXIT
 
 cd "$app_dir"
-"$python_bin" -m uvicorn backend.app.main:app --host 127.0.0.1 --port "$port" >"$log_file" 2>&1 &
+python "$repo_root/scripts/managed_environment.py" python -m uvicorn backend.app.main:app --host 127.0.0.1 --port "$port" >"$log_file" 2>&1 &
 server_pid="$!"
 
 for ((attempt = 1; attempt <= timeout_seconds; attempt++)); do

@@ -33,7 +33,7 @@ Use browser review when you want to inspect extracted values and review them in 
 python scripts/papers_to_table.py review
 ```
 
-Then open `http://127.0.0.1:5173`.
+Then open the complete session URL printed by the launcher, including its fragment. A new server launch requires its new URL.
 
 ## Headless Extraction
 

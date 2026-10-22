@@ -49,6 +49,35 @@ Run summaries and diagnostics include counters that roll up capability use:
 
 ## Review Records
 
+Decision logs retain the full history. Each new action has an `action_id`; undo appends compensating records with `undo_of`, including `reopened` for cells returned to pending. Existing exports remain unchanged after further review. Selective reruns record their parent digest, selected cells, frozen PDF mappings and inherited accepted decisions in `lineage.json`.
+
+
 - Only explicitly accepted proposals become export candidates.
 - Decision sources are recorded: `human_individual`, `human_bulk_accept`, and `automation_accept_all`.
 - Headless auto-accept also adds a reviewer note stating that `--accept-all` was used.
+
+## Spreadsheet files
+
+Keep each spreadsheet with its `.raw.json` companion. The spreadsheet is formatted for safe opening in spreadsheet software; the companion preserves the original typed values for lossless processing and evaluation.
+
+Formula-like CSV text is prefixed with an apostrophe, and XLSX text is stored as text rather than executable formulas. Unsupported characters or Excel cell-length limits can change the displayed value; the original remains in the companion. Source workbook formulas may remain in input copies, while reviewed exports use cached values and report unsupported formula features.
+
+Exports use separate numbered files rather than silently overwriting previous results. If a spreadsheet/companion pair is missing or changed, regenerate it from the run data; see [Troubleshooting](../getting-started/troubleshooting.md#incomplete-or-changed-spreadsheet-export).
+
+## Agent Kit exports and offline review
+
+Agent Kit outputs default to `RUN/exports/`. Its build/export commands accept `--output-dir` to select another directory. The unreviewed filled CSV and reviewed CSV remain separate. Browser export offers explicit confirmation before replacing an existing result; the command-line equivalent is `apply_review_decisions.py --replace SHA256`, using the current hash of the default reviewed CSV.
+
+To prepare an offline review package from the repository:
+
+```bash
+python skills/papers-to-table-agent-kit/scripts/build_review_package.py --run RUN --with-review
+```
+
+Open the generated standalone HTML, which includes its PDFs. Use **Finish review** to download decisions, then apply them to the unchanged run:
+
+```bash
+python skills/papers-to-table-agent-kit/scripts/apply_review_decisions.py --run RUN --decisions downloaded_decisions.json
+```
+
+Offline review does not save directly to the local app. Decisions must match the run they were reviewed against. Generate review HTML with the installed kit rather than opening executable review files from an unknown source.

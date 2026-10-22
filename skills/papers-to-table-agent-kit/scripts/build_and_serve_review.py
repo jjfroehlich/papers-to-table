@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from path_policy import mappings
 import json
 import sys
 import threading
@@ -81,12 +82,14 @@ def build_and_serve_review(
     open_browser: bool = True,
     quiet: bool = False,
     build_only: bool = False,
+    approved_inputs=None,
+    output_dir=None,
 ) -> tuple[dict[str, Any], ThreadingHTTPServer | None]:
     """Validate, build, validate generated artifacts, and optionally serve review UI."""
     if host not in LOCALHOST_HOSTS:
         raise ValueError("build_and_serve_review.py only supports localhost bind addresses.")
     run_dir = run_dir.resolve()
-    build_result = build_review_package(run_dir, from_review_input=True, with_review=True)
+    build_result = build_review_package(run_dir, from_review_input=True, with_review=True, approved_inputs=approved_inputs, output_dir=output_dir)
     if build_only:
         return (
             _summary(
@@ -101,7 +104,7 @@ def build_and_serve_review(
             ),
             None,
         )
-    server, review_url = serve(run_dir, host=host, port=port, open_browser=open_browser, quiet=quiet)
+    server, review_url = serve(run_dir, host=host, port=port, open_browser=open_browser, quiet=quiet, output_dir=output_dir)
     return (
         _summary(
             run_dir,
@@ -138,6 +141,8 @@ def _print_summary(summary: dict[str, Any], *, as_json: bool) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build and serve the optional papers-to-table human review interface.")
+    parser.add_argument("--input", action="append", default=[])
+    parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--run", required=True, help="Path to the run directory containing extraction/review_input.json.")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host. Localhost only.")
     parser.add_argument("--port", type=int, default=0, help="Bind port. 0 chooses a free port.")
@@ -154,6 +159,7 @@ def main(argv: list[str] | None = None) -> int:
         open_browser=not args.no_open,
         quiet=args.quiet,
         build_only=args.build_only,
+        approved_inputs=mappings(args.input), output_dir=args.output_dir,
     )
     _print_summary(summary, as_json=args.json)
     if server is None:
@@ -164,6 +170,7 @@ def main(argv: list[str] | None = None) -> int:
             threading.Event().wait(3600)
     except KeyboardInterrupt:
         server.shutdown()
+        server.server_close()
         print("stopped")
     return 0
 

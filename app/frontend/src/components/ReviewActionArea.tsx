@@ -1,3 +1,4 @@
+import { draftValues } from '../api/reviewGuard'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import type { EnrichedProposal } from '../types'
@@ -23,16 +24,22 @@ export function ReviewActionArea({
   visibleProposals,
   focusEditSignal = 0,
 }: Props) {
-  const [editValue, setEditValue] = useState('')
+  const draftKey = `${outputDir}:${runId}:${proposal.proposal_id}`
+  const [editValue, setEditValue] = useState(() => draftValues.get(draftKey) ?? proposal.latest_decision?.edited_value ?? proposal.proposed_value ?? '')
+  const [field, setField] = useState<Record<string, unknown>>({})
+  useEffect(() => { let active = true; api.getProposalDetail?.(runId, proposal.proposal_id, outputDir)?.then(d => { if (active) setField(d.column_definition || {}) }).catch(() => {}); return () => { active = false } }, [runId, proposal.proposal_id, outputDir])
+  const kind = String(field.field_type || 'text')
+  const choices = kind === 'boolean' ? ['true', 'false'] : Array.isArray(field.allowed_values) ? field.allowed_values.map(String) : []
+  const validEdit = !!editValue.trim() && (!['number', 'numeric'].includes(kind) || Number.isFinite(Number(editValue))) && (!choices.length || choices.includes(editValue))
   const [showEditInput, setShowEditInput] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showBulkConfirm, setShowBulkConfirm] = useState(false)
-  const editInputRef = useRef<HTMLInputElement | null>(null)
+  const editInputRef = useRef<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null>(null)
 
   // Only count proposals that have not yet been decided (pending)
   const pendingProposals = visibleProposals.filter(
-    (p) => p.proposal_id !== proposal.proposal_id && !p.latest_decision
+    (p) => !p.latest_decision
   )
   const pendingCount = pendingProposals.length
 
@@ -44,7 +51,7 @@ export function ReviewActionArea({
   useEffect(() => {
     if (!showEditInput) return
     editInputRef.current?.focus()
-    editInputRef.current?.select()
+    if (editInputRef.current && 'select' in editInputRef.current) editInputRef.current.select()
   }, [showEditInput, focusEditSignal])
 
   async function decide(
@@ -56,7 +63,7 @@ export function ReviewActionArea({
     try {
       await api.recordDecision(runId, proposal.proposal_id, { decision, ...extras }, outputDir)
       setShowEditInput(false)
-      setEditValue('')
+      draftValues.delete(draftKey)
       onDecisionRecorded({ autoAdvance: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -70,10 +77,7 @@ export function ReviewActionArea({
     setLoading(true)
     setError(null)
     try {
-      // Include the current proposal if not yet decided
-      const ids = proposal.latest_decision
-        ? pendingProposals.map((p) => p.proposal_id)
-        : [proposal.proposal_id, ...pendingProposals.map((p) => p.proposal_id)]
+      const ids = pendingProposals.map(p => p.proposal_id)
       await api.bulkAccept(runId, ids, outputDir)
       onDecisionRecorded()
     } catch (err) {
@@ -103,26 +107,27 @@ export function ReviewActionArea({
 
       {/* Edit input */}
       {showEditInput && (
-        <div className="flex flex-wrap gap-2">
-          <input
-            ref={editInputRef}
-            autoFocus
-            type="text"
-            value={editValue}
-            onChange={(e) => setEditValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && editValue.trim()) {
-                decide('accepted_with_edit', { edited_value: editValue.trim() })
-              } else if (e.key === 'Escape') {
-                setShowEditInput(false)
-              }
-            }}
-            placeholder="Enter corrected value…"
-            className="min-w-[220px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
+        <div data-review-editor className="flex flex-wrap gap-2">
+          {(() => {
+            const common = {
+              'aria-label': 'Corrected value', placeholder: 'Enter corrected value…', value: editValue,
+              onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => { setEditValue(event.target.value); draftValues.set(draftKey, event.target.value) },
+              onKeyDown: (event: React.KeyboardEvent) => {
+                if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && validEdit && !loading) { event.preventDefault(); void decide('accepted_with_edit', { edited_value: editValue.trim() }) }
+                if (event.key === 'Escape') setShowEditInput(false)
+              },
+              className: 'min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm',
+              disabled: loading, 'aria-invalid': !validEdit,
+            }
+            return choices.length ? <select {...common} ref={element => { editInputRef.current = element }}>
+              {!choices.includes(editValue) && <option value={editValue}>{editValue || 'Choose a value'} (needs correction)</option>}
+              {choices.map(value => <option key={value}>{value}</option>)}
+            </select> : <textarea {...common} rows={kind === 'text' ? 3 : 1} ref={element => { editInputRef.current = element }} />
+          })()}
+          {!validEdit && <p role="status" className="text-xs text-amber-800">Enter a valid {kind} value before saving.</p>}
           <button
             onClick={() => decide('accepted_with_edit', { edited_value: editValue.trim() })}
-            disabled={!editValue.trim() || loading}
+            disabled={!validEdit || loading}
             className="rounded-lg bg-slate-950 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
           >
             Save
@@ -176,7 +181,7 @@ export function ReviewActionArea({
             onClick={() => decide('accepted')}
             disabled={loading}
             title="Accept (W or ↑)"
-            className="rounded-md border border-emerald-600 bg-emerald-600 px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+            className="rounded-md border border-emerald-600 bg-emerald-600 px-3.5 py-1.5 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
           >
             Accept
           </button>
@@ -207,11 +212,11 @@ export function ReviewActionArea({
 
       {/* Bulk confirm dialog */}
       {showBulkConfirm && (
-        <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+        <div data-review-dialog className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
           <p className="text-xs font-medium text-amber-800">
-            Bulk accept {pendingCount + (proposal.latest_decision ? 0 : 1)} pending proposals?
+            Bulk accept {pendingCount} pending proposals?
           </p>
-          <p className="text-xs text-amber-700">This will accept all pending proposals in the current view and record decision_source=human_bulk_accept. These cells are not individually reviewed decisions.</p>
+          <p className="text-xs text-amber-700">This accepts all pending proposals in this view. They will be recorded as bulk acceptance, not individual review.</p>
           <div className="flex gap-2">
             <button
               onClick={handleBulkAccept}

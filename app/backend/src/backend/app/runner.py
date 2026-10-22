@@ -43,7 +43,7 @@ from .extraction import (
     load_evidence,
     load_proposals,
 )
-from .ids import generate_cell_id, generate_row_id
+from .ids import generate_cell_id, generate_row_id, row_id_for_run
 from .ingest import (
     build_eval_snapshot_dataframe,
     create_masked_working_dataframe,
@@ -252,9 +252,8 @@ def _parse_cache_paths(cache_root: pathlib.Path, cache_key: str) -> tuple[pathli
 def _cached_artifact_exists(run_dir: pathlib.Path, artifact_path: object) -> bool:
     if not isinstance(artifact_path, str) or not artifact_path:
         return False
-    path = pathlib.Path(artifact_path)
-    resolved = path if path.is_absolute() else run_dir / path
-    return resolved.exists()
+    from ._security import owned_reference
+    return owned_reference(run_dir,artifact_path).exists()
 
 
 def _validate_cached_parse_bundle_assets(doc: dict, run_dir: pathlib.Path) -> str | None:
@@ -266,6 +265,31 @@ def _validate_cached_parse_bundle_assets(doc: dict, run_dir: pathlib.Path) -> st
         if crop_path and not _cached_artifact_exists(run_dir, crop_path) and not _cached_artifact_exists(run_dir, full_page_path):
             return "missing_figure_assets"
     return None
+
+
+def _copy_parse_tree(source, target):
+    """Validate a complete cache tree before copying; never erase an existing run."""
+    from ._security import no_links, check_output_write, _atomic_bytes, open_read, output_budget, check_limit, ResourceLimits
+    source=no_links(source);target=no_links(target)
+    if target.exists():raise ValueError('Existing parsed/cache output preserved; use a new destination')
+    files=[];total=0
+    policy=output_budget.get();limits=policy[1] if policy else ResourceLimits()
+    for item in source.rglob('*'):
+        item=no_links(item)
+        if item.is_file():
+            total+=item.stat().st_size;check_limit(limits,'output_bytes',total)
+            files.append((item,item.relative_to(source)))
+    if policy and target.is_relative_to(no_links(policy[0])):check_output_write(target,total)
+    target.mkdir(parents=True,exist_ok=False)
+    token=output_budget.set((target,limits))
+    try:
+        for item,relative in files:
+            from ._security import copy_file
+            copy_file(item,target/relative)
+    except BaseException:
+        shutil.rmtree(target)  # Only the destination created by this call.
+        raise
+    finally:output_budget.reset(token)
 
 
 def _load_cached_parse_bundle(
@@ -282,9 +306,7 @@ def _load_cached_parse_bundle(
     if not parsed_document_path.exists() or not diagnostics_path.exists():
         return None
     target_dir = get_parsed_dir(run_dir, pdf_id)
-    if target_dir.exists():
-        shutil.rmtree(target_dir)
-    shutil.copytree(source_dir, target_dir)
+    _copy_parse_tree(source_dir, target_dir)
     doc = read_json(target_dir / "parsed_document.json")
     diagnostics = read_json(target_dir / "diagnostics.json")
     rejection_reason = _validate_cached_parse_bundle_assets(doc, run_dir)
@@ -312,9 +334,7 @@ def _store_parse_bundle_in_cache(
         return
     parsed_dir.mkdir(parents=True, exist_ok=True)
     target_dir = get_parsed_dir_from_base(parsed_dir, pdf_id)
-    if target_dir.exists():
-        shutil.rmtree(target_dir)
-    shutil.copytree(source_dir, target_dir)
+    _copy_parse_tree(source_dir, target_dir)
 
 
 def get_initial_run_data(
@@ -472,6 +492,18 @@ def get_initial_run_data(
     }
 
 
+def _bounded_pipeline(function):
+    from functools import wraps
+    @wraps(function)
+    async def wrapped(run_id,config,config_path,output_dir,resolved_inputs=None):
+        from ._security import output_budget
+        token=output_budget.set((get_run_dir(output_dir,run_id),config.resource_limits))
+        try:return await function(run_id,config,config_path,output_dir,resolved_inputs=resolved_inputs)
+        finally:output_budget.reset(token)
+    return wrapped
+
+
+@_bounded_pipeline
 async def run_pipeline(
     run_id: str,
     config: RunConfig,
@@ -1441,13 +1473,16 @@ async def run_pipeline(
         trace_path = get_provider_trace_path(output_dir, run_id)
         if trace_records:
             trace_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(trace_path, "w", encoding="utf-8") as handle:
-                for record in trace_records:
-                    handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+            from ._security import _atomic_bytes
+            _atomic_bytes(trace_path, "".join(json.dumps(record, ensure_ascii=False) + "\n" for record in trace_records).encode("utf-8"))
         return data
 
     run_data = get_initial_run_data(run_id, config, config_path, resolved_inputs=resolved_inputs)
     init_run_bundle(output_dir, run_id)
+    from .input_snapshots import selected_inputs, copy_inputs
+    from .config import apply_overrides
+    snapshot_run = get_run_dir(output_dir, run_id)
+    original_table_path = config.table_path
     save_run(run_data)
 
     try:
@@ -1508,6 +1543,15 @@ async def run_pipeline(
         }
         write_json(input_summary_path, early_input_summary)
 
+        if not (snapshot_run / 'inputs/resources.json').exists():
+            config = apply_overrides(config, copy_inputs(snapshot_run, selected_inputs(config)), base_dir=str(snapshot_run))
+            run_data.update(table_path=config.table_path, schema_path=config.schema_path, pdf_dir=config.pdf_dir)
+            config_snapshot=config.model_dump()
+            write_json(config_snap_path,config_snapshot)
+            run_data['config_hash']=hash_json_data(config_snapshot)
+            early_input_summary['config_hash']=run_data['config_hash']
+            write_json(input_summary_path,early_input_summary)
+
         text_model_id = config.provider.text_model.model_id
         vision_model_id = (
             config.provider.vision_model.model_id
@@ -1557,7 +1601,7 @@ async def run_pipeline(
         run_data = update_stage(run_data, "load_inputs")
         save_run(run_data)
 
-        df = load_table(config.table_path)
+        df = load_table(config.table_path, limits=config.resource_limits)
 
         meta_errors = validate_metadata_columns(df)
         if meta_errors:
@@ -1566,7 +1610,7 @@ async def run_pipeline(
             write_final_summaries(run_data)
             return
 
-        schema = load_schema(config.schema_path, config.table_path)
+        schema = load_schema(config.schema_path, config.table_path, limits=config.resource_limits)
         schema_errors = validate_schema_columns(schema)
         if schema_errors:
             run_data = fail_run(run_data, "; ".join(schema_errors))
@@ -1585,9 +1629,16 @@ async def run_pipeline(
         eligible = get_eligible_cells(
             df,
             schema,
-            verify_mode=config.verify_mode,
+            verify_mode=config.verify_mode or bool(config.selective_rerun),
             eval_mode=config.eval_mode,
         )
+        if config.selective_rerun:
+            for cell in eligible: cell['row_id'] = row_id_for_run(run_dir, cell['row_index'])
+            selected = {(item['row_id'], item['column_name']) for item in config.selective_rerun['targets']}
+            eligible = [cell for cell in eligible if (cell['row_id'], cell['column_name']) in selected]
+            if len(eligible) != len(selected):
+                raise ValueError('Selected rerun cells no longer resolve in the baseline and schema')
+            run_data['lineage'] = config.selective_rerun
         extraction_df = df
         style_profile_df = df
 
@@ -1603,7 +1654,7 @@ async def run_pipeline(
             style_profile_df = masked_df
             run_data["eval_artifacts"] = {
                 "gold_table": {
-                    "source_reference": config.table_path,
+                    "source_reference": original_table_path,
                     "content_hash": hash_file(config.table_path),
                     "snapshot_path": _relative_run_path(run_dir, gold_snapshot_path),
                 },
@@ -1860,6 +1911,7 @@ async def run_pipeline(
                         ocr_language=config.parser.ocr_language,
                         run_dir=run_dir,
                         generate_pages=True,
+                        resource_limits=config.resource_limits,
                     )
                     run_data["parse_cache_miss_count"] = int(run_data.get("parse_cache_miss_count", 0) or 0) + 1
                     run_stats["counters"]["parse_cache_miss_count"] = int(run_stats["counters"].get("parse_cache_miss_count", 0) or 0) + 1
@@ -1873,6 +1925,9 @@ async def run_pipeline(
                             pdf_id=pdf_id,
                         )
                 pdf_stats["parse_pdf_ms"] = round((perf_counter() - parse_started) * 1000.0, 3)
+                from ._security import check_limit
+                check_limit(config.resource_limits, 'run_pages', sum(len(d.get('pages',[])) for d in parsed_docs)+len(doc.pages))
+                check_limit(config.resource_limits, 'output_bytes', sum(p.stat().st_size for p in run_dir.rglob('*') if p.is_file()))
                 parsed_docs.append(doc.model_dump())
 
                 if diagnostics.fallback_used:
@@ -1931,6 +1986,8 @@ async def run_pipeline(
                     })
                     parse_warning_messages.add(key)
             except Exception as e:
+                if getattr(e, 'detail', {}).get('code') == 'resource_limit_exceeded':
+                    run_data.setdefault('resource_limit_errors', []).append(e.detail)
                 run_stats["counters"]["parse_errors"] += 1
                 parse_errors.append(f"{pdf_file}: {e}")
 
@@ -1947,17 +2004,26 @@ async def run_pipeline(
         run_data = update_stage(run_data, "match")
         save_run(run_data)
 
-        match_results = run_matching(
-            pdf_docs=parsed_docs,
-            df=df,
-            ambiguity_threshold=config.matching.ambiguity_threshold,
-        )
-        df, eligible, match_results, added_pdf_ids, added_rows = _materialize_unmatched_pdf_rows(
-            df,
-            eligible,
-            match_results,
-            schema,
-        )
+        if config.selective_rerun:
+            match_results = [MatchResult.model_validate(item) for item in config.selective_rerun['matches']]
+            parsed_ids = {doc.pdf_id if hasattr(doc, 'pdf_id') else doc['pdf_id'] for doc in parsed_docs}
+            if any(item.pdf_id not in parsed_ids for item in match_results):
+                raise ValueError('A selected rerun PDF could not be parsed; no rematching is permitted')
+            for item in match_results:
+                item.pdf_path = str(pathlib.Path(config.pdf_dir) / (item.pdf_id + '.pdf'))
+            added_pdf_ids, added_rows = set(), []
+        else:
+            match_results = run_matching(
+                pdf_docs=parsed_docs,
+                df=df,
+                ambiguity_threshold=config.matching.ambiguity_threshold,
+            )
+            df, eligible, match_results, added_pdf_ids, added_rows = _materialize_unmatched_pdf_rows(
+                df,
+                eligible,
+                match_results,
+                schema,
+            )
         if added_rows:
             for new_index, row in added_rows:
                 extraction_df.loc[new_index] = row
@@ -2091,7 +2157,7 @@ async def run_pipeline(
                 continue
 
             row_dict = extraction_df.iloc[row_idx].to_dict()
-            row_id = generate_row_id(row_idx, str(row_dict.get("Title", "")))
+            row_id = row_id_for_run(run_dir, row_idx, str(row_dict.get("Title", "")))
             cell_id = generate_cell_id(row_id, col_name)
             existing_value = cell.get("current_value")
             artifact_context = {
@@ -2576,6 +2642,8 @@ async def run_pipeline(
         raise
     except Exception as e:
         _finalize_active_stage()
+        from ._security import ResourceLimitExceeded
+        if isinstance(e,ResourceLimitExceeded):run_data.setdefault('resource_limit_errors',[]).append(e.detail)
         try:
             run_data = apply_transition(
                 run_data, RunStatus.failed, error_message=str(e)

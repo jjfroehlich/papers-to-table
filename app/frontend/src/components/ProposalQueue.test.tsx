@@ -235,6 +235,61 @@ describe('ProposalQueue', () => {
     expect(screen.getAllByText('effect_size').length).toBeGreaterThan(0)
   })
 
+  it('keeps column groups in stable source order when pending counts differ', async () => {
+    const first = { ...mockProposals[0], proposal_id: 'p-first', cell_id: 'c-first', column_name: 'first_column', latest_decision: null }
+    const secondA = { ...mockProposals[0], proposal_id: 'p-second-a', cell_id: 'c-second-a', column_name: 'second_column', latest_decision: null }
+    const secondB = { ...mockProposals[0], proposal_id: 'p-second-b', cell_id: 'c-second-b', column_name: 'second_column', latest_decision: null }
+    mockListProposals.mockResolvedValueOnce({ proposals: [first, secondA, secondB], run_id: 'r1', count: 3 })
+
+    renderQueue({ mode: 'column', filter: 'pending' })
+
+    const firstGroup = await screen.findByText('first_column')
+    const secondGroup = screen.getByText('second_column')
+    expect(firstGroup.compareDocumentPosition(secondGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('preserves group order and collapsed state across a decision refresh', async () => {
+    const first = { ...mockProposals[0], proposal_id: 'p-first', cell_id: 'c-first', column_name: 'first_column', latest_decision: null }
+    const second = { ...mockProposals[0], proposal_id: 'p-second', cell_id: 'c-second', column_name: 'second_column', latest_decision: null }
+    const reviewedFirst = {
+      ...first,
+      latest_decision: {
+        ...mockProposals[1].latest_decision!,
+        proposal_id: first.proposal_id,
+        cell_id: first.cell_id,
+      },
+    }
+    mockListProposals
+      .mockResolvedValueOnce({ proposals: [first, second], run_id: 'r1', count: 2 })
+      .mockResolvedValue({ proposals: [reviewedFirst, second], run_id: 'r1', count: 2 })
+
+    const { rerender } = renderQueue({ mode: 'column', filter: 'all', refreshVersion: 0 })
+    fireEvent.click((await screen.findByText('first_column')).closest('button')!)
+    expect(document.querySelector('[data-proposal-id="p-first"]')).toBeNull()
+
+    rerender(
+      <ProposalQueue
+        runId="r1"
+        outputDir="./runs"
+        selectedProposalId="p-first"
+        selectedProposalIds={['p-first']}
+        onSelect={onSelect}
+        onSelectionChange={vi.fn()}
+        mode="column"
+        filter="all"
+        onModeChange={onModeChange}
+        onFilterChange={onFilterChange}
+        refreshVersion={1}
+      />
+    )
+
+    await screen.findByText(/0 pending · 1 item/i)
+    const firstGroup = screen.getByText('first_column')
+    const secondGroup = screen.getByText('second_column')
+    expect(firstGroup.compareDocumentPosition(secondGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(document.querySelector('[data-proposal-id="p-first"]')).toBeNull()
+  })
+
   it('filter pending shows only undecided proposals', async () => {
     const pendingOnly = mockProposals.filter((p) => !p.latest_decision)
     mockListProposals.mockResolvedValueOnce({

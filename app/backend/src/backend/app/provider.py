@@ -12,6 +12,7 @@ No silent fallback from a live path to stub or degraded mode.
 """
 
 from __future__ import annotations
+from ._security import local_endpoint
 
 import abc
 import hashlib
@@ -871,7 +872,7 @@ class LMStudioProvider(ProviderAdapter):
         lock_timeout_seconds: float = DEFAULT_LOCK_TIMEOUT,
         lock_path: Optional[str] = None,
     ):
-        self._base_url = base_url.rstrip("/")
+        self._base_url = local_endpoint(base_url)
         self._capabilities: Optional[ProviderCapabilities] = None
         self._verbose_logging = verbose_logging
         self._preview_limit = max(80, int(preview_limit or 240))
@@ -1547,7 +1548,7 @@ class LMStudioProvider(ProviderAdapter):
 
     async def _list_rest_models(self) -> dict[str, Any]:
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=10.0) as client:
                 self._bump("http_total")
                 self._bump("model_management_list")
                 resp = await client.get(self._rest_url("/api/v1/models"))
@@ -1583,7 +1584,7 @@ class LMStudioProvider(ProviderAdapter):
         try:
             self._model_management_counters["load_attempts"] += 1
             with self._lm_studio_lock(f"load:{role}:{model_id}"):
-                async with httpx.AsyncClient(timeout=self._model_load_timeout_seconds) as client:
+                async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=self._model_load_timeout_seconds) as client:
                     self._bump("http_total")
                     self._bump("model_management_load")
                     resp = await client.post(self._rest_url("/api/v1/models/load"), json=payload)
@@ -1657,7 +1658,7 @@ class LMStudioProvider(ProviderAdapter):
         try:
             self._model_management_counters["unload_attempts"] += 1
             with self._lm_studio_lock(f"unload:{instance_id}"):
-                async with httpx.AsyncClient(timeout=self._model_unload_timeout_seconds) as client:
+                async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=self._model_unload_timeout_seconds) as client:
                     self._bump("http_total")
                     self._bump("model_management_unload")
                     resp = await client.post(self._rest_url("/api/v1/models/unload"), json=payload)
@@ -2010,7 +2011,7 @@ class LMStudioProvider(ProviderAdapter):
         """
         now = datetime.now(timezone.utc).isoformat()
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=10.0) as client:
                 self._bump("http_total")
                 self._bump("models_list")
                 resp = await client.get(f"{self._base_url}/v1/models")
@@ -2144,7 +2145,7 @@ class LMStudioProvider(ProviderAdapter):
             }
             try:
                 with self._lm_studio_lock(f"probe:{modality}:{model_id}:{mode}"):
-                    async with httpx.AsyncClient(timeout=self._request_timeout_seconds) as client:
+                    async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=self._request_timeout_seconds) as client:
                         self._bump("http_total")
                         self._bump("completions_total")
                         self._bump("completions_probe_structured")
@@ -2319,7 +2320,7 @@ class LMStudioProvider(ProviderAdapter):
         }
         try:
             with self._lm_studio_lock(f"text_raw:{model_id}"):
-                async with httpx.AsyncClient(timeout=self._request_timeout_seconds) as client:
+                async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=self._request_timeout_seconds) as client:
                     self._bump("http_total")
                     self._bump("completions_total")
                     self._bump("completions_text_raw")
@@ -2665,7 +2666,7 @@ class LMStudioProvider(ProviderAdapter):
         started = perf_counter()
         payload_summary = self._summarize_payload(payload)
         with self._lm_studio_lock(f"text_structured:{model_id}"):
-            async with httpx.AsyncClient(timeout=self._request_timeout_seconds) as client:
+            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=self._request_timeout_seconds) as client:
                 self._bump("http_total")
                 self._bump("completions_total")
                 self._bump("completions_text_structured")
@@ -2853,7 +2854,7 @@ class LMStudioProvider(ProviderAdapter):
         started = perf_counter()
         payload_summary = self._summarize_payload(payload)
         with self._lm_studio_lock(f"vision_structured:{model_id}"):
-            async with httpx.AsyncClient(timeout=self._vision_request_timeout_seconds) as client:
+            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=self._vision_request_timeout_seconds) as client:
                 self._bump("http_total")
                 self._bump("completions_total")
                 self._bump("completions_vision_structured")

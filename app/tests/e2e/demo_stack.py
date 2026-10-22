@@ -87,6 +87,10 @@ def _build_demo_run(
 ) -> None:
     run_dir = init_run_bundle(str(runs_dir), run_id)
     pdf_id = "mpra01"
+    from backend.app.input_snapshots import copy_inputs
+    from backend.app._security import sha256
+    inputs=[('table_path',table_path),('schema_path',schema_path),('pdf:'+pdf_id,pdf_path)]
+    copy_inputs(run_dir,[{'resource_id':key,'source':str(path),'size':path.stat().st_size,'sha256':sha256(path)} for key,path in inputs])
     created_iso = created_at.isoformat()
     additional_columns = [
         ("Assay", "VAMP-seq", EvidenceStatus.direct_strong, EvidenceSourceType.direct_quote, 1),

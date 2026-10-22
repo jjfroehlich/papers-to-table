@@ -10,7 +10,7 @@ From the repository root:
 python scripts/papers_to_table.py review
 ```
 
-Then open `http://127.0.0.1:5173`.
+Open the complete URL printed by the launcher and keep it private. After restarting the server, open the newly printed URL.
 
 To open the app with another existing runs directory selected for this launch:
 
@@ -34,8 +34,9 @@ python scripts/papers_to_table.py preflight --config app/config.json
 
 ![Run setup screenshot](../screenshots/run-setup.png)
 
-- Start from the Run tab.
+- Start from the Run tab. Choose inputs, click **Check inputs**, approve the selected files, then resolve any blocking errors before **Start run**. The preview shows table-wide counts; PDF matching happens during parsing.
 - Select the table, schema, PDF files, and output directory in the interface, or type backend-readable paths.
+- Approve access when prompted. The app copies selected inputs into the new run, leaving the originals unchanged.
 - If those paths are already present in `app/config.json`, they are used as defaults and can still be overridden for a single run.
 - The **Runs directory** above the run list controls which existing run bundles are shown. Type a backend-readable path and press Enter or leave the field, or click **Browse...** for the native folder chooser on Windows or macOS. If a graphical chooser is unavailable, enter the path manually. The last successfully used directory is remembered; **Reset to default** returns to `app/runs/`.
 - The Runs directory does not change the separate **Output directory** in Create Run. Existing bundles are read in place and are never copied into the repository.
@@ -48,18 +49,21 @@ python scripts/papers_to_table.py preflight --config app/config.json
 
 ![Review workspace screenshot](../screenshots/review-workspace.png)
 
-- The default review viewport: review list on the left, proposal detail and decisions in the middle, and evidence/PDF inspection on the right.
-- The **left pane** opens in *As Table* mode and can switch to *By Paper* or *By Column* for grouped triage. The screenshot above uses *By Paper* mode so the set of extraction fields is immediately visible. 
-- Select several proposal cells with Ctrl/Command-click, use Shift-click for a contiguous queue range or table rectangle, or hold the primary mouse button and drag a rectangle across table cells. Only proposal-backed cells inside the rectangle become actionable. The selection bar can Accept, Reject, or mark No data after confirmation. It skips reviewed cells unless **Replace the existing decision** is explicitly checked.
-- The **middle pane** leads with a centered pale-grey field header so the target column is clearly distinct from the proposed value without resembling an action button. Two separate disclosures follow Evidence: **Details** contains the field description and paper metadata, while **Diagnostics** keeps status and evidence flags plus reviewer-relevant exceptions. Competing or unclear candidates use readable source names; Selection appears for ambiguity or failure, Retrieval for exceptional outcomes or nonstandard evidence routes, and Metadata for conflicts or failure. Redundant evidence-item counts, routine single-candidate selection, normal zero counts, raw diagnostic tokens, provider timings, raw model responses, query strings, figure-planning internals, and similar development telemetry stay out of the primary review surface. Disclosure headers use the same compact uppercase label treatment as the other center-pane sections, with an adjacent triangle showing the collapsed or expanded state. Each disclosure keeps its open or closed state while moving between proposals; Value and Rationale are not repeated in either one.
-- The **right pane** holds the PDF viewer, and the evidence selected in the center is highlighted in the PDF.
-- The decision controls are centered beneath the proposal content so the primary review actions remain visually anchored in the middle pane.
-- Keyboard shortcuts mirror spatial movement: `A`/left and `D`/right move between proposals, `W`/up accepts, `S`/down rejects, Ctrl/Command plus left/right switches evidence, and `E` focuses editing. Shift is reserved for range/rectangle selection. Shortcuts are disabled while typing in a form control.
+- **Left:** browse proposals as a table or group them by paper or column.
+- **Middle:** inspect the proposed value, rationale and evidence. Open **Details** for field and paper information, or **Diagnostics** for warnings.
+- **Right:** read the source PDF at the cited passage.
+- Accept, edit or reject the selected proposal using the controls below it. Edits start from the current value, and unsaved drafts stay with their own cells for this browser session. Use Ctrl/Command+Enter to save a multiline edit.
+- **Undo last action** restores the previous decisions for the latest individual or bulk action from this session. If another action changed the review, reload before continuing.
+- Search papers, fields or values to narrow the current filter. Bulk actions use the visible filtered selection.
+- Use **Fit width**, **Fit page**, or **Focus evidence** to read the PDF. Resize handles also accept arrow keys when focused.
+
+Select several proposals with Ctrl/Command-click, Shift-click, or a drag across table cells. The selection bar can accept, reject or mark them as No data. Already reviewed cells are skipped unless you check **Replace the existing decision**.
+
+Keyboard shortcuts: `A`/left and `D`/right move between proposals, `W`/up accepts, `S`/down rejects, Ctrl/Command plus left/right switches evidence, and `E` focuses editing. Shortcuts are disabled while typing.
 
 ## Evidence Semantics
 
-- Proposal records use these semantics: `proposal_status`, `evidence_status`, derived/validated `review_bucket`, and `reason_codes`.
-- `"Direct quote"`: exact highlight anchored to page text.
+- `"Exact text match"`: the quoted text was located in the PDF. This is not a probability that the extracted answer is correct.
 - `"Approximate highlight"`: region-level fallback when exact quote alignment fails.
 - `"Quote plus page"`: text fallback with page reference when highlight geometry is unavailable.
 - `"Inferred reasoning or calculation"`: reviewer-visible evidence statuses that stay distinct from direct quotes.
@@ -77,13 +81,17 @@ Run warnings appear only in Diagnostics, with their count, category, and message
 
 ![Evidence scrolled screenshot](../screenshots/review-evidence-scrolled.png)
 
+## Linked Reruns
+
+Select pending or rejected proposals and choose **Rerun selected cells**. The app creates a new run containing the original rows and accepted values, then extracts only the selected cells using their established PDF mappings. Accepted and confirmed-no-data cells are excluded. The parent run remains unchanged. You can choose another JSON configuration for processing settings; the source table, schema and selected PDFs remain inherited.
+
 ## Explicit Export
 
 ![Export and diagnostics screenshot](../screenshots/export-diagnostics.png)
 
 1. Review proposals in the browser.
 2. Accept only the values you want recorded.
-3. Click "Export reviewed workbook".
+3. Click **Export reviewed workbook**, inspect the before/after preview, and confirm export. A changed review requires a refreshed preview.
 4. Download the workbook and JSON artifacts, or open them directly from `{output_dir}/{run_id}/exports/`.
 
 Only explicitly accepted values are exported. Rejected, unreviewed, and confirmed-no-data outcomes are excluded.

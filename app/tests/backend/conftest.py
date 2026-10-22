@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 import json
+import os
+import secrets
+os.environ["PAPER_APP_SESSION_TOKEN"] = secrets.token_urlsafe(32)
+os.environ["PAPER_APP_CORS_ORIGINS"] = "http://127.0.0.1:5173,http://localhost:5173"
 import pathlib
 from typing import Generator
 
@@ -42,7 +46,10 @@ def minimal_config_dict(tmp_output_dir: pathlib.Path) -> dict:
 @pytest.fixture
 def minimal_config_file(tmp_path: pathlib.Path, minimal_config_dict: dict) -> pathlib.Path:
     p = tmp_path / "config.json"
-    p.write_text(json.dumps(minimal_config_dict), encoding="utf-8")
+    payload = dict(minimal_config_dict)
+    for key in ("table_path", "schema_path", "pdf_dir"):
+        payload[key] = str(pathlib.Path(payload[key]).resolve())
+    p.write_text(json.dumps(payload), encoding="utf-8")
     return p
 
 

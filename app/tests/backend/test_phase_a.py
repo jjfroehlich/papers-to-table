@@ -1,5 +1,6 @@
 """Tests for Phase A backend foundation (Batch 1)."""
 from __future__ import annotations
+import os
 
 import json
 import pathlib
@@ -309,7 +310,7 @@ async def test_health_endpoint():
 
     from backend.app.main import app
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1", headers={"Authorization": "Bearer " + os.environ["PAPER_APP_SESSION_TOKEN"]}) as client:
         resp = await client.get("/api/health")
     assert resp.status_code == 200
     assert resp.json() == {"status": "ok"}
@@ -321,10 +322,11 @@ async def test_list_runs_empty(tmp_path):
 
     from backend.app.main import app
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.get(f"/api/runs?output_dir={tmp_path}")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1", headers={"Authorization": "Bearer " + os.environ["PAPER_APP_SESSION_TOKEN"]}) as client:
+        root=app.state.authority.register_root(tmp_path)
+        resp = await client.get(f"/api/runs?root_handle={root}")
     assert resp.status_code == 200
-    assert resp.json() == {"runs": []}
+    assert resp.json()["runs"] == []
 
 
 @pytest.mark.asyncio
@@ -333,7 +335,9 @@ async def test_get_run_not_found(tmp_path):
 
     from backend.app.main import app
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.get(f"/api/runs/run_missing?output_dir={tmp_path}")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1", headers={"Authorization": "Bearer " + os.environ["PAPER_APP_SESSION_TOKEN"]}) as client:
+        root=app.state.authority.register_root(tmp_path)
+        handle=app.state.authority.register_run(root,"run_missing")
+        resp = await client.get(f"/api/runs/{handle}")
     assert resp.status_code == 404
 

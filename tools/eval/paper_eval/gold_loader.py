@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ._security import check_table_file
 
 import csv
 import hashlib
@@ -86,6 +87,7 @@ def _load_csv_gold(
 
 
 def _read_csv_dicts(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    check_table_file(path)
     last_decode_error: UnicodeDecodeError | None = None
     for encoding in ("utf-8-sig", "cp1252"):
         try:
@@ -114,6 +116,7 @@ def _load_xlsx_gold(
             "XLSX gold inputs require openpyxl; install requirements.txt before scoring XLSX files."
         ) from exc
 
+    check_table_file(path)
     workbook = load_workbook(path, read_only=True, data_only=True)
     try:
         selected_sheet_name = sheet_name or workbook.sheetnames[0]

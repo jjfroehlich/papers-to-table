@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+from path_policy import locked_run
+
 import argparse
+import base64
+import re
+from path_policy import safe_id, stage_inputs, mappings, package_digest, validate_tree, contained, digest
 import json
 import shutil
 import sys
@@ -34,6 +39,7 @@ from review_package_common import (  # noqa: E402
     read_json,
     resolve_input_path,
     review_index_path,
+    review_input_path,
     review_package_path,
     stable_id,
     text_evidence_value,
@@ -201,7 +207,7 @@ def _normalize_pdfs(run_dir: Path, payload: dict[str, Any]) -> list[dict[str, An
             {
                 "pdf_id": pdf_id,
                 "label": item.get("label") or item.get("title") or pdf_id,
-                "path": str(source),
+                "path": raw_path,
                 "title": item.get("title"),
                 "authors": item.get("authors"),
                 "year": item.get("year"),
@@ -513,7 +519,8 @@ def _normalize_proposals(
                 "review_bucket": review_bucket,
                 "reason_codes": reason_codes,
                 "proposed_value": proposed_value,
-                "rationale": _proposal_rationale(item, normalized_evidence),
+                "rationale": item["rationale"] if "evidence_reuse" in item else _proposal_rationale(item, normalized_evidence),
+                **({"evidence_reuse": item["evidence_reuse"]} if "evidence_reuse" in item else {}),
                 "calculation": item.get("calculation"),
                 "numeric_value_form": numeric_value_form,
                 "is_verify_mode": is_verify_mode,
@@ -628,6 +635,7 @@ def _write_filled_table(
     rows: list[dict[str, Any]],
     columns: list[dict[str, Any]],
     proposals: list[dict[str, Any]],
+    output_dir=None,
 ) -> Path:
     out_rows, fieldnames, rows_by_id = _draft_rows_and_fields(table_rows, table_fieldnames, rows, columns)
     for proposal in proposals:
@@ -654,8 +662,10 @@ def _write_filled_table(
         rows_by_id[row_id][column_name] = value if is_non_empty(value) else ""
 
     out_path = filled_table_path(run_dir, payload)
-    write_csv(out_path, out_rows, fieldnames)
-    return out_path
+    if output_dir is not None:
+        from path_policy import no_links
+        out_path = no_links(output_dir) / out_path.name
+    return write_csv(out_path, out_rows, fieldnames)
 
 
 def _copy_review_app_assets(run_dir: Path) -> list[str]:
@@ -663,7 +673,7 @@ def _copy_review_app_assets(run_dir: Path) -> list[str]:
     if not (dist_dir / "index.html").exists():
         raise FileNotFoundError(
             "Missing built React review app assets. Run "
-            "npm --prefix skills/papers-to-table-agent-kit/review_app run build."
+            "python scripts/papers_to_table.py exec npm --prefix skills/papers-to-table-agent-kit/review_app run build."
         )
     copied: list[str] = []
     review_dir = human_review_dir(run_dir)
@@ -703,17 +713,32 @@ def _copy_review_app_assets(run_dir: Path) -> list[str]:
 
 
 def _write_review_html(run_dir: Path, package: dict[str, Any]) -> Path:
-    template_path = _review_app_dist_dir() / "index.html"
-    template = template_path.read_text(encoding="utf-8")
-    template = template.replace('<script type="module" crossorigin src=', '<script defer src=')
-    template = template.replace('<script type="module" src=', '<script defer src=')
-    template = template.replace(" crossorigin", "")
-    package_json = json.dumps(package, ensure_ascii=False).replace("</", "<\\/")
-    html = template.replace("__REVIEW_PACKAGE_JSON__", package_json)
-    out_path = review_index_path(run_dir)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(html, encoding="utf-8")
-    return out_path
+    """Generate self-contained offline HTML from installed code and approved data."""
+    dist = _review_app_dist_dir()
+    html = (dist / "index.html").read_text(encoding="utf-8")
+    offline = dict(package)
+    offline["offline_pdfs"] = {pdf["pdf_id"]: base64.b64encode(resolve_input_path(run_dir, pdf["path"]).read_bytes()).decode("ascii") for pdf in package.get("pdfs", [])}
+    html = html.replace("__REVIEW_MODE_JSON__", '"offline"').replace("__REVIEW_PACKAGE_JSON__", json.dumps(offline, ensure_ascii=False).replace("<", "\\u003c"))
+    worker = next((dist / "assets").glob("pdf.worker*.mjs")).read_text(encoding="utf-8")
+    bootstrap = "<script>window.__OFFLINE_WORKER__=" + json.dumps(worker).replace("<", "\\u003c") + ";</script>"
+    html = html.replace("</head>", bootstrap + "</head>")
+    def inline_script(match):
+        relative = match.group(1).removeprefix("./")
+        code = contained(dist, relative).read_text(encoding="utf-8")
+        logo = dist / "logo_1.svg"
+        if logo.is_file():
+            uri = "data:image/svg+xml;base64," + base64.b64encode(logo.read_bytes()).decode()
+            code = code.replace("/logo_1.svg", uri).replace("./logo_1.svg", uri)
+        # Escape HTML closing tags without changing JavaScript string semantics.
+        return '<script type="module">' + code.replace("</script", "<\\/script") + "</script>"
+    html = re.sub(r'<script[^>]*src="([^"]+)"[^>]*></script>', inline_script, html)
+    html = re.sub(r'<link[^>]*href="([^"]+\.css)"[^>]*>', lambda m: '<style>' + contained(dist, m.group(1).removeprefix('./')).read_text(encoding='utf-8') + '</style>', html)
+    # Offline mode is intentionally unable to fetch any network resource.
+    html = html.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' blob:; style-src \'unsafe-inline\'; img-src data: blob:; worker-src blob:; connect-src blob:; font-src data:">')
+    out = review_index_path(run_dir)
+    from path_policy import atomic_write
+    atomic_write(out, html.encode("utf-8"))
+    return out
 
 
 def _write_extraction_summary(
@@ -758,18 +783,20 @@ def _write_extraction_summary(
     return path
 
 
-def build_review_package(run_dir: Path, *, from_review_input: bool = True, with_review: bool = False) -> dict[str, Any]:
+@locked_run
+def build_review_package(run_dir: Path, *, from_review_input: bool = True, with_review: bool = False, approved_inputs=None, output_dir=None) -> dict[str, Any]:
     if not from_review_input:
         raise ValueError("The rich agent kit now builds from review_input.json by default.")
-    run_dir = run_dir.resolve()
-    payload = load_review_input(run_dir)
-    authoring_report = validate_authoring(run_dir)
+    run_dir = validate_tree(run_dir)
+    payload = stage_inputs(run_dir, load_review_input(run_dir), approved_inputs)
+    authoring_report = validate_authoring(run_dir, payload)
     persist_report(run_dir, authoring_report)
     if not authoring_report["ok"]:
         raise ValueError("extraction/review_input.json failed authoring validation. See extraction/validation_report.json.")
 
+    write_json(review_input_path(run_dir), payload)
     generated_at = utc_now()
-    run_id = str(payload.get("run_id") or run_dir.name)
+    run_id = safe_id(str(payload.get("run_id") or run_dir.name))
     table_rows, table_fieldnames = _source_table(run_dir, payload)
     baseline = _baseline_provenance(run_dir, payload)
     schema_columns = _load_schema_columns(run_dir, payload)
@@ -792,9 +819,15 @@ def build_review_package(run_dir: Path, *, from_review_input: bool = True, with_
         baseline,
     )
 
+    for records,key in ((proposals,'proposal_id'),(evidence,'evidence_id')):
+        ids=[safe_id(record[key]) for record in records]
+        if len(ids)!=len(set(ids)):raise ValueError('Duplicate '+key)
+    package["resources"] = payload.get("resources", [])
     write_jsonl(proposals_path(run_dir), proposals)
     write_jsonl(evidence_path(run_dir), evidence)
-    filled_path = _write_filled_table(run_dir, payload, table_rows, table_fieldnames, rows, columns, proposals)
+    package["data_hashes"] = {rel: digest(contained(run_dir, rel)) for rel in ("extraction/proposals.jsonl", "extraction/evidence.jsonl")}
+    package["run_content_digest"] = package_digest(package)
+    filled_path = _write_filled_table(run_dir, payload, table_rows, table_fieldnames, rows, columns, proposals, output_dir)
     summary_path = _write_extraction_summary(
         run_dir,
         payload,
@@ -842,13 +875,15 @@ def build_review_package(run_dir: Path, *, from_review_input: bool = True, with_
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build lean papers-to-table agent extraction outputs.")
+    parser.add_argument("--output-dir", type=Path, help="Operator-selected filled CSV directory")
+    parser.add_argument("--input", action="append", default=[], help="Approve RESOURCE_ID=PATH for copying")
     parser.add_argument("--run", required=True, help="Path to the run directory containing extraction/review_input.json.")
     parser.add_argument("--from-review-input", action="store_true", help="Explicitly use review_input.json; this is the default.")
     parser.add_argument("--with-review", action="store_true", help="Also build the optional human_review browser interface.")
     parser.add_argument("--json", action="store_true", help="Print a machine-readable summary.")
     args = parser.parse_args(argv)
 
-    result = build_review_package(Path(args.run), from_review_input=True, with_review=args.with_review)
+    result = build_review_package(Path(args.run), from_review_input=True, with_review=args.with_review, approved_inputs=mappings(args.input), output_dir=args.output_dir)
     if args.json:
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
     else:

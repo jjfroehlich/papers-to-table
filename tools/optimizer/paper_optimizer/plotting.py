@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ._security import write_spreadsheet_csv
 
 import csv
 import re
@@ -85,6 +86,11 @@ def _seconds_to_minutes(seconds: float) -> float:
 def _load_rows(results_csv: Path) -> list[dict[str, str]]:
     if not results_csv.exists():
         return []
+    raw=results_csv.with_suffix(results_csv.suffix+'.raw.json')
+    if raw.exists():
+        import json
+        from ._security import read_export_companion
+        return read_export_companion(results_csv)['rows']
     with results_csv.open("r", encoding="utf-8", newline="") as handle:
         return list(csv.DictReader(handle))
 
@@ -96,12 +102,7 @@ def _write_plot_csv(path: Path, rows: list[dict[str, Any]]) -> None:
         return
 
     fieldnames = list(rows[0].keys())
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames)
-        writer.writeheader()
-        for row in rows:
-            writer.writerow(row)
-
+    write_spreadsheet_csv(path, rows, fieldnames)
 
 def _slugify(name: str) -> str:
     return re.sub(r"[^a-zA-Z0-9]+", "_", name).strip("_").lower()

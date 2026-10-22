@@ -71,6 +71,7 @@ class NumericValueForm(str, Enum):
 
 
 class ReviewDecision(str, Enum):
+    reopened = "reopened"
     accepted = "accepted"
     accepted_with_edit = "accepted_with_edit"
     confirmed_no_data = "confirmed_no_data"
@@ -165,6 +166,11 @@ class Evidence(BaseModel):
 
 
 class ReviewDecisionRecord(BaseModel):
+    action_id: Optional[str] = None
+    undo_of: Optional[str] = None
+    run_content_digest: Optional[str] = None
+    decision_revision: Optional[str] = None
+    server_session_id: Optional[str] = None
     review_decision_id: str
     run_id: str
     proposal_id: str

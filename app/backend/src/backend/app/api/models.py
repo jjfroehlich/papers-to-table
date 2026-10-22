@@ -11,6 +11,8 @@ class CreateRunRequest(BaseModel):
     schema_path: Optional[str] = None
     pdf_dir: Optional[str] = None
     output_dir: Optional[str] = None
+    root_handle: Optional[str] = None
+    input_handle: Optional[str] = None
     table_staged_handle: Optional[str] = None
     schema_staged_handle: Optional[str] = None
     pdf_dir_staged_handle: Optional[str] = None
@@ -21,6 +23,8 @@ class RunPreflightRequest(CreateRunRequest):
 
 
 class CreateRunResponse(BaseModel):
+    run_handle: str
+    root_handle: str
     run_id: str
     status: str
     resolved_inputs: dict[str, Any]
@@ -34,11 +38,14 @@ class StagedInputResponse(BaseModel):
 
 
 class RunsDirectoryRequest(BaseModel):
+    approval_token: Optional[str] = None
     path: Optional[str] = None
     browse: bool = False
 
 
 class RunsDirectoryResponse(BaseModel):
+    approval_token: Optional[str] = None
+    root_handle: Optional[str] = None
     status: str
     path: Optional[str] = None
 

@@ -1,19 +1,31 @@
 ---
 name: papers-to-table-agent-kit
-description: Standalone skill for extracting structured information from research publications, scientific PDFs, and technical documents into evidence-backed tables. Use when an agent needs to fill benchmark tables from table_template/schema/PDF folders, create structured literature-review tables, preserve source evidence, inspect proposed values in a local review UI, or export accepted results as CSV/report-ready tables. Prefer this skill over generic scientific-data-extraction for benchmark_datasets, *_filled.csv deliverables, and papers-to-table-agent-kit requests; after writing filled CSVs, the agent must ask the exact browser-review opt-in question.
+description: Extract evidence-backed tables from scientific PDFs with the agent's own capabilities, preserve existing values, and optionally launch browser review or export accepted CSVs. Use for standalone papers-to-table extraction; use the Local App skill for app-backed runs.
 ---
+
+## Local security boundary
+
+Use trusted installed launchers and the complete per-launch session URL. Never serve imported run HTML or treat artifact paths as permission to access files. Copy approved inputs with explicit `--input RESOURCE_ID=PATH` mappings; migrate legacy runs to a new directory using `migrate_run.py`. Exports default to numbered files in `exports/`; only explicit operator `--output-dir` and hash-bound replacement may override this. Standalone HTML is offline-only, with embedded PDFs and digest-bound decision downloads. See the repository installation guide for commands.
 
 # Papers-To-Table Agent Kit
 
 Use this skill when an agent extracts structured information from research publications, scientific PDFs, or other technical documents into an evidence-backed table.
 
-The default output is lean and extraction-first: one user-visible output folder with final CSV deliverables at the folder root and organized provenance/review artifacts under run subfolders. Human review is optional and should be offered after extraction.
+The default output is lean and extraction-first: one user-visible output folder with final CSV deliverables at the folder root and organized provenance/review artifacts under run subfolders. Human review is optional; honor any existing review decision.
+
+Read only the references needed for the current workflow:
+
+- [Extraction workflow](references/extraction_workflow.md): scaffolding, authoring JSON example, validation, and building evidence-backed outputs.
+- [Shared evidence](references/shared_evidence.md): when one passage supports multiple columns or validation flags reused evidence.
+- [Review/export](references/review_export_normalization.md): generated artifact formats, authorized browser setup, saved decisions, and export.
+
+For repository development of the companion review UI, first run the central `install` command, then `python scripts/papers_to_table.py exec npm --prefix skills/papers-to-table-agent-kit/review_app run build`. This uses managed runtimes. The portable skill and its prebuilt review assets do not require installing the full app.
 
 ## Default Contract
 
 Do not stop at an unsupported CSV-only answer unless the user explicitly says "CSV only", "skip evidence", or equivalent. A request for `_filled.csv`, `completed_table.csv`, or `Return one completed CSV` still needs evidence-backed extraction records.
 
-Before extracting values, create one output workspace and one run folder:
+For ordinary evidence-backed extraction, create one output workspace and one run folder before extracting values. The explicit minimal-output exception below does not require run/provenance folders:
 
 ```text
 OUTPUT_DIR/
@@ -27,11 +39,11 @@ OUTPUT_DIR/
   logs/
 ```
 
-`extraction/review_input.json` stores references to source inputs instead of copied files. Prefer absolute paths for PDFs, source tables, and schemas. Do not copy source PDFs, source tables, or schema files into `RUN_DIR`.
+`extraction/review_input.json` uses relative references to approved files copied into `RUN_DIR/inputs/`. External references require explicit operator `--input RESOURCE_ID=PATH` mappings; imported metadata never authorizes access. Use the migration command for legacy runs.
 
 Keep the workspace tidy: final deliverables belong in `OUTPUT_DIR`; provenance and review files belong in `OUTPUT_DIR/runs/RUN_ID`; temporary extracted text, rendered page images, page crops, and helper scripts belong only in `OUTPUT_DIR/scratch_delete_after_success/RUN_ID`. Do not create ad hoc root folders such as `.git`, `.agents`, `tools`, `pdf_text_cache`, `rendered_pages`, or `completed_tables`.
 
-After extraction and build, the canonical output is:
+For ordinary evidence-backed extraction, the canonical output after build is:
 
 ```text
 OUTPUT_DIR/
@@ -50,61 +62,46 @@ The filled CSV is agent-extracted and not human-reviewed unless a human review d
 
 ## Completion Gate
 
-A final answer is incomplete if it only reports completed CSV paths. Before the final response, run the handoff checker:
+This file is the authoritative portable skill workflow contract. References explain particular tools and formats; the reusable prompt delegates to this contract. Repository implementation details are owned by `specs/contracts.md`.
+
+Choose completion from the user's requested output and existing review decision:
+
+| State | Completion requirement |
+| --- | --- |
+| Ordinary evidence-backed extraction | Build the filled CSV and provenance package; pass the handoff checker. Report output/run paths, validation status, CSV and provenance paths, and actual review status. |
+| Explicit minimal output (`CSV only`, `skip evidence`, or equivalent) | Produce only the requested deliverables; verify headers, row identity/order, preserved cells, schema values, and requested scope. Do not require provenance files or run the full-package handoff checker. State that provenance was omitted by request and that the output was not human-reviewed. Source grounding and schema semantics still apply; this exception never authorizes invented values. |
+| Review undecided | After successful extraction, end with the exact question below. For minimal output, explain that browser review would require preparing evidence/proposals first. |
+| Review requested | Existing authorization is sufficient. Prepare any required evidence package, build and start review, verify the URL, and provide the exact clickable URL. Do not ask again. |
+| Review declined | Finish the requested extraction handoff without building review or repeating the question. |
+| Review completed | Verify saved decisions and requested export artifacts, report accepted/exported scope and remaining undecided cells accurately, and link the reviewed CSV when exported. Do not ask again or label unreviewed cells reviewed. |
+
+Minimal output with browser review requested requires resolving that scope conflict before creating an evidence package the user explicitly excluded. Continue independent input/schema checks meanwhile.
+
+For ordinary extraction, run:
 
 ```bash
-python skills/papers-to-table-agent-kit/scripts/finalize_extraction_handoff.py --output-dir OUTPUT_DIR --run RUN_DIR --json
+python skills/papers-to-table-agent-kit/scripts/finalize_extraction_handoff.py --output-dir OUTPUT_DIR --run RUN_DIR --review-state undecided --json
 ```
 
-For multiple datasets, pass one `--run` per run directory in the same command. If the checker reports missing artifacts, failed validation, generic-rationale warnings, or reused-evidence warnings, fix those problems before handing off.
+Pass one `--run` per dataset and set `--review-state` to the existing decision (`undecided`, `requested`, `declined`, or `completed`). This checker validates extraction artifacts and current authoring/generated provenance; its review-state argument controls the prompt, not proof of browser setup or completed human review. Resolve missing artifacts, failed validation, generic-rationale warnings, and unresolved reused-evidence warnings before claiming successful completion. An unresolved blocker must still be reportable in a final answer: state the failure, available partial artifacts, and what is needed to proceed. Do not claim successful completion while errors remain.
 
-The final response must report the output directory, run directory or directories, validation status, filled CSV path or paths, and that the values are agent-extracted and not human-reviewed. It must end with this exact line unless the user has already declined review:
+When the review decision is still open, preserve this exact question:
 
 ```text
 Do you want to review the results in the browser interface?
 ```
 
-Do not replace that question with a vague offer such as "I can build the review UI later." No review question means the task handoff is not complete.
+Do not replace it with a vague offer such as "I can build the review UI later."
 
 ## Human Review
 
-After producing the filled CSV and `extraction/` artifacts, ask the user:
+Automatic acceptance requires user authorization, including standing authorization already given for the current scope. Do not ask again when that authorization applies. An unattended run, a request to extract, or a request to export alone does not establish authorization. Auto-accepted values are not human-reviewed.
 
-```text
-Do you want to review the results in the browser interface?
-```
-
-Only build or start the browser interface if the user says yes. Human review artifacts live in:
-
-```text
-OUTPUT_DIR/
-  <requested_or_dataset>_reviewed.csv
-  runs/
-    RUN_ID/
-      human_review/
-        index.html
-        assets/
-        review_package.json
-        decisions.jsonl
-        reviewer_summary.json
-        audit_log_*.json
-        diagnostics_*.json
-```
-
-The reviewed table is written next to the filled CSV by appending `_reviewed.csv` to the filled-table stem. Example: `OUTPUT_DIR/genome_editing_tools_filled.csv` becomes `OUTPUT_DIR/genome_editing_tools_reviewed.csv`. Legacy runs without `output_table_path` still write filled/reviewed CSVs in `RUN_DIR`.
-
-PDF rendering and quote highlighting require serving `human_review/` over localhost. Static `human_review/index.html` remains useful for proposal/evidence text and downloaded decisions, but source PDF rendering is a served-mode feature because inputs are referenced rather than copied.
-
-The generated review UI keeps the shared main-app review interaction: Ctrl/Command-click toggles proposal cells, Shift-click selects a queue range or proposal-containing table rectangle, and primary-button dragging selects a rectangle in table mode. The guarded selection bar applies Accept, Reject, or No data to pending proposals after confirmation. Replacing reviewed decisions requires its explicit checkbox and records `decision_source=human_bulk_selection`. Field-before-Value hierarchy, persistent Details and exception-oriented Diagnostics disclosures after Evidence, centered decisions, and spatial keyboard controls (`A`/left previous, `D`/right next, `W`/up accept, `S`/down reject, Ctrl/Command plus left/right for evidence, and `E` to edit) remain aligned. Shift is reserved for selection. Portable static-download and localhost-writeback behavior remain unchanged.
-
-When the user says yes to browser review, do not stop after building files or showing a server command. Start the localhost review server, verify the review URL responds, and complete the handoff in one of these ways:
-
-- Open the review URL in the user's browser when the environment provides a browser-opening or browser-control tool and any required approval has been granted.
-- Always include the exact clickable URL in the chat, even if the browser was opened, so the user can reload or reopen it.
-
-Report the exact URL printed by `launch_review_servers.py`; it should end in `/human_review/index.html`. Do not shorten it to `/review`, because relative JS/CSS assets are resolved from the browser URL.
+Follow the [Completion Gate](#completion-gate) for the existing review decision and [Review/export](references/review_export_normalization.md#browser-setup-and-export) for authorized setup and decision application. Browser setup authorization does not itself authorize automatic acceptance.
 
 ## Authoring Contract
+
+Preserve supplied schema meaning. Meaning-preserving wording clarification is allowed; document it in a task-specific copy and preserve the original. Surface changes to units, categories, thresholds, evidence criteria, target concepts, populations, assay stages, or absence interpretation before dependent extraction. Use an already authorized choice when it covers the change; otherwise resolve it with the user while continuing independent input and readiness checks.
 
 ### Dataset preflight and paper-to-row matching
 
@@ -119,45 +116,7 @@ Before scaffolding or extracting any cells:
 
 The scaffold enforces this contract and fails before creating a run when baseline authority is unresolved or a PDF is unused, unknown, or assigned more than once. It writes `extraction/baseline_manifest.json` with source paths, hashes, candidate assessments, preserved-cell counts, and any explicit template-only override. Its JSON result reports baseline status, mapping mode, mapped and table-only rows, extraction mode, and blank/populated/eligible target-cell counts for the PDF-mapped extraction scope, plus source-table and table-only target-cell totals. Schema CSVs may encode categorical `allowed_values` as either a JSON array or a pipe-delimited string; the scaffold normalizes both to arrays.
 
-`extraction/review_input.json` must use:
-
-```json
-{
-  "schema_version": "papers_to_table.review_input.v1",
-  "extraction_mode": "fill_blanks",
-  "run_id": "agent_review_001",
-  "output_table_name": "agent_review_001_filled.csv",
-  "output_table_path": "C:/path/to/output/agent_review_001_filled.csv",
-  "source_table_path": "C:/path/to/source_table.csv",
-  "baseline_manifest_path": "C:/path/to/run/extraction/baseline_manifest.json",
-  "schema_path": "C:/path/to/schema.csv",
-  "pdfs": [
-    {"pdf_id": "paper_a", "path": "C:/path/to/paper_a.pdf", "label": "Paper A"}
-  ],
-  "columns": [
-    {"column_name": "Finding", "description": "Main reported finding", "field_type": "text"}
-  ],
-  "rows": [
-    {"row_id": "row_1", "pdf_id": "paper_a", "values": {"Title": "Paper A"}}
-  ],
-  "proposals": [
-    {
-      "row_id": "row_1",
-      "column_name": "Finding",
-      "proposed_value": "Example value",
-      "rationale": "The Results sentence names Example value as the finding for this row, so it directly supports the Finding cell.",
-      "evidence": [
-        {
-          "pdf_id": "paper_a",
-          "source_type": "direct_quote",
-          "page_number": 3,
-          "quote_text": "The main finding was Example value."
-        }
-      ]
-    }
-  ]
-}
-```
+For the `extraction/review_input.json` example and optional identity fields, read [Authoring JSON](references/extraction_workflow.md#authoring-json).
 
 Every non-empty `proposed_value` must include structured evidence at authoring time. Every value-bearing proposal should include a concise proposal-level `rationale`. The rationale is an evidence-grounded reasoning summary for audit and review: state the source fact, the extraction or inference, and any schema normalization or why the value/no-data conclusion is warranted. Do not write private step-by-step chain-of-thought.
 
@@ -198,17 +157,7 @@ Before building, run authoring validation:
 python skills/papers-to-table-agent-kit/scripts/validate_review_package.py --run RUN_DIR --mode authoring --json
 ```
 
-Treat warnings about generic rationales or reused evidence sets as extraction defects, not harmless noise. Revise `extraction/review_input.json` and rerun validation until those warnings are gone, unless a shared table row/caption genuinely supports each flagged column; in that case, make each rationale value-specific so the reviewer can see why the reuse is justified.
-
-Optional identity fields:
-
-- `proposal_id`
-- `evidence_id`
-- `cell_id`
-- `calculation`
-- `created_at`
-
-If IDs are absent, `build_review_package.py` generates stable deterministic IDs.
+Treat generic-rationale and unresolved reused-evidence warnings as completion blockers. Correct unsupported proposals, or document legitimate reuse using the [shared-evidence record](references/shared_evidence.md), then validate and rebuild. Never alter accurate quotations, punctuation, source types, or evidence membership merely to make signatures different.
 
 ## Evidence Requirements
 
@@ -223,68 +172,27 @@ Evidence tiers:
 
 Keep `rationale` separate from evidence text: evidence fields preserve source-grounded support, while `rationale` summarizes the extraction judgment. If two columns share one table row or figure caption, cite the shared passage only when each proposed value can be read from that passage, and make each rationale name the value-specific part.
 
+### Auditable shared evidence
+
+Shared evidence is allowed only when the passage directly supports each affected value. Use [Shared evidence](references/shared_evidence.md) for the per-proposal `evidence_reuse` records and validation mechanics. Missing, stale, or unsupported reuse remains a completion blocker; validation establishes audit consistency, not scientific correctness.
+
 ## Script Workflow
 
-For benchmark folders:
-
-```bash
-python skills/papers-to-table-agent-kit/scripts/prepare_output_workspace.py --output-dir OUTPUT_DIR --run-id RUN_ID --json
-python skills/papers-to-table-agent-kit/scripts/scaffold_benchmark_run.py --dataset-dir DATASET_DIR --output-root OUTPUT_DIR --extraction-mode fill_blanks --json
-```
-
-Build the lean extraction outputs:
-
-```bash
-python skills/papers-to-table-agent-kit/scripts/build_review_package.py --run RUN_DIR --json
-python skills/papers-to-table-agent-kit/scripts/cleanup_scratch.py --output-dir OUTPUT_DIR --json
-python skills/papers-to-table-agent-kit/scripts/finalize_extraction_handoff.py --output-dir OUTPUT_DIR --run RUN_DIR --json
-```
-
-After build, inspect `RUN_DIR/extraction/validation_report.json`. If it still reports generic-rationale or reused-evidence warnings, fix the authored proposals and rebuild before handing results to the user. Run scratch cleanup only after successful build/validation and only for `OUTPUT_DIR/scratch_delete_after_success`.
-
-If the user wants browser review, build and serve the optional review UI:
-
-```bash
-python skills/papers-to-table-agent-kit/scripts/launch_review_servers.py --run RUN_DIR --build --start-port 8761 --quiet --json
-```
-
-For multiple independent run directories, pass `--run` once per directory in one launcher call:
-
-```bash
-python skills/papers-to-table-agent-kit/scripts/launch_review_servers.py --run RUN_1 --run RUN_2 --run RUN_3 --build --start-port 8761 --quiet --json
-```
-
-`launch_review_servers.py` starts detached localhost servers, probes each `/human_review/index.html`, prints the verified `review_url` values, and exits. Prefer it over handwritten shell loops. Do not run `serve_review.py` in the foreground when the next user-visible step is giving review links, and do not improvise long-running PowerShell `Start-Process` loops; those can leave the agent turn waiting without returning URLs.
-
-Apply downloaded or server-written decisions:
-
-```bash
-python skills/papers-to-table-agent-kit/scripts/apply_review_decisions.py --run RUN_DIR --decisions RUN_DIR/human_review/downloaded_decisions.json
-python skills/papers-to-table-agent-kit/scripts/apply_review_decisions.py --run RUN_DIR --use-existing-decisions
-python skills/papers-to-table-agent-kit/scripts/apply_review_decisions.py --run RUN_DIR --accept-all
-```
-
-`apply_review_decisions.py` writes the root `<stem>_reviewed.csv` and `human_review/` audit files.
+Use [Extraction workflow](references/extraction_workflow.md) for scaffold, validation/build, and scratch cleanup commands; follow the [Completion Gate](#completion-gate) for handoff. Use [Review/export](references/review_export_normalization.md#browser-setup-and-export) only when browser setup or decision application is in scope.
 
 ## Final Handoff
 
-Before reporting completion, verify:
-
-- `OUTPUT_DIR/<requested_or_dataset>_filled.csv`
-- `RUN_DIR/extraction/review_input.json`
-- `RUN_DIR/extraction/proposals.jsonl`
-- `RUN_DIR/extraction/evidence.jsonl`
-- `RUN_DIR/extraction/validation_report.json`
-- `RUN_DIR/extraction/extraction_summary.json`
-
-Report the output directory, run directory, validation status, the filled CSV path, and whether the values are unreviewed agent-extracted values. Then ask whether the user wants browser review.
-
-Run `finalize_extraction_handoff.py` before sending the final answer. For multi-dataset work, pass all run directories in one command. Do not send a final answer while the handoff checker reports errors.
-
-End the final answer with the exact question `Do you want to review the results in the browser interface?` unless the user has already declined review. If review is requested, the final response must include either "opened in browser" plus the exact URL, or a direct clickable `http://127.0.0.1:PORT/human_review/index.html` link for the user to open. After export, report the root `<stem>_reviewed.csv`.
+Apply the [Completion Gate](#completion-gate) for the requested output and existing review state. Report only verified artifacts and actual review status. For authorized browser review, provide the exact verified clickable URL; after requested decision export, link the actual numbered reviewed CSV returned by export and report remaining undecided scope.
 
 ## References
 
-- `references/extraction_workflow.md`: agent extraction and optional review workflow.
-- `references/review_export_normalization.md`: generated artifact and decision semantics.
+- [Extraction workflow](references/extraction_workflow.md): scaffold, authoring format, validation, and build.
+- [Shared evidence](references/shared_evidence.md): auditable reuse records.
+- [Review/export](references/review_export_normalization.md): generated artifacts and browser/export procedures.
 - `templates/extraction_to_review_prompt.md`: reusable external-agent prompt for evidence-first extraction.
+
+### Filesystem and review authority
+
+Approve additional folders explicitly in the browser; paths in imported run data are not permissions. Session handles expire on restart. New main-app inputs are copied into contained snapshots. Re-review legacy or stale decisions; do not rebind them automatically. Spreadsheet exports are literal data with lossless `.raw.json` companions. Keep raw JSON for evaluation/interchange. Native PDF opening requires confirmation of the registered target. See the installation guidance and root `specs/contracts.md` for migration, resource limits and session contracts.
+
+Spreadsheet recovery: keep each spreadsheet with its `.raw.json` companion. If validation reports an incomplete or changed pair, preserve both files and regenerate the export from original run artifacts. Do not edit hashes to force acceptance or score escaped CSV values. Cache refresh never deletes an existing parsed destination; use a new run if reparsing is required.

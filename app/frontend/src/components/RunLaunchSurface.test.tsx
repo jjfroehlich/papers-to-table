@@ -1,13 +1,15 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RunLaunchSurface } from './RunLaunchSurface'
 
+const mockPreflight = vi.fn()
 const mockCreateRun = vi.fn()
 const mockGetRun = vi.fn()
 const mockStageInputFiles = vi.fn()
 
 vi.mock('../api/client', () => ({
   api: {
+    preflightRun: (...args: unknown[]) => mockPreflight(...args),
     createRun: (...args: Parameters<typeof mockCreateRun>) => mockCreateRun(...args),
     getRun: (...args: Parameters<typeof mockGetRun>) => mockGetRun(...args),
     stageInputFiles: (...args: Parameters<typeof mockStageInputFiles>) => mockStageInputFiles(...args),
@@ -16,6 +18,7 @@ vi.mock('../api/client', () => ({
 
 describe('RunLaunchSurface', () => {
   beforeEach(() => {
+    mockPreflight.mockResolvedValue({ readiness: { ok: true, errors: [], warnings: [] }, scope: {}, provider: {} })
     mockCreateRun.mockReset()
     mockGetRun.mockReset()
     mockStageInputFiles.mockReset()
@@ -46,6 +49,9 @@ describe('RunLaunchSurface', () => {
       expect(mockStageInputFiles).toHaveBeenCalledWith('table_path', expect.any(Array), './runs')
     })
 
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Check inputs' })).not.toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Check inputs' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Start run/i })).not.toBeDisabled())
     fireEvent.click(screen.getByRole('button', { name: /Start run/i }))
 
     await waitFor(() => {
@@ -76,4 +82,30 @@ describe('RunLaunchSurface', () => {
     fireEvent.change(input, { target: { value: '/tmp/custom-config.json' } })
     expect(input.value).toBe('/tmp/custom-config.json')
   })
+  it('ignores superseded uploads and blocks checks until every upload settles', async () => {
+    let resolveOld!: (value: unknown) => void
+    let resolveNew!: (value: unknown) => void
+    mockStageInputFiles.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve }))
+      .mockImplementationOnce(() => new Promise(resolve => { resolveNew = resolve }))
+    render(<RunLaunchSurface onRunCreated={vi.fn()} />)
+    const input = document.querySelector('input[type="file"][accept=".xlsx,.csv"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['old'], 'old.csv')] } })
+    fireEvent.change(input, { target: { files: [new File(['new'], 'new.csv')] } })
+    await act(async () => resolveNew({ handle: 'new', logical_source: 'new.csv' }))
+    expect(screen.getByRole('button', { name: 'Check inputs' })).toBeDisabled()
+    await act(async () => resolveOld({ handle: 'old', logical_source: 'old.csv' }))
+    expect(screen.getByLabelText('Table')).toHaveValue('new.csv')
+    expect(screen.getByRole('button', { name: 'Check inputs' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: /Start run/i })).toBeDisabled()
+  })
+
+  it('invalidates checks when an input changes and does not infer PDF matches', async () => {
+    render(<RunLaunchSurface onRunCreated={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Check inputs' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Start run/i })).not.toBeDisabled())
+    expect(screen.getByText(/PDF matching: Not checked until parsing/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Table'), { target: { value: 'different.csv' } })
+    expect(screen.getByRole('button', { name: /Start run/i })).toBeDisabled()
+  })
+
 })

@@ -1,10 +1,11 @@
+import { sessionHeaders } from '../api/session'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as pdfjsLib from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { EvidenceItem } from '../types'
 import { api } from '../api/client'
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
+pdfjsLib.GlobalWorkerOptions.workerSrc = window.__OFFLINE_WORKER__ ? URL.createObjectURL(new Blob([window.__OFFLINE_WORKER__], { type: "text/javascript" })) : pdfWorkerUrl
 
 interface HighlightRegion {
   x0: number
@@ -350,6 +351,7 @@ export function EvidenceViewer({
   const [currentPage, setCurrentPage] = useState(1)
   const [totalPages, setTotalPages] = useState(0)
   const [zoom, setZoom] = useState(DEFAULT_PDF_ZOOM)
+  const [fitMode, setFitMode] = useState<'width' | 'page' | null>('width')
   const [pageInput, setPageInput] = useState('1')
   const [renderError, setRenderError] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -360,6 +362,20 @@ export function EvidenceViewer({
   const [openLocalError, setOpenLocalError] = useState<string | null>(null)
   const [openingLocal, setOpeningLocal] = useState(false)
   const [showFigureFullPage, setShowFigureFullPage] = useState(false)
+  useEffect(() => {
+    const container = scrollRef.current
+    if (!container || !pdfPageSize || !fitMode) return
+    const fit = () => {
+      const width = (container.clientWidth - 24) / pdfPageSize.width
+      const height = (container.clientHeight - 24) / pdfPageSize.height
+      const next = fitMode === 'page' ? Math.min(width, height) : width
+      if (Number.isFinite(next) && next > 0) setZoom(Math.max(.1, Math.min(3, next)))
+    }
+    fit()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(fit); observer.observe(container)
+    return () => observer.disconnect()
+  }, [fitMode, pdfPageSize?.width, pdfPageSize?.height, pdfId])
   const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null)
   const autoFocusKeyRef = useRef<string | null>(null)
   const renderSequenceRef = useRef(0)
@@ -388,7 +404,7 @@ export function EvidenceViewer({
         setPageBounds(null)
         return
       }
-      if (!api.isServed()) {
+      if (!api.isServed() && !window.__REVIEW_PACKAGE__?.offline_pdfs) {
         setLoadedPdf(null)
         setTotalPages(0)
         setCurrentPage(1)
@@ -402,7 +418,7 @@ export function EvidenceViewer({
       const url = api.getPdfUrl(runId, pdfId, outputDir)
       try {
         if (cancelled) return
-        loadingTask = pdfjsLib.getDocument(url)
+        loadingTask = pdfjsLib.getDocument({ url, httpHeaders: api.isServed() ? sessionHeaders() : {} })
         const doc = await loadingTask.promise
         if (!cancelled) {
           setLoadedPdf({ pdfId, doc })
@@ -605,6 +621,9 @@ export function EvidenceViewer({
     return (
       <div className="flex h-full min-h-0 flex-col bg-white">
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2" data-testid="evidence-toolbar">
+        <button onClick={() => setFitMode('width')} aria-pressed={fitMode === 'width'}>Fit width</button>
+        <button onClick={() => setFitMode('page')} aria-pressed={fitMode === 'page'}>Fit page</button>
+        <span className="text-xs">Page</span>
           <span className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600">{evidenceQualityLabel}</span>
           <span className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600">
             {evidence.figure_ref}
@@ -633,7 +652,7 @@ export function EvidenceViewer({
               title="Previous evidence (Ctrl/⌘ + ←)"
                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40"
              >
-               Prev
+               Previous evidence
              </button>
             <button
               type="button"
@@ -646,7 +665,7 @@ export function EvidenceViewer({
               title="Next evidence (Ctrl/⌘ + →)"
                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40"
              >
-               Next
+               Next evidence
              </button>
           </div>
         </div>
@@ -655,17 +674,17 @@ export function EvidenceViewer({
             <img
               src={figureUrl}
               alt={`Figure ${evidence.figure_ref}`}
-              className="max-w-full object-contain shadow-sm"
+              className="max-w-full object-contain shadow-xs"
             />
             {showFigureFullPage && fullPageUrl && (
-              <div className="w-full border border-slate-200 rounded bg-white p-2">
+              <div className="w-full border border-slate-200 rounded-sm bg-white p-2">
                 <p className="mb-2 text-xs font-medium text-slate-600">
                   Full-page context (page {figurePageNumber})
                 </p>
                 <img
                   src={fullPageUrl}
                   alt={`Full page ${figurePageNumber}`}
-                  className="max-w-full object-contain shadow-sm"
+                  className="max-w-full object-contain shadow-xs"
                 />
               </div>
             )}
@@ -688,7 +707,7 @@ export function EvidenceViewer({
     )
   }
 
-  if (!api.isServed()) {
+  if (!api.isServed() && !window.__REVIEW_PACKAGE__?.offline_pdfs) {
     return (
       <div className="flex h-full flex-col justify-center gap-3 bg-white p-5 text-sm text-slate-600">
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
@@ -715,6 +734,9 @@ export function EvidenceViewer({
   return (
     <div className="flex h-full min-h-0 flex-col bg-white">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2" data-testid="evidence-toolbar">
+        <button onClick={() => setFitMode('width')} aria-pressed={fitMode === 'width'}>Fit width</button>
+        <button onClick={() => setFitMode('page')} aria-pressed={fitMode === 'page'}>Fit page</button>
+        <span className="text-xs">Page</span>
         <button
           onClick={() => goToPage(currentPage - 1)}
           disabled={currentPage <= 1}
@@ -754,7 +776,7 @@ export function EvidenceViewer({
           title="Previous evidence (Ctrl/⌘ + ←)"
           className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40"
         >
-          Prev
+          Previous evidence
         </button>
          <span className="text-xs text-slate-500">
            {selectedEvidenceId && activeEvidenceIndex >= 0 ? `${activeEvidenceIndex + 1} / ${evidenceList.length}` : 'No evidence'}
@@ -770,11 +792,11 @@ export function EvidenceViewer({
           title="Next evidence (Ctrl/⌘ + →)"
           className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40"
         >
-          Next
+          Next evidence
         </button>
         <div className="h-4 w-px bg-slate-200" />
         <button
-          onClick={() => setZoom((value) => Math.max(0.5, +(value - 0.25).toFixed(2)))}
+          onClick={() => { setFitMode(null); setZoom(value => Math.max(.1, +(value - .25).toFixed(2))) }}
           disabled={zoom <= 0.5}
           className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40"
         >
@@ -782,7 +804,7 @@ export function EvidenceViewer({
         </button>
          <span className="text-xs text-slate-600">{Math.round(zoom * 100)}%</span>
         <button
-          onClick={() => setZoom((value) => Math.min(3.0, +(value + 0.25).toFixed(2)))}
+          onClick={() => { setFitMode(null); setZoom(value => Math.min(3, +(value + .25).toFixed(2))) }}
           disabled={zoom >= 3.0}
           className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40"
         >
@@ -837,7 +859,7 @@ export function EvidenceViewer({
             >
               {usingApproxHighlights && index === 0 && (
                 <span
-                  className="absolute -top-4 left-0 text-xs text-orange-600 bg-white px-0.5 rounded"
+                  className="absolute -top-4 left-0 text-xs text-orange-600 bg-white px-0.5 rounded-sm"
                   style={{ fontSize: 9, lineHeight: '1rem' }}
                 >
                   Approx

@@ -19,9 +19,11 @@ The monorepo has three coordinated surfaces:
 
 Eval and optimizer support the main app. They do not redefine the product.
 
-The repo also ships `skills/papers-to-table-agent-kit/` as a portable extraction and optional-review handoff for external agents. It does not run the main app, FastAPI backend, LM Studio provider path, or local extraction pipeline. The agent authors evidence-backed proposals in `RUN_DIR/extraction/review_input.json`; kit scripts validate and normalize them, write a root filled CSV plus extraction provenance, and build a local review UI only after the user opts in.
+The repo also ships `skills/papers-to-table-agent-kit/` as a portable extraction and optional-review handoff for external agents. It does not run the main app, FastAPI backend, LM Studio provider path, or local extraction pipeline. The agent authors evidence-backed proposals in `RUN_DIR/extraction/review_input.json`; kit scripts validate and normalize them, write a filled CSV in `exports/` plus extraction provenance, and build a local review UI only after the user opts in.
 
 ## 2. Operating Principles
+
+Local-only operation includes mandatory filesystem capabilities, separately approved input snapshots, digest-bound decisions and literal spreadsheet exports. See `contracts.md` for authority and artifact contracts and `eval-and-optimizer.md` for conservative judge consensus. Imported run metadata never grants filesystem access or raises processing limits. Parent-pinned reads/publication, complete output-writer accounting and verified spreadsheet/JSON pairs enforce these boundaries; interrupted pairs require regeneration from original run data. LM Studio endpoints must be validated loopback addresses; requests disable proxies and redirects.
 
 Repo-wide requirements:
 
@@ -56,6 +58,8 @@ Outputs:
 
 ## 4. Run Modes
 
+The browser launch form requires Check inputs before Start. Checks expose readiness, table/schema previews and blank/populated target-cell counts; PDF matching remains unknown until parsing. A successful check is invalidated by selection/config changes. Completed reviewable runs can create linked selective reruns: accepted parent values become the child baseline, and only selected pending/rejected cells are extracted using frozen PDF mappings. These runs have explicit lineage and do not mutate or resume the parent.
+
 ### 4.1 Normal Browser Review
 
 The default workflow:
@@ -89,7 +93,7 @@ Headless mode is a stable non-UI automation path. It must:
 - reject unattended export when reviewable proposals remain pending unless the caller passes explicit `--accept-all`
 - record `automation_accept_all` decisions when `--accept-all` is used
 
-Headless auto-accept is additive. It must not silently change the default human-review workflow.
+Headless auto-accept is additive. It must not silently change the default human-review workflow. The Local App skill's ordinary command omits `--accept-all`; automatic acceptance requires user authorization, including standing authorization already given for the current scope. Do not ask again when it applies; an unattended extraction or export request alone does not establish it. One-off runs prefer task-specific path overrides or copied configs, with identical effective inputs for preflight and extraction. Preserve supplied schema semantics: spelling or wording clarification may not change units, categories, thresholds, evidence criteria, target concepts, populations, assay stages, or absence interpretation. Surface material changes or ambiguity before dependent extraction, use an already authorized choice when it covers the change, and otherwise obtain the user's decision while continuing independent preflight; retain original schemas/configs and document approved changes in task-specific copies.
 
 ## 5. Backend Pipeline Phases
 
@@ -121,6 +125,8 @@ Each PDF is matched to at most one row.
 Matching is a distinct stage before proposal generation. It uses extracted metadata and front-matter diagnostics, preserves candidate-score breakdowns, and surfaces unmatched, ambiguous, and duplicate-row cases explicitly. DOI matching reads explicit DOI columns first and then DOI-shaped identifiers in common Link/URL columns; normalization removes URL prefixes, trailing parser punctuation, and bioRxiv version suffixes before equality comparison. An exact DOI keeps its weighted score but does not receive the automatic `0.95` identifier floor when an available extracted title sharply contradicts that row (`Jaccard < 0.40` and shorter-title containment `< 0.60`), allowing a strong title candidate to win without hiding the identifier conflict in diagnostics. Title scoring records both symmetric token Jaccard similarity and shorter-title containment. In addition to exact titles, a clear candidate receives the high-confidence title floor when both titles contain at least six distinct normalized tokens and either Jaccard similarity is at least `0.85` or shorter-title containment is at least `0.90`. This bounded lane covers parser truncation and minor preprint-to-publication title changes without bypassing runner-up ambiguity checks.
 
 If a PDF does not match an existing row, the normal browser workflow stages a new row from extracted paper metadata when available and generates proposals for schema-defined target cells. The materialized result carries `staged_new_row=true`; matching summaries count it under both `unmatched` and `staged_new_rows`, exclude it from the existing-row `matched` count, and retain it in `matching/unmatched.json` with its staged row index and unblocked extraction state. Ambiguous and duplicate-row conflicts remain blocked or diagnostic rather than silently coerced.
+
+Verify/evaluation eligibility includes required metadata columns only when explicitly present in the supplied schema; normal blank filling excludes those matching fields.
 
 Metadata extraction has its own lane. Parser-first metadata truth, ambiguity, source, and failure attribution must remain visible in matching artifacts and downstream summaries.
 
@@ -180,6 +186,7 @@ Figure review requirements:
 - vision is targeted and evidence-gated, not blanket page analysis
 - direct figure context alone is not enough to call vision when strong non-visual text evidence exists
 - the app may inspect a crop, full-page fallback, or planner-preferred full page
+- planner responses must satisfy the planner schema; missing or mistyped fields cannot silently suppress vision. Invalid planner output records failure and falls back to the bounded heuristic shortlist
 - prompt-only vision responses may be repaired for recoverable schema issues
 - a figure response proposing a value must place the extracted answer in `proposed_value`
 - diagnostics record actual calls, retries, image source, fallback reason, repair status, failure/suppression reason, no-hit outcomes, dropped result states, accepted figure hits, planner skip reasons, and per-run ROI rollups
@@ -187,6 +194,8 @@ Figure review requirements:
 Candidate selection is optional and bounded to one selector call per cell by default. Candidate sources are generic: first-pass text, rescued text, evidence recovery, and figure review. Figure candidates may support or compete with text candidates, but must directly answer the cell request before overriding strong text evidence. If text and figure conflict without a clear winner, selection should keep stronger text evidence or return unresolved.
 
 ## 10. Review And Export Semantics
+
+Review safety includes proposal-scoped drafts, typed editors, guarded mutations, audit-preserving action undo, and search-aware selection. Evidence match labels describe source anchoring rather than answer correctness. Export previews and final export share effective decision resolution and are revision-bound. See `ui-review-workflow.md` for operator behavior and `contracts.md` for action and lineage records.
 
 Valid explicit review outcomes:
 
@@ -207,6 +216,8 @@ Legacy `human_reviewer` remains readable for backward compatibility.
 The default browser review viewport is a compact review bar plus three-panel workspace: proposal queue, proposal detail/decision controls, and evidence/PDF inspection. The center pane leads with a centered, visually distinct pale-grey Field context card that reads as non-interactive, followed by Value and Evidence. Separate collapsed Details and Diagnostics disclosures sit below Evidence; their compact uppercase headers match the other center-pane section labels and place a clear state triangle immediately beside the label. Details contains field description and paper metadata. Diagnostics retains muted review, proposal, evidence, and reason-code flags, then shows only reviewer-relevant exceptions: competing or unclear candidates with readable source names, Selection ambiguity or failure, exceptional Retrieval outcomes or nonstandard evidence routes, and Metadata conflicts or failure. Redundant evidence-item counts, routine single-candidate selection, normal zero counts, raw diagnostic tokens, provider timings, raw model responses, internal queries, and figure-planning details are excluded from the primary surface. Both disclosures retain their open or closed state while navigating between proposals, and neither repeats the proposed value or rationale. Decision controls are horizontally centered at the bottom of the center pane. Run-level diagnostics remain secondary and opened intentionally.
 
 In queue and table modes, a plain click selects one proposal, Ctrl/Command-click toggles proposals, and Shift-click selects the contiguous list range or proposal-containing table rectangle from the last anchor. Table mode also supports primary-button drag selection across a rectangle, selecting only proposal-backed cells inside it. An explicit selection bar applies Accept, Reject, or Confirm no data only after confirmation. Reviewed proposals are skipped by default and are replaced only after the reviewer checks the replacement control.
+
+Figure-derived and quote-plus-page fallback flags remain provenance, not standalone warning categories in review. Weak evidence still produces a warning; run-level fallback counts remain visible.
 
 Review shortcuts use spatially related controls: `A` or left arrow and `D` or right arrow move between proposals; `W` or up arrow accepts and `S` or down arrow rejects; Ctrl/Command plus left or right arrow switches evidence; and `E` focuses the edit control. Shift is reserved for range/rectangle selection. Shortcuts never fire while the operator is typing in a form control.
 
@@ -267,11 +278,13 @@ The default build writes:
 - `RUN_DIR/extraction/validation_report.json`
 - `RUN_DIR/extraction/extraction_summary.json`
 
-The filled CSV is agent-extracted and not human-reviewed. Before handoff, `finalize_extraction_handoff.py` must validate required artifacts and provenance warnings. The agent then asks exactly whether the user wants browser review. Review is optional and must not be built or served before opt-in.
+The filled CSV contains unreviewed agent proposals alongside any preserved existing values. Ordinary evidence-backed extraction requires `finalize_extraction_handoff.py` to validate required artifacts, the saved report, and current authoring/generated provenance. Explicit minimal-output requests (`CSV only` or `skip evidence`) instead require the requested deliverables and table/schema/scope checks, with provenance omission disclosed; they do not require a full package or its checker. Source grounding is still required. Blockers may be reported without claiming completion.
+
+Review state controls handoff: undecided review ends with `Do you want to review the results in the browser interface?`; requested review uses existing authorization to set up and verify a clickable URL; declined or completed review is not offered again. Completed review is reported only after inspecting saved decisions and requested exports. The checker's `--review-state` records this choice and suppresses the prompt for non-undecided states; it does not verify browser setup or human review. Resolve conflicting minimal-output and browser-review requests before dependent evidence-package creation. Detailed state contracts are in `contracts.md`. The portable skill root retains baseline authority, preservation, evidence requirements, authorization, and the completion-state table. Workflow-selected references carry the authoring JSON example, shared-evidence record mechanics, and browser/export procedures; they are read only as needed. Automatic acceptance uses the same authorization rule as the Local App skill, including applicable standing authorization; unattended execution alone does not authorize it or make results human-reviewed.
 
 When requested, `launch_review_servers.py` builds `RUN_DIR/human_review/`, starts and probes detached localhost servers, and returns exact URLs ending in `/human_review/index.html`. Applied decisions write `OUTPUT_DIR/<stem>_reviewed.csv`; only accepted and accepted-with-edit values populate that file.
 
-Where the portable package exposes equivalent proposal, evidence, row, and column data, its review UI follows the main review interaction, including explicit Ctrl/Command and Shift multi-selection, guarded bulk decisions, Field-before-Value hierarchy, persistent Details and exception-oriented Diagnostics disclosures, centered controls, and the same spatial proposal/evidence keyboard shortcuts. Portable-only static-download and localhost-writeback behavior remains intact. A loaded PDF document is paired with its `pdf_id`, and page rendering is deferred and cancelled during paper switches so a destroyed PDF.js document cannot be reused.
+Where the portable package exposes equivalent proposal, evidence, row, and column data, its review UI follows the main review interaction, including explicit Ctrl/Command and Shift multi-selection, guarded bulk decisions, nearest-pending focus retention after a confirmed multi-selection action, stable source group ordering and collapsed/expanded state across decision refreshes, exclusion of collapsed-group proposals from automatic navigation, Field-before-Value hierarchy, persistent Details and exception-oriented Diagnostics disclosures, centered controls, and the same spatial proposal/evidence keyboard shortcuts. Portable-only static-download and localhost-writeback behavior remains intact. A loaded PDF document is paired with its `pdf_id`, and page rendering is deferred and cancelled during paper switches so a destroyed PDF.js document cannot be reused.
 
 `review_input.json` uses `papers_to_table.review_input.v1`. The additive `extraction_mode` defaults to `fill_blanks`; explicitly requested existing-value audits use `fill_and_verify`. `proposal_id`, `evidence_id`, `cell_id`, and `created_at` are optional authoring fields. When absent, `build_review_package.py` generates stable deterministic IDs; when present, validation checks uniqueness and references.
 
@@ -283,7 +296,7 @@ Before counting blanks, the portable scaffold recursively assesses compatible co
 
 Existing values in partially populated tables are preserved data rather than evidence or semantic exemplars. Metadata/context columns remain outside extraction unless the schema declares them as targets. Portable CSV schemas normalize both JSON-array and pipe-delimited `allowed_values` encodings.
 
-Every non-empty proposed value must carry at least one structured Tier A/B/C evidence record and a concise value-specific rationale. Strong direct evidence requires `pdf_id`, `page_number`, and quote/table/caption/evidence text, exact/approximate bbox regions, or `figure_ref` plus `caption_text`. Page-plus-reasoning evidence remains reviewable but is visibly labeled weak/attention. Region-bearing evidence must validate finite numeric coordinates, positive pages, nonzero area, normalized-coordinate ranges when applicable, and emit warnings for ambiguous coordinate conventions. Generic rationales and unjustified evidence reuse are handoff-blocking provenance warnings.
+Every non-empty proposed value must carry at least one structured Tier A/B/C evidence record and a concise value-specific rationale. Strong direct evidence requires `pdf_id`, `page_number`, and quote/table/caption/evidence text, exact/approximate bbox regions, or `figure_ref` plus `caption_text`. Page-plus-reasoning evidence remains reviewable but is visibly labeled weak/attention. Region-bearing evidence must validate finite numeric coordinates, positive pages, nonzero area, normalized-coordinate ranges when applicable, and emit warnings for ambiguous coordinate conventions. Generic rationales and unjustified evidence reuse are handoff-blocking provenance warnings. Legitimate shared textual support uses per-proposal `evidence_reuse` records binding the current column, typed value, rationale, and a verbatim supporting excerpt. Both validation modes recognize this additive v1 record, reject malformed/stale records, and require distinct value-specific rationales across the group; normalization preserves the audit record. See `contracts.md` for exact fields and checks. Never change accurate quotations or other evidence solely to evade signatures. Structural validation does not prove scientific support. Legitimate identical-evidence reuse requires a valid proposal-level `evidence_reuse` attestation that binds the current column, typed value, rationale, and a verbatim source excerpt to page-specific evidence; every proposal in the group must attest, and its rationale must be distinct and non-generic. Accurate source text and evidence membership must not be changed to manufacture a different signature.
 
 The kit's generated evidence stream uses the canonical `main_evidence` tag plus main-compatible `source_type` values so downstream audit tooling can reuse evidence semantics. Kit-specific text evidence kinds are preserved separately in `authored_evidence_kind`. The generated bundle is not a main-app run bundle unless an optional later `main_compat/` export is explicitly generated and validated.
 
@@ -359,6 +372,9 @@ External comparison outputs and gold-derived control tables live under `benchmar
 Primary wrapper commands:
 
 - `python scripts/papers_to_table.py install`
+- `python scripts/papers_to_table.py update`
+- `python scripts/papers_to_table.py doctor`
+- `python scripts/papers_to_table.py exec <tool> [arguments...]`
 - `python scripts/papers_to_table.py review`
 - `python scripts/papers_to_table.py preflight --config app/config.json`
 - `python scripts/papers_to_table.py headless --config app/config.json --accept-all --export`
@@ -373,6 +389,8 @@ Primary wrapper commands:
 - `python scripts/papers_to_table.py docs build`
 
 Optimizer wrapper commands support `--label` where applicable. `dev-check` defaults to `google/gemma-4-e4b` on `bench_genome_editing`.
+
+Installation automatically manages latest-LTS Node and an isolated Python environment; Python and provider/model setup remain prerequisites. Updates are explicit, startup checks are offline, and failed or stale setup prevents application launch with actionable guidance. Runtime selection, integrity checks, migration, and readiness contracts are owned by `architecture.md` under Wrapper Command Surface.
 
 ## 16. Diagnostics And Failure Truth
 
@@ -413,7 +431,7 @@ Active current truth lives in:
 - `specs/tasks.md`
 - `specs/contracts/schemas/*.json`
 
-`README.md` is the concise repository entry point. `docs/` is the operator/developer manual. `skills/` contains reusable external agent procedures.
+`README.md` is the concise repository entry point. `docs/` is the operator/developer manual. `skills/` contains reusable external agent procedures. Root `AGENTS.md` owns change-scoped reading and verification requirements, and `specs/README.md` routes spec ownership. Localized changes use focused verification; end-to-end product work retains install-through-export completion. Resolve inconsistencies caused by or necessary to the requested change and report unrelated drift separately.
 
 Original project software and documentation are distributed under the Apache
 License 2.0, with attribution recorded in the root `NOTICE`. Dependency
@@ -439,3 +457,7 @@ Drift-prevention rules:
 - update README/docs/tests/screenshots in the same pass when their truth changes
 - do not fix drift by duplicating the same statement across many files
 - promote durable truth into the owning canonical spec, replace stale references, and archive obsolete duplicates
+
+### Local review trust boundary
+
+Browser review is local-only and launch-authenticated. Imported run directories are data, never executable UI or filesystem authorization. Agent-kit inputs are copied into contained resources; exports are numbered and replacement is explicit. Offline HTML remains self-contained and API-isolated. The architecture specification owns the exact session, resource, migration and export contracts.

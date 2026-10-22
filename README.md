@@ -49,13 +49,13 @@ Tell your agent to install either skill directly from the corresponding folder u
 
 ## Quickstart
 ### 1. Install
-From the repository root:
+Install Python (3.11 or newer, supported by the app dependencies) and Git first; Node/npm are installed automatically. See the [installation guide](docs/getting-started/installation.md) for platforms and troubleshooting. From the repository root:
 
 ```bash
 python scripts/papers_to_table.py install
 ```
 
-This installs backend, frontend, eval, and optimizer, with dependencies. You also need [LM Studio](docs/getting-started/lm-studio.md), and [a model](docs/getting-started/model-choice.md), current default is `google/gemma-4-e4b` (capable and faster).
+This creates a project-local Python environment, downloads and verifies the latest Node LTS, and installs backend, frontend, eval, and optimizer dependencies without modifying system runtimes. Use `python scripts/papers_to_table.py update` to refresh the runtime and dependencies after updating the checkout, and `python scripts/papers_to_table.py doctor` to check setup. You also need [LM Studio](docs/getting-started/lm-studio.md), and [a model](docs/getting-started/model-choice.md), current default is `google/gemma-4-e4b` (capable and faster).
 
 ### 2. Define task
 To define which information to extract, [prepare a table and a schema](docs/getting-started/prepare-schema.md). The table carries one column for each information, and the schema .csv file contains two columns `column_name` (matching the table column name) and `description` (clarify what information is sought for this field). 
@@ -66,7 +66,7 @@ To define which information to extract, [prepare a table and a schema](docs/gett
 python scripts/papers_to_table.py review
 ```
 
-This starts the [browser-based app](docs/main-app/browser-review.md), which will be available at `http://127.0.0.1:5173`.
+This starts the [browser-based app](docs/main-app/browser-review.md), at the complete authenticated session URL printed by the launcher. Open that URL including its fragment.
 
 
 ## Review interface

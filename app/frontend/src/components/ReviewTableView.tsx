@@ -20,6 +20,7 @@ export type ReviewFilter =
   | 'rejected'
 
 interface Props {
+  search?: string
   runId: string
   outputDir: string
   selectedProposalId: string | null
@@ -150,6 +151,7 @@ export function ReviewTableView({
   onVisibleProposalOrderChange,
   onSelectCell,
   refreshVersion = 0,
+  search = '',
 }: Props) {
   const [tableData, setTableData] = useState<ReviewTableData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -172,7 +174,9 @@ export function ReviewTableView({
       setError(null)
       try {
         const next = await api.getReviewTable(runId, outputDir)
-        if (!cancelled) setTableData(next)
+        if (!cancelled) setTableData({ ...next, rows: next.rows.map(row => ({ ...row, cells: Object.fromEntries(Object.entries(row.cells).map(([name, cell]) => [name, {
+          ...cell, proposal: [row.title, row.values?.Authors, row.paper_label, name, cell.proposal?.proposed_value, cell.proposal?.latest_decision?.edited_value].join(' ').toLowerCase().includes(search.toLowerCase()) ? cell.proposal : null,
+        }])) })) })
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err))
       } finally {
@@ -183,7 +187,7 @@ export function ReviewTableView({
     return () => {
       cancelled = true
     }
-  }, [outputDir, refreshVersion, runId])
+  }, [outputDir, refreshVersion, runId, search])
 
   const filteredRows = useMemo(() => {
     if (!tableData) return []
@@ -334,7 +338,7 @@ export function ReviewTableView({
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto" data-testid="review-table-scroll">
         <table className="min-w-full border-separate border-spacing-0 text-xs">
-          <thead className="sticky top-0 z-20 bg-slate-50 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500 shadow-sm">
+          <thead className="sticky top-0 z-20 bg-slate-50 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500 shadow-xs">
             <tr>
               {tableData.columns.map((column, index) => (
                 <th

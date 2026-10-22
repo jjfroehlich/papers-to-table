@@ -108,17 +108,59 @@ def test_cli_resolves_path_executables_before_launch(monkeypatch):
     assert cli._resolve_cmd(["npm", "--version"]) == ["C:/tools/npm.CMD", "--version"]
 
 
-def test_install_runs_frontend_audit_fix_and_gate(monkeypatch):
+def test_install_delegates_to_managed_environment(monkeypatch):
     cli = _load_cli_module()
-    commands = []
-
-    def record_run(cmd, *, cwd, env=None):
-        commands.append((cmd, cwd))
-        return 0
-
-    monkeypatch.setattr(cli, "_run", record_run)
-
+    calls = []
+    class FakeEnvironment:
+        def __init__(self, root):
+            calls.append(root)
+        def install(self):
+            calls.append("install")
+    monkeypatch.setattr(cli, "Environment", FakeEnvironment)
+    monkeypatch.setattr(cli, "_ensure_local_app_config", lambda: calls.append("config"))
     assert cli.cmd_install(object()) == 0
-    assert commands[0] == ([sys.executable, "-m", "pip", "install", "--upgrade", "pip"], cli.REPO_ROOT)
-    assert (["npm", "audit", "fix"], cli.FRONTEND_DIR) in commands
-    assert (["npm", "audit", "--audit-level=moderate"], cli.FRONTEND_DIR) in commands
+    assert calls == [cli.REPO_ROOT, "install", "config"]
+
+
+def test_new_command_help_and_parser():
+    cli = _load_cli_module()
+    for command in ("update", "doctor", "exec"):
+        result = subprocess.run([sys.executable, str(CLI_PATH), command, "--help"], capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+    args = cli.build_parser().parse_args(["exec", "npm", "--prefix", "app/frontend", "run", "build"])
+    assert args.arguments == ["npm", "--prefix", "app/frontend", "run", "build"]
+
+
+def test_startup_rejects_incomplete_environment_before_launch(monkeypatch):
+    cli = _load_cli_module()
+    class Incomplete:
+        def __init__(self, root):
+            pass
+        def require_ready(self):
+            raise cli.SetupError("incomplete")
+    monkeypatch.setattr(cli, "Environment", Incomplete)
+    monkeypatch.setattr(cli, "_popen", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("server launched")))
+    assert cli.main(["review"]) == 2
+
+
+def test_review_backend_timeout_does_not_start_frontend(monkeypatch):
+    cli = _load_cli_module()
+    calls = []
+    class Backend:
+        pid = 12345
+        def poll(self): return None
+        def send_signal(self, signal): calls.append("terminated")
+        def wait(self, timeout): return 0
+    class Managed:
+        def __init__(self, root): pass
+        def runtime(self): return {}, "managed-node", "managed-npm"
+    monkeypatch.setattr(cli, "Environment", Managed)
+    monkeypatch.setattr(cli, "_popen", lambda cmd, **kw: calls.append(cmd) or Backend())
+    monkeypatch.setattr(cli.time, "sleep", lambda _: None)
+    monkeypatch.setattr(cli.subprocess, "run", lambda *a, **kw: calls.append("terminated"))
+    def unavailable(*a, **kw): raise cli.urllib.error.URLError("not ready")
+    monkeypatch.setattr(cli.urllib.request, "urlopen", unavailable)
+    args = cli.build_parser().parse_args(["review"])
+    assert cli.cmd_review(args) == 2
+    assert len(calls) == 2
+    assert calls[-1] == "terminated"

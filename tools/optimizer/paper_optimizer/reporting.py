@@ -28,7 +28,14 @@ def load_json_if_exists(path: Path | None) -> dict[str, Any]:
 def load_csv_rows(path: Path) -> list[dict[str, str]]:
     if not path.exists():
         return []
-    with path.open("r", encoding="utf-8", newline="") as handle:
+    from ._security import no_links
+    raw=no_links(path.with_suffix(path.suffix+'.raw.json'))
+    if raw.exists():
+        from ._security import read_export_companion
+        payload=read_export_companion(path)
+        if payload.get('export_format_version')!='literal-spreadsheet-v1':raise ValueError('Unsupported spreadsheet companion')
+        return payload['rows']
+    with no_links(path).open("r", encoding="utf-8", newline="") as handle:
         return list(csv.DictReader(handle))
 
 

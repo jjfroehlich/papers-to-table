@@ -1,3 +1,5 @@
+import { guardReview } from './reviewGuard'
+import { sessionFetch, downloadAuthenticated } from './session'
 import type {
   DecisionRecord,
   EnrichedProposal,
@@ -37,6 +39,8 @@ type PackagePdf = {
 }
 
 export interface ReviewPackage {
+  run_content_digest?: string
+  offline_pdfs?: Record<string, string>
   schema_version: string
   run_id: string
   generated_at?: string | null
@@ -48,8 +52,7 @@ export interface ReviewPackage {
   review_progress?: ReviewProgress
 }
 
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1'])
-const served = location.protocol.startsWith('http') && LOCAL_HOSTS.has(location.hostname)
+const served = window.__REVIEW_MODE__ === 'served'
 
 function packageData(): ReviewPackage {
   const pkg = window.__REVIEW_PACKAGE__
@@ -58,7 +61,7 @@ function packageData(): ReviewPackage {
 }
 
 function localKey() {
-  return `papersToTable.agentKit.react.decisions.${packageData().run_id}`
+  return `papersToTable.agentKit.react.decisions.${packageData().run_content_digest || packageData().run_id}`
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -66,7 +69,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   if (options?.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
-  const response = await fetch(path, { ...options, headers })
+  const response = await sessionFetch(path, { ...options, headers })
   if (!response.ok) {
     const text = await response.text()
     throw new Error(`API error ${response.status}: ${text}`)
@@ -77,20 +80,22 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 function readLocalDecisions(): DecisionRecord[] {
   try {
     const parsed = JSON.parse(localStorage.getItem(localKey()) || '[]')
-    return Array.isArray(parsed) ? parsed : []
+    return Array.isArray(parsed) ? parsed.filter(row => row.run_content_digest === packageData().run_content_digest) : []
   } catch {
     return []
   }
 }
 
 function writeLocalDecisions(rows: DecisionRecord[]) {
-  localStorage.setItem(localKey(), JSON.stringify(rows))
+  const saved=JSON.parse(localStorage.getItem(localKey()) || '[]')
+  const provenance=Array.isArray(saved) ? saved.filter(row => row.run_content_digest !== packageData().run_content_digest) : []
+  localStorage.setItem(localKey(), JSON.stringify([...provenance,...rows]))
 }
 
 function latestDecisions(rows: DecisionRecord[]): Map<string, DecisionRecord> {
   const latest = new Map<string, DecisionRecord>()
   for (const row of rows) {
-    if (row?.proposal_id) latest.set(row.proposal_id, row)
+    if (row?.proposal_id) { if (row.decision === 'reopened') latest.delete(row.proposal_id); else latest.set(row.proposal_id, row) }
   }
   return latest
 }
@@ -151,7 +156,7 @@ function localProposals(): EnrichedProposal[] {
     const pdf = pdfs.get(proposal.pdf_id)
     return {
       ...proposal,
-      latest_decision: latest.get(proposal.proposal_id) ?? proposal.latest_decision ?? null,
+      latest_decision: readLocalDecisions().some(r => r.proposal_id === proposal.proposal_id) ? latest.get(proposal.proposal_id) ?? null : proposal.latest_decision ?? null,
       paper_title: proposal.paper_title ?? rowTitle(row, pdf),
       paper_authors: proposal.paper_authors ?? rowAuthors(row, pdf),
       paper_year: proposal.paper_year ?? rowYear(row, pdf),
@@ -183,7 +188,9 @@ function makeDecision(
   const decidedAt = new Date().toISOString()
   const randomId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}_${Math.random().toString(16).slice(2)}`
   return {
+    action_id: currentAction,
     review_decision_id: `rev_${randomId}`,
+    run_content_digest: packageData().run_content_digest,
     run_id: packageData().run_id,
     proposal_id: proposal.proposal_id,
     cell_id: proposal.cell_id,
@@ -269,8 +276,10 @@ function localReviewTable(): ReviewTableData {
 }
 
 function pdfAssetPath(pdfId: string): string {
-  const pdf = (packageData().pdfs ?? []).find((item) => item.pdf_id === pdfId)
-  return pdf?.asset_path ?? (pdf?.path ?? '#')
+  const data = packageData().offline_pdfs?.[pdfId]
+  if (!data) return '#'
+  const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0))
+  return URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
 }
 
 function downloadJson(filename: string, payload: unknown) {
@@ -288,13 +297,15 @@ function downloadJson(filename: string, payload: unknown) {
 export const api = {
   isServed: () => served,
 
-  downloadDecisions: async () => {
+  downloadDecisions: async (previewRevision?: string) => {
+    if (!served && previewRevision !== undefined && previewRevision !== JSON.stringify(readLocalDecisions())) throw new Error("Review changed. Refresh the export preview.")
     const decisions = served
       ? (await request<{ decisions: DecisionRecord[] }>('/api/decisions')).decisions
       : readLocalDecisions()
     downloadJson('downloaded_decisions.json', {
       schema_version: 'papers_to_table.agent_decisions.v1',
       run_id: packageData().run_id,
+      run_content_digest: packageData().run_content_digest,
       exported_at: new Date().toISOString(),
       decisions,
     })
@@ -433,16 +444,19 @@ export const api = {
     }
   },
 
-  triggerExport: async (): Promise<ExportResult> => {
+  getExportTarget: () => request<{ path: string; sha256: string | null }>('/api/export-target'),
+  downloadExport: (url: string) => downloadAuthenticated(url),
+  triggerExport: async (_runId?: string, _outputDir?: string, replaceHash?: string, previewRevision?: string): Promise<ExportResult> => {
     if (!served) {
       throw new Error('Export reviewed table requires localhost serving. Download decisions and apply them with apply_review_decisions.py.')
     }
-    const result = await request<Record<string, unknown>>('/api/export', { method: 'POST', body: '{}' })
+    const result = await request<Record<string, unknown>>('/api/export', { method: 'POST', headers: previewRevision ? { 'If-Match': previewRevision } : undefined, body: JSON.stringify({ replace_sha256: replaceHash }) })
     return {
       run_id: String(result.run_id ?? packageData().run_id),
       exported_at: new Date().toISOString(),
       accepted_changes_count: Number(result.accepted_changes_count ?? 0),
       workbook_path: String(result.reviewed_table_path ?? ''),
+      downloads: result.downloads as Record<string, string>,
       reviewed_table_path: String(result.reviewed_table_path ?? ''),
       audit_log_path: String(result.audit_log_path ?? ''),
       diagnostics_path: String(result.diagnostics_path ?? ''),
@@ -469,4 +483,78 @@ export const api = {
   getAuditLogDownloadUrl: () => '#',
   getRunSummaryDownloadUrl: () => '#',
   getReviewerSummaryDownloadUrl: () => '#',
+}
+
+let currentAction = ''
+const lastActions = new Map<string, string>()
+function captureAction(runId: string, result: unknown) {
+  const value = result as { action_id?: string; decisions?: { action_id?: string }[] }
+  const action = value.action_id || value.decisions?.[0]?.action_id
+  if (action) lastActions.set(runId, action)
+}
+const originalrecordDecision = api.recordDecision
+api.recordDecision = (...args: Parameters<typeof originalrecordDecision>) => guardReview(async () => {
+  currentAction = crypto.randomUUID()
+  const result = await originalrecordDecision(...args)
+  captureAction(args[0], result)
+  return result
+})
+const originalbulkAccept = api.bulkAccept
+api.bulkAccept = (...args: Parameters<typeof originalbulkAccept>) => guardReview(async () => {
+  currentAction = crypto.randomUUID()
+  const result = await originalbulkAccept(...args)
+  captureAction(args[0], result)
+  return result
+})
+const originalbulkDecision = api.bulkDecision
+api.bulkDecision = (...args: Parameters<typeof originalbulkDecision>) => guardReview(async () => {
+  currentAction = crypto.randomUUID()
+  const result = await originalbulkDecision(...args)
+  captureAction(args[0], result)
+  return result
+})
+
+export async function undoLastAction(runId: string, _outputDir: string) {
+  const action = lastActions.get(runId)
+  if (!action) throw new Error('No action from this browser session is available to undo.')
+  await guardReview(async () => {
+    if (served) { await request('/api/proposals/undo', { method: 'POST', body: JSON.stringify({ action_id: action }) }); return }
+    const records = readLocalDecisions()
+    if (records.at(-1)?.action_id !== action) throw new Error('Review changed; reload before undoing.')
+    const undoId = crypto.randomUUID()
+    const restored = records.filter(r => r.action_id === action).map(current => {
+      const previous = records.filter(r => r.proposal_id === current.proposal_id && r.action_id !== action).at(-1) ?? packageData().proposals?.find(p => p.proposal_id === current.proposal_id)?.latest_decision
+      return { ...current, decision: previous?.decision || 'reopened' as const, edited_value: previous?.edited_value ?? null, resolution_reason: previous?.resolution_reason ?? null,
+        review_decision_id: crypto.randomUUID(), action_id: undoId, undo_of: action, decided_at: new Date().toISOString() }
+    })
+    writeLocalDecisions([...records, ...restored])
+  })
+  lastActions.delete(runId)
+}
+
+export async function loadExportPreview(runId: string, _outputDir: string) {
+  if (served) {
+    const response = await sessionFetch('/api/export-preview')
+    if (!response.ok) throw new Error('Could not prepare export preview')
+    return { ...await response.json(), revision: response.headers.get('X-Decision-Revision') } as ExportPreviewData
+  }
+  const table = await api.getReviewTable(runId)
+  const changes: ExportPreviewData['changes'] = []
+  let preserved = 0
+  for (const row of table.rows) for (const [name, cell] of Object.entries(row.cells)) {
+    if (['accepted', 'accepted_with_edit'].includes(cell.proposal?.latest_decision?.decision || '')) changes.push({ row_id: row.row_id, column_name: name, before: cell.original_value, after: cell.display_value })
+    else if (String(cell.original_value ?? '').trim()) preserved++
+  }
+  return { changes, counts: buildProgress(localProposals()) as unknown as Record<string, number>, preserved_values: preserved,
+    destination: 'Download decisions, then apply them with the Agent Kit', warnings: [], fidelity: 'Offline review downloads decisions; workbook export requires local serving.', revision: JSON.stringify(readLocalDecisions()) }
+}
+
+export interface ExportPreviewData {
+  changes: { row_id: string; column_name: string; before: unknown; after: unknown }[]
+  counts: Record<string, number>
+  preserved_values: number
+  destination: string
+  warnings: string[]
+  fidelity: string
+  revision: string
 }

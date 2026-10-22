@@ -20,7 +20,7 @@ from backend.app.provider import (
 def _provider_config(*, working_context_budget: int = 25000, load_context_length: int | None = 32000):
     return SimpleNamespace(
         token="lm_studio",
-        base_url="http://localhost:1234",
+        base_url="http://127.0.0.1:1234",
         text_model=SimpleNamespace(
             working_context_budget=working_context_budget,
             required_load_context_length=load_context_length or working_context_budget,
@@ -52,7 +52,7 @@ def _models_payload(*, loaded_instances: list[dict] | None = None, max_context_l
 
 
 def test_default_lm_studio_lock_path_normalizes_localhost_aliases():
-    assert _default_lm_studio_lock_path("http://localhost:1234") == _default_lm_studio_lock_path(
+    assert _default_lm_studio_lock_path("http://127.0.0.1:1234") == _default_lm_studio_lock_path(
         "http://127.0.0.1:1234/v1"
     )
 
@@ -64,7 +64,7 @@ async def test_model_management_reports_timeout_and_lock_metadata():
     if lock_path.exists():
         lock_path.unlink()
     provider = LMStudioProvider(
-        base_url="http://localhost:1234",
+        base_url="http://127.0.0.1:1234",
         request_timeout_seconds=11,
         vision_request_timeout_seconds=22,
         model_load_timeout_seconds=33,
@@ -72,10 +72,10 @@ async def test_model_management_reports_timeout_and_lock_metadata():
         lock_timeout_seconds=55,
         lock_path=str(lock_path),
     )
-    respx.get("http://localhost:1234/api/v1/models").mock(
+    respx.get("http://127.0.0.1:1234/api/v1/models").mock(
         return_value=httpx.Response(200, json=_models_payload(loaded_instances=[]))
     )
-    respx.post("http://localhost:1234/api/v1/models/load").mock(
+    respx.post("http://127.0.0.1:1234/api/v1/models/load").mock(
         return_value=httpx.Response(
             200,
             json={
@@ -110,8 +110,8 @@ async def test_model_management_reports_timeout_and_lock_metadata():
 @pytest.mark.asyncio
 @respx.mock
 async def test_reuses_loaded_model_with_sufficient_context():
-    provider = LMStudioProvider(base_url="http://localhost:1234")
-    respx.get("http://localhost:1234/api/v1/models").mock(
+    provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
+    respx.get("http://127.0.0.1:1234/api/v1/models").mock(
         return_value=httpx.Response(
             200,
             json=_models_payload(
@@ -140,11 +140,11 @@ async def test_reuses_loaded_model_with_sufficient_context():
 @pytest.mark.asyncio
 @respx.mock
 async def test_loads_model_when_requested_model_is_not_currently_loaded():
-    provider = LMStudioProvider(base_url="http://localhost:1234")
-    respx.get("http://localhost:1234/api/v1/models").mock(
+    provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
+    respx.get("http://127.0.0.1:1234/api/v1/models").mock(
         return_value=httpx.Response(200, json=_models_payload(loaded_instances=[]))
     )
-    respx.post("http://localhost:1234/api/v1/models/load").mock(
+    respx.post("http://127.0.0.1:1234/api/v1/models/load").mock(
         return_value=httpx.Response(
             200,
             json={
@@ -175,8 +175,8 @@ async def test_loads_model_when_requested_model_is_not_currently_loaded():
 @pytest.mark.asyncio
 @respx.mock
 async def test_unloads_other_models_before_loading_new_model():
-    provider = LMStudioProvider(base_url="http://localhost:1234")
-    respx.get("http://localhost:1234/api/v1/models").mock(
+    provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
+    respx.get("http://127.0.0.1:1234/api/v1/models").mock(
         side_effect=[
             httpx.Response(
                 200,
@@ -208,10 +208,10 @@ async def test_unloads_other_models_before_loading_new_model():
             httpx.Response(200, json=_models_payload(loaded_instances=[])),
         ]
     )
-    unload_route = respx.post("http://localhost:1234/api/v1/models/unload").mock(
+    unload_route = respx.post("http://127.0.0.1:1234/api/v1/models/unload").mock(
         return_value=httpx.Response(200, json={"instance_id": "other-instance"})
     )
-    respx.post("http://localhost:1234/api/v1/models/load").mock(
+    respx.post("http://127.0.0.1:1234/api/v1/models/load").mock(
         return_value=httpx.Response(
             200,
             json={
@@ -240,8 +240,8 @@ async def test_unloads_other_models_before_loading_new_model():
 @pytest.mark.asyncio
 @respx.mock
 async def test_does_not_unload_when_requested_model_is_already_reusable():
-    provider = LMStudioProvider(base_url="http://localhost:1234")
-    respx.get("http://localhost:1234/api/v1/models").mock(
+    provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
+    respx.get("http://127.0.0.1:1234/api/v1/models").mock(
         side_effect=[
             httpx.Response(
                 200,
@@ -269,7 +269,7 @@ async def test_does_not_unload_when_requested_model_is_already_reusable():
             ),
         ]
     )
-    unload_route = respx.post("http://localhost:1234/api/v1/models/unload").mock(
+    unload_route = respx.post("http://127.0.0.1:1234/api/v1/models/unload").mock(
         return_value=httpx.Response(200, json={"instance_id": "other-instance"})
     )
 
@@ -287,8 +287,8 @@ async def test_does_not_unload_when_requested_model_is_already_reusable():
 @pytest.mark.asyncio
 @respx.mock
 async def test_loads_model_when_loaded_context_is_insufficient():
-    provider = LMStudioProvider(base_url="http://localhost:1234")
-    respx.get("http://localhost:1234/api/v1/models").mock(
+    provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
+    respx.get("http://127.0.0.1:1234/api/v1/models").mock(
         return_value=httpx.Response(
             200,
             json=_models_payload(
@@ -298,7 +298,7 @@ async def test_loads_model_when_loaded_context_is_insufficient():
             ),
         )
     )
-    respx.post("http://localhost:1234/api/v1/models/load").mock(
+    respx.post("http://127.0.0.1:1234/api/v1/models/load").mock(
         return_value=httpx.Response(
             200,
             json={
@@ -328,11 +328,11 @@ async def test_loads_model_when_loaded_context_is_insufficient():
 @pytest.mark.asyncio
 @respx.mock
 async def test_load_failure_is_reported_honestly():
-    provider = LMStudioProvider(base_url="http://localhost:1234")
-    respx.get("http://localhost:1234/api/v1/models").mock(
+    provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
+    respx.get("http://127.0.0.1:1234/api/v1/models").mock(
         return_value=httpx.Response(200, json=_models_payload(loaded_instances=[]))
     )
-    respx.post("http://localhost:1234/api/v1/models/load").mock(
+    respx.post("http://127.0.0.1:1234/api/v1/models/load").mock(
         return_value=httpx.Response(500, text="load failed")
     )
 
@@ -357,7 +357,7 @@ async def test_initialize_provider_exposes_model_management_in_provider_mode():
     config = _provider_config()
     model_management = {
         "provider": "lm_studio",
-        "base_url": "http://localhost:1234",
+        "base_url": "http://127.0.0.1:1234",
         "text_model": {
             "model_id": "text-model",
             "requested_load_context": 32000,
@@ -400,8 +400,8 @@ async def test_initialize_provider_exposes_model_management_in_provider_mode():
 @pytest.mark.asyncio
 @respx.mock
 async def test_cleanup_model_residency_unloads_all_when_keep_list_is_empty():
-    provider = LMStudioProvider(base_url="http://localhost:1234")
-    respx.get("http://localhost:1234/api/v1/models").mock(
+    provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
+    respx.get("http://127.0.0.1:1234/api/v1/models").mock(
         side_effect=[
             httpx.Response(
                 200,
@@ -412,7 +412,7 @@ async def test_cleanup_model_residency_unloads_all_when_keep_list_is_empty():
             httpx.Response(200, json=_models_payload(loaded_instances=[])),
         ]
     )
-    unload_route = respx.post("http://localhost:1234/api/v1/models/unload").mock(
+    unload_route = respx.post("http://127.0.0.1:1234/api/v1/models/unload").mock(
         return_value=httpx.Response(200, json={"instance_id": "text-instance"})
     )
 
@@ -426,8 +426,8 @@ async def test_cleanup_model_residency_unloads_all_when_keep_list_is_empty():
 @pytest.mark.asyncio
 @respx.mock
 async def test_same_model_multi_instance_is_detected_in_model_management_report():
-    provider = LMStudioProvider(base_url="http://localhost:1234")
-    respx.get("http://localhost:1234/api/v1/models").mock(
+    provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
+    respx.get("http://127.0.0.1:1234/api/v1/models").mock(
         side_effect=[
             httpx.Response(
                 200,

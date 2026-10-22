@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ._security import local_endpoint
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -366,7 +367,7 @@ class JudgeConfig:
     provider: str = DEFAULT_JUDGE_PROVIDER
     api_base: str | None = None
     api_key: str | None = None
-    prompt_version: str = "batch3-text-judge-v1"
+    prompt_version: str = "untrusted-data-consensus-v2"
     temperature: float = 0.0
     max_field_name_chars: int = 80
     max_field_description_chars: int = 240
@@ -374,6 +375,10 @@ class JudgeConfig:
     max_evidence_chars: int = 240
     max_output_tokens: int = 120
     structured_output_mode: str = "json_schema"
+
+    def __post_init__(self):
+        if self.provider == 'lm_studio':
+            object.__setattr__(self,'api_base',local_endpoint(self.api_base or DEFAULT_LM_STUDIO_API_BASE))
 
 
 @dataclass(frozen=True)

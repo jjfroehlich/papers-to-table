@@ -2,7 +2,7 @@
 
 `pdf.mjs` and `pdf.worker.mjs` in this directory are vendored from Mozilla [PDF.js](https://github.com/mozilla/pdf.js), distributed on npm as [`pdfjs-dist`](https://www.npmjs.com/package/pdfjs-dist).
 
-- Exact package version: `pdfjs-dist@5.6.205`
+- Exact package version: `pdfjs-dist@6.4.299`
 - Source path used to copy these files: `app/frontend/node_modules/pdfjs-dist/build/pdf.mjs` and `app/frontend/node_modules/pdfjs-dist/build/pdf.worker.mjs`
 - Upstream license: Apache-2.0 (`./LICENSE`)
 

@@ -49,9 +49,10 @@ def make_config(tmp_path: pathlib.Path, **kwargs) -> RunConfig:
         "pdf_dir": FIXTURE_PDF_DIR,
         "output_dir": str(tmp_path / "runs"),
         "verify_mode": False,
+        "parser": {"backend":"pypdfium2"},
         "provider": {
             "token": "lm_studio",
-            "base_url": "http://localhost:1234",
+            "base_url": "http://127.0.0.1:1234",
             "text_model": {
                 "model_id": "qwen/qwen3-30b-a3b-2507",
             },
@@ -313,7 +314,7 @@ class TestRunPipeline:
     @respx.mock
     async def test_completes_with_valid_inputs(self, tmp_path, monkeypatch):
         """Happy-path: pipeline completes when LM Studio is reachable."""
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             return_value=httpx.Response(200, json={"data": [{"id": "qwen/qwen3-30b-a3b-2507"}]})
         )
         _patch_fast_no_match_pipeline(monkeypatch)
@@ -334,7 +335,7 @@ class TestRunPipeline:
     @pytest.mark.asyncio
     @respx.mock
     async def test_writes_config_snapshot(self, tmp_path, monkeypatch):
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             return_value=httpx.Response(200, json={"data": [{"id": "qwen/qwen3-30b-a3b-2507"}]})
         )
         _patch_fast_no_match_pipeline(monkeypatch)
@@ -355,7 +356,7 @@ class TestRunPipeline:
     @pytest.mark.asyncio
     @respx.mock
     async def test_writes_run_stats_summary(self, tmp_path, monkeypatch):
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             return_value=httpx.Response(200, json={"data": [{"id": "qwen/qwen3-30b-a3b-2507"}]})
         )
         monkeypatch.setattr("backend.app.runner.initialize_provider", _fake_initialize_provider)
@@ -418,9 +419,9 @@ class TestRunPipeline:
         ]
 
         monkeypatch.setattr("backend.app.runner.check_readiness", _ready_ok)
-        monkeypatch.setattr("backend.app.runner.load_table", lambda path: df)
+        monkeypatch.setattr("backend.app.runner.load_table", lambda path, **kwargs: df)
         monkeypatch.setattr("backend.app.runner.validate_metadata_columns", lambda df: [])
-        monkeypatch.setattr("backend.app.runner.load_schema", lambda schema_path, table_path: schema)
+        monkeypatch.setattr("backend.app.runner.load_schema", lambda schema_path, table_path, **kwargs: schema)
         monkeypatch.setattr("backend.app.runner.validate_schema_columns", lambda schema: [])
         monkeypatch.setattr(
             "backend.app.runner.get_eligible_cells",
@@ -530,7 +531,7 @@ class TestRunPipeline:
     @pytest.mark.asyncio
     @respx.mock
     async def test_writes_artifact_and_provider_diagnostic_summaries(self, tmp_path, monkeypatch):
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             return_value=httpx.Response(200, json={"data": [{"id": "qwen/qwen3-30b-a3b-2507"}]})
         )
         monkeypatch.setattr("backend.app.runner.initialize_provider", _fake_initialize_provider)
@@ -570,7 +571,7 @@ class TestRunPipeline:
     @pytest.mark.asyncio
     @respx.mock
     async def test_writes_input_summary(self, tmp_path, monkeypatch):
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             return_value=httpx.Response(200, json={"data": [{"id": "qwen/qwen3-30b-a3b-2507"}]})
         )
         _patch_fast_no_match_pipeline(monkeypatch)
@@ -602,7 +603,7 @@ class TestRunPipeline:
     @respx.mock
     async def test_eval_mode_persists_masked_and_gold_artifacts(self, tmp_path, monkeypatch):
         _CAPTURED_ROW_CONTEXTS.clear()
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             return_value=httpx.Response(200, json={"data": [{"id": "qwen/qwen3-30b-a3b-2507"}]})
         )
         monkeypatch.setattr("backend.app.runner.initialize_provider", _fake_initialize_provider)
@@ -699,7 +700,7 @@ class TestRunPipeline:
     @pytest.mark.asyncio
     @respx.mock
     async def test_fails_with_unreachable_provider(self, tmp_path):
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             side_effect=httpx.ConnectError("refused")
         )
         config = make_config(tmp_path)
@@ -735,7 +736,7 @@ class TestRunPipeline:
     @pytest.mark.asyncio
     @respx.mock
     async def test_records_total_rows_and_eligible_cells(self, tmp_path, monkeypatch):
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             return_value=httpx.Response(200, json={"data": [{"id": "qwen/qwen3-30b-a3b-2507"}]})
         )
         _patch_fast_no_match_pipeline(monkeypatch)
@@ -773,7 +774,7 @@ class TestRunPipeline:
     @pytest.mark.asyncio
     @respx.mock
     async def test_json_object_fallback_surfaces_provider_degraded_warning(self, tmp_path, monkeypatch):
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             return_value=httpx.Response(200, json={"data": [{"id": "qwen/qwen3-30b-a3b-2507"}]})
         )
         config = make_config(tmp_path)
@@ -811,7 +812,7 @@ class TestRunPipeline:
     @pytest.mark.asyncio
     @respx.mock
     async def test_prompt_only_provider_mode_surfaces_provider_degraded_warning(self, tmp_path, monkeypatch):
-        respx.get("http://localhost:1234/v1/models").mock(
+        respx.get("http://127.0.0.1:1234/v1/models").mock(
             return_value=httpx.Response(200, json={"data": [{"id": "qwen/qwen3-30b-a3b-2507"}]})
         )
         config = make_config(tmp_path)
@@ -873,6 +874,11 @@ class TestRunPipeline:
     @pytest.mark.asyncio
     async def test_only_usable_matched_rows_create_proposal_artifacts(self, tmp_path, monkeypatch):
         config = make_config(tmp_path)
+        pdfs = tmp_path / "named_pdfs"
+        pdfs.mkdir()
+        for number in range(1, 3):
+            (pdfs / f"paper_{number}.pdf").write_bytes(b"%PDF-1.4\nfixture")
+        config.pdf_dir = str(pdfs)
         run_id = "run_matched_only"
         output_dir = str(tmp_path / "runs")
         (tmp_path / "runs").mkdir(exist_ok=True)
@@ -927,9 +933,9 @@ class TestRunPipeline:
         ]
 
         monkeypatch.setattr("backend.app.runner.check_readiness", _ready_ok)
-        monkeypatch.setattr("backend.app.runner.load_table", lambda path: df)
+        monkeypatch.setattr("backend.app.runner.load_table", lambda path, **kwargs: df)
         monkeypatch.setattr("backend.app.runner.validate_metadata_columns", lambda df: [])
-        monkeypatch.setattr("backend.app.runner.load_schema", lambda schema_path, table_path: schema)
+        monkeypatch.setattr("backend.app.runner.load_schema", lambda schema_path, table_path, **kwargs: schema)
         monkeypatch.setattr("backend.app.runner.validate_schema_columns", lambda schema: [])
         monkeypatch.setattr(
             "backend.app.runner.get_eligible_cells",
@@ -955,6 +961,11 @@ class TestRunPipeline:
     @pytest.mark.asyncio
     async def test_parse_and_evidence_fallback_truth_surfaces_in_run_warnings(self, tmp_path, monkeypatch):
         config = make_config(tmp_path, parser={"cache_enabled": False})
+        pdfs = tmp_path / "named_pdfs"
+        pdfs.mkdir()
+        for number in range(1, 2):
+            (pdfs / f"paper_{number}.pdf").write_bytes(b"%PDF-1.4\nfixture")
+        config.pdf_dir = str(pdfs)
         run_id = "run_warning_truth"
         output_dir = str(tmp_path / "runs")
         (tmp_path / "runs").mkdir(exist_ok=True)
@@ -986,9 +997,9 @@ class TestRunPipeline:
         ]
 
         monkeypatch.setattr("backend.app.runner.check_readiness", _ready_ok)
-        monkeypatch.setattr("backend.app.runner.load_table", lambda path: df)
+        monkeypatch.setattr("backend.app.runner.load_table", lambda path, **kwargs: df)
         monkeypatch.setattr("backend.app.runner.validate_metadata_columns", lambda df: [])
-        monkeypatch.setattr("backend.app.runner.load_schema", lambda schema_path, table_path: schema)
+        monkeypatch.setattr("backend.app.runner.load_schema", lambda schema_path, table_path, **kwargs: schema)
         monkeypatch.setattr("backend.app.runner.validate_schema_columns", lambda schema: [])
         monkeypatch.setattr(
             "backend.app.runner.get_eligible_cells",
@@ -1156,7 +1167,7 @@ def _fake_provider_object():
 def _fake_model_management_report(*, load_requested: bool = False, reused: bool = True):
     return {
         "provider": "lm_studio",
-        "base_url": "http://localhost:1234",
+        "base_url": "http://127.0.0.1:1234",
         "text_model": {
             "model_id": "qwen/qwen3-30b-a3b-2507",
             "working_context_budget": 25000,
@@ -1191,7 +1202,7 @@ def _patch_fast_no_match_pipeline(monkeypatch) -> None:
 
 def _fake_parse_pdf(**kwargs):
     pdf_id = kwargs["pdf_id"]
-    doc = SimpleNamespace(model_dump=lambda: {"pdf_id": pdf_id, "blocks": []})
+    doc = SimpleNamespace(pages=[], model_dump=lambda: {"pdf_id": pdf_id, "blocks": []})
     diagnostics = SimpleNamespace(
         fallback_used=False,
         actual_parser_used="docling",
@@ -1207,6 +1218,7 @@ def _fake_parse_pdf(**kwargs):
 def _fake_parse_pdf_with_blocks(**kwargs):
     pdf_id = kwargs["pdf_id"]
     doc = SimpleNamespace(
+        pages=[],
         model_dump=lambda: {
             "pdf_id": pdf_id,
             "blocks": [
@@ -1233,7 +1245,7 @@ def _fake_parse_pdf_with_blocks(**kwargs):
 
 def _fake_parse_pdf_with_warnings(**kwargs):
     pdf_id = kwargs["pdf_id"]
-    doc = SimpleNamespace(model_dump=lambda: {"pdf_id": pdf_id, "blocks": []})
+    doc = SimpleNamespace(pages=[], model_dump=lambda: {"pdf_id": pdf_id, "blocks": []})
     diagnostics = SimpleNamespace(
         fallback_used=True,
         actual_parser_used="pypdfium2",

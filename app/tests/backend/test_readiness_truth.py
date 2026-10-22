@@ -23,7 +23,7 @@ def _config_dict(tmp_path: pathlib.Path) -> dict:
         "output_dir": str(tmp_path / "runs"),
         "provider": {
             "token": "lm_studio",
-            "base_url": "http://localhost:1234",
+            "base_url": "http://127.0.0.1:1234",
             "text_model": {"model_id": "loaded-text-model"},
         },
     }

@@ -6,6 +6,10 @@ from collections.abc import Awaitable, Callable
 from typing import Optional, Protocol
 
 from .config import RunConfig
+from pathlib import Path
+
+def run_key(run_id, output_dir):
+    return (str(Path(output_dir).resolve()), run_id)
 
 
 class RunExecutor(Protocol):
@@ -18,8 +22,8 @@ class RunExecutor(Protocol):
         resolved_inputs: Optional[dict[str, object]] = None,
     ) -> None: ...
 
-    async def abort(self, run_id: str) -> bool: ...
-    async def is_active(self, run_id: str) -> bool: ...
+    async def abort(self, run_id: str, output_dir: str = "./runs") -> bool: ...
+    async def is_active(self, run_id: str, output_dir: str = "./runs") -> bool: ...
 
 
 @dataclass
@@ -41,7 +45,7 @@ class LocalAsyncRunExecutor:
         async def _register_and_run() -> None:
             async with self._lock:
                 task = asyncio.current_task()
-                self._active_runs[run_id] = task  # type: ignore[assignment]
+                self._active_runs[run_key(run_id, output_dir)] = task  # type: ignore[assignment]
             try:
                 await self.pipeline_runner(
                     run_id,
@@ -52,21 +56,21 @@ class LocalAsyncRunExecutor:
                 )
             finally:
                 async with self._lock:
-                    self._active_runs.pop(run_id, None)
+                    self._active_runs.pop(run_key(run_id, output_dir), None)
 
         asyncio.create_task(_register_and_run())
 
-    async def abort(self, run_id: str) -> bool:
+    async def abort(self, run_id: str, output_dir: str = "./runs") -> bool:
         async with self._lock:
-            task = self._active_runs.get(run_id)
+            task = self._active_runs.get(run_key(run_id, output_dir))
             if task is None:
                 return False
             task.cancel()
             return True
 
-    async def is_active(self, run_id: str) -> bool:
+    async def is_active(self, run_id: str, output_dir: str = "./runs") -> bool:
         async with self._lock:
-            task = self._active_runs.get(run_id)
+            task = self._active_runs.get(run_key(run_id, output_dir))
             return task is not None and not task.done()
 
 

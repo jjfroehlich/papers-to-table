@@ -11,6 +11,10 @@ T031 – Parser diagnostics per PDF
 """
 
 from __future__ import annotations
+from ._security import safe_id, contained, no_links, ResourceLimits, check_limit
+ACTIVE_LIMITS = ResourceLimits()
+
+from ._security import _atomic_bytes
 
 import abc
 import hashlib
@@ -91,8 +95,9 @@ def _safe_artifact_file_stem(parent_dir: pathlib.Path, stem: str, *, suffix: str
 
 def get_parsed_dir_from_base(parsed_base_dir: pathlib.Path, pdf_id: str) -> pathlib.Path:
     """Return the artifact directory for a parsed PDF under an explicit parsed base dir."""
+    safe_id(pdf_id)
     safe_name = _safe_artifact_dir_name(pdf_id, max_len=_parsed_dir_name_budget(parsed_base_dir))
-    return parsed_base_dir / safe_name
+    return contained(parsed_base_dir, safe_name)
 
 
 # ---------------------------------------------------------------------------
@@ -240,6 +245,7 @@ class PDFiumBackend:
         self._pdfium = pdfium
         self._doc = pdfium.PdfDocument(pdf_path)
         self._pdf_path = pdf_path
+        check_limit(ACTIVE_LIMITS, "document_pages", len(self._doc))
 
     def __len__(self) -> int:
         return len(self._doc)
@@ -260,6 +266,7 @@ class PDFiumBackend:
         parts = []
         for i in range(len(self._doc)):
             parts.append(self.get_page_text(i))
+            check_limit(ACTIVE_LIMITS, "document_text", sum(map(len,parts)))
         return "\n".join(parts)
 
     def get_page_text_accessible(self, page_index: int) -> bool:
@@ -284,6 +291,7 @@ class PDFiumBackend:
             PNG image bytes.
         """
         page = self._doc[page_index]
+        check_limit(ACTIVE_LIMITS, "render_pixels", __import__("math").ceil(page.get_width()*page.get_height()*scale*scale))
         bitmap = page.render(
             scale=scale,
             rotation=0,
@@ -329,6 +337,7 @@ class PDFiumBackend:
         if x1 <= x0 or y1 <= y0:
             raise ValueError(f"Invalid crop bbox: {bbox}")
 
+        check_limit(ACTIVE_LIMITS, "render_pixels", __import__("math").ceil(page.get_width()*page.get_height()*scale*scale))
         bitmap = page.render(
             scale=scale,
             rotation=0,
@@ -1225,7 +1234,7 @@ def generate_page_artifacts(
         for i in range(len(backend)):
             png_bytes = backend.render_page(i, scale=scale)
             out_path = pages_dir / f"page_{i + 1:04d}.png"
-            out_path.write_bytes(png_bytes)
+            _atomic_bytes(out_path,png_bytes)
             artifact_paths.append(str(out_path.relative_to(run_dir)))
     finally:
         backend.close()
@@ -1241,6 +1250,7 @@ def generate_figure_artifacts(
     scale: float = 2.0,
 ) -> ParsedDocument:
     """Render detected figures to crop artifacts and attach artifact paths."""
+    check_limit(ACTIVE_LIMITS, "document_figures", len(doc.figures))
     if not doc.figures:
         return doc
 
@@ -1269,7 +1279,7 @@ def generate_figure_artifacts(
                     )
                     figure_file_stem = _safe_artifact_file_stem(figures_dir, figure.figure_id, suffix=".png")
                     out_path = figures_dir / f"{figure_file_stem}.png"
-                    out_path.write_bytes(png_bytes)
+                    _atomic_bytes(out_path,png_bytes)
                     crop_path = str(out_path.relative_to(run_dir)).replace("\\", "/")
                 except Exception:
                     pass
@@ -1313,7 +1323,7 @@ def generate_crop_artifact(
         backend.close()
 
     out_path = crops_dir / f"{crop_id}.png"
-    out_path.write_bytes(png_bytes)
+    _atomic_bytes(out_path,png_bytes)
     return str(out_path.relative_to(run_dir))
 
 
@@ -1357,7 +1367,7 @@ def build_diagnostics(
 # Main parse entry point (T026a: parser-selection + fallback-policy)
 # ---------------------------------------------------------------------------
 
-def parse_pdf(
+def _parse_pdf_unisolated(
     pdf_path: str,
     pdf_id: str,
     configured_parser: str,
@@ -1401,6 +1411,8 @@ def parse_pdf(
         try:
             doc = adapter.parse(pdf_path, pdf_id)
         except Exception as e:
+            from ._security import ResourceLimitExceeded
+            if isinstance(e, ResourceLimitExceeded): raise
             if not allow_basic_fallback:
                 raise RuntimeError(
                     f"Parser '{configured_parser}' failed for {pdf_path}: {e}. "
@@ -1500,3 +1512,10 @@ def check_ocr_readiness(ocr_enabled: bool) -> list[str]:
     if not ok:
         return [f"parser.ocr_enabled=true but ocrmypdf not available: {reason}"]
     return []
+
+
+def parse_pdf(pdf_path, pdf_id, configured_parser, allow_basic_fallback, ocr_enabled, ocr_language, run_dir, generate_pages=True, page_render_scale=1.0, resource_limits=None):
+    from .parser_worker import run_parser
+    limits=resource_limits or ResourceLimits()
+    kwargs=dict(pdf_path=pdf_path,pdf_id=pdf_id,configured_parser=configured_parser,allow_basic_fallback=allow_basic_fallback,ocr_enabled=ocr_enabled,ocr_language=ocr_language,run_dir=run_dir,generate_pages=generate_pages,page_render_scale=page_render_scale)
+    return run_parser(kwargs,limits)

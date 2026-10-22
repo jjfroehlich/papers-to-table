@@ -13,6 +13,8 @@ const mockBulkAccept = vi.fn()
 const mockBulkDecision = vi.fn()
 
 vi.mock('../api/client', () => ({
+  undoLastAction: vi.fn(),
+  loadExportPreview: vi.fn().mockResolvedValue({ changes: [], counts: {}, preserved_values: 0, destination: 'exports', warnings: [], fidelity: 'Content-only', revision: 'preview-1' }),
   api: {
     listProposals: (...args: Parameters<typeof mockListProposals>) => mockListProposals(...args),
     getReviewProgress: (...args: Parameters<typeof mockGetReviewProgress>) => mockGetReviewProgress(...args),
@@ -311,11 +313,40 @@ describe('ReviewWorkspace', () => {
 
     expect(await screen.findByText('2 cells selected')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
-    expect(screen.getByText(/decision_source=human_bulk_selection/i)).toBeInTheDocument()
+    expect(screen.getByText(/recorded as a bulk action/i)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Confirm selected cells' }))
 
     await waitFor(() => {
       expect(mockBulkDecision).toHaveBeenCalledWith('run_1', ['p1', 'p2'], 'rejected', false, './runs')
+    })
+  })
+
+  it('keeps focus near the bulk selection in By Column mode', async () => {
+    window.localStorage.setItem('papersToTable.review.leftPaneMode', 'column')
+    const columnProposals = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map((proposalId, index) => makeProposal({
+      proposal_id: proposalId,
+      cell_id: `c${index + 1}`,
+      row_id: `row-${index + 1}`,
+      column_name: 'Outcome',
+      pdf_id: `paper-${index + 1}`,
+      paper_title: `Paper ${index + 1}`,
+    }))
+    mockListProposals.mockResolvedValue({ run_id: 'run_1', count: columnProposals.length, proposals: columnProposals })
+    mockGetProposalDetail.mockImplementation(async (_runId: string, proposalId: string) => {
+      const proposal = columnProposals.find((item) => item.proposal_id === proposalId) ?? columnProposals[0]
+      return makeDetail(proposal, proposal.paper_title ?? proposal.proposal_id)
+    })
+
+    render(<ReviewWorkspace run={baseRun} outputDir="./runs" />)
+
+    await waitFor(() => expect(document.querySelector('[data-proposal-id="p4"]')).toBeTruthy())
+    fireEvent.click(document.querySelector('[data-proposal-id="p4"]')!)
+    fireEvent.click(document.querySelector('[data-proposal-id="p5"]')!, { ctrlKey: true })
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm selected cells' }))
+
+    await waitFor(() => {
+      expect(mockGetProposalDetail).toHaveBeenCalledWith('run_1', 'p6', './runs')
     })
   })
 
@@ -496,9 +527,10 @@ describe('ReviewWorkspace', () => {
     render(<ReviewWorkspace run={baseRun} outputDir="./runs" />)
 
     fireEvent.click(screen.getByRole('button', { name: /Export reviewed workbook/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm export' }))
 
     await waitFor(() => {
-      expect(mockTriggerExport).toHaveBeenCalledWith('run_1', './runs')
+      expect(mockTriggerExport).toHaveBeenCalledWith('run_1', './runs', undefined, 'preview-1')
     })
 
     expect(await screen.findByRole('link', { name: 'Workbook' })).toHaveAttribute('href', '/downloads/workbook')
@@ -563,6 +595,7 @@ describe('ReviewWorkspace', () => {
     render(<ReviewWorkspace run={baseRun} outputDir="./runs" />)
 
     fireEvent.click(screen.getByRole('button', { name: /Export reviewed workbook/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm export' }))
 
     expect(await screen.findByText(/Export failed:/i)).toBeInTheDocument()
     expect(screen.getByText(/disk full/i)).toBeInTheDocument()

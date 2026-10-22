@@ -1,4 +1,5 @@
 from __future__ import annotations
+from ._security import check_table_file
 
 import csv
 from csv import Error as CsvError
@@ -52,6 +53,7 @@ def load_external_result(path: Path, *, run_id: str | None, schema: EvaluatorSch
 
 
 def _read_csv(path: Path) -> list[dict[str, Any]]:
+    check_table_file(path)
     try:
         with path.open("r", encoding="utf-8-sig", newline="") as handle:
             return list(csv.DictReader(handle))
@@ -76,6 +78,7 @@ def _read_xlsx(path: Path) -> tuple[list[dict[str, Any]], list[str], str]:
             "XLSX external results require openpyxl; install requirements.txt before scoring XLSX files."
         ) from exc
 
+    check_table_file(path)
     workbook = load_workbook(path, read_only=True, data_only=True)
     try:
         sheet_name = workbook.sheetnames[0]

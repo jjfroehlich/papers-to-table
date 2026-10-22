@@ -216,7 +216,7 @@ class TestSchemaAndEligibilityRefinement:
             {"column_name": "Dose", "description": "dose"},
         ]
         cells = get_eligible_cells(df, schema, verify_mode=False, eval_mode=True)
-        assert {cell["column_name"] for cell in cells} == {"Species", "Dose"}
+        assert {cell["column_name"] for cell in cells} == {"Title", "Authors", "Publication Year", "Species", "Dose"}
 
     def test_eval_mode_masked_working_copy_blanks_targets_without_mutating_original(self, tmp_path: pathlib.Path):
         workbook_path = tmp_path / "gold.xlsx"
@@ -397,7 +397,7 @@ class TestExtractionRefinement:
             field_type=SchemaFieldType.number,
         )
 
-        assert proposal.evidence_status == EvidenceStatus.inferred_strong
+        assert proposal.evidence_status == EvidenceStatus.inferred_weak
         assert "fallback_evidence_used" in proposal.warning_flags
 
     async def test_eval_artifact_metadata_propagates_to_proposal_and_evidence(
@@ -598,6 +598,7 @@ class TestExtractionRefinement:
         )
 
         hits = await run_figure_review(
+            text_model_id="text-model",
             proposal_id="prop_test",
             run_id="run_test",
             pdf_id="paper_test",
@@ -685,7 +686,8 @@ class TestReviewWarningTruth:
 
         detail = get_proposal_detail(run_dir, "prop_test")
 
-        assert WarningCategory.fallback_evidence_used.value in detail["warning_categories"]
+        assert detail["is_fallback_evidence"] is True
+        assert WarningCategory.fallback_evidence_used.value not in detail["warning_categories"]
         assert detail["is_fallback_evidence"] is True
 
 
@@ -738,3 +740,16 @@ class TestRunnerProviderTruth:
         assert provider_mode["mode"] == "unavailable"
         assert reviewer_summary["total_proposals"] == 0
 
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("payload", [{}, {"needs_vision": "false"}])
+async def test_malformed_planner_cannot_silently_suppress_vision(payload):
+    from backend.app.extraction import run_figure_planner
+    from backend.app.provider import StructuredOutputError
+    provider=AsyncMock()
+    provider.chat_complete_structured.return_value=payload
+    with pytest.raises(StructuredOutputError):
+        await run_figure_planner(provider=provider,text_model_id='test',column_name='value',
+            column_description='value',row_context={},proposed_value=None,rationale=None,
+            retrieval=None,figures=[{"figure_id":"figure_1","caption_text":"value"}],max_figures=1)

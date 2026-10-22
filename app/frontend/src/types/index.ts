@@ -19,7 +19,7 @@ export type EvidenceSourceType =
   | 'quote_plus_page'
   | 'caption_grounded_figure_evidence'
   | 'visual_interpretation_figure_evidence'
-export type ReviewDecision = 'accepted' | 'accepted_with_edit' | 'confirmed_no_data' | 'rejected'
+export type ReviewDecision = 'reopened' | 'accepted' | 'accepted_with_edit' | 'confirmed_no_data' | 'rejected'
 
 export interface WarningItem {
   category: string
@@ -28,6 +28,7 @@ export interface WarningItem {
 }
 
 export interface RunData {
+  lineage?: { parent_run_id: string; targets: unknown[]; inherited_accepted_count: number }
   run_id: string
   status: RunStatus
   config_path: string | null
@@ -101,6 +102,7 @@ export interface RunData {
   proposals_reviewed: number
   warnings: WarningItem[]
   last_export?: {
+    predates_review?: boolean
     exported_at: string
     accepted_changes_count: number
     workbook_path: string
@@ -139,6 +141,7 @@ export interface CreateRunRequest {
 }
 
 export interface RunPreflight {
+  preview?: { rows: Record<string, unknown>[]; columns: string[]; fields: Record<string, unknown>[] }
   config_path: string
   run_mode: 'normal' | 'verify' | 'eval'
   output_dir: string
@@ -153,6 +156,9 @@ export interface RunPreflight {
   scope: {
     table_rows: number | null
     schema_columns: number | null
+    blank_target_cells?: number
+    populated_target_cells?: number
+    matching_status?: string
     pdf_count: number | null
   }
   readiness: {
@@ -235,6 +241,8 @@ export interface EvidenceItem {
 }
 
 export interface DecisionRecord {
+  action_id?: string
+  undo_of?: string
   review_decision_id: string
   run_id: string
   proposal_id: string

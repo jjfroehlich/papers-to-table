@@ -92,6 +92,7 @@ def test_capture_documentation_screenshots(
     species_card.click()
     _focus_primary_pdf_highlight(page)
     page.get_by_role("button", name="Export reviewed workbook").click()
+    page.get_by_role("button", name="Confirm export", exact=True).click()
     expect(page.get_by_text("Export completed at")).to_be_visible()
     page.get_by_role("button", name="Diagnostics").click()
     _capture(page.locator("[data-testid='review-workspace']"), docs_screenshot_dir / "export-diagnostics.png")
