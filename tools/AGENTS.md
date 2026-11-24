@@ -33,7 +33,7 @@ Durable editing and verification rules for coding agents working in this reposit
 4. Do not create new batch/phase frameworks unless explicitly requested.
 5. Keep current implementation status in `../../specs/tasks.md` only.
 6. Do not leave stale and new truths side by side; replace stale statements in the same pass.
-7. If historical notes are useful, place them under `../../specs/archive/`, not in canonical body sections.
+7. Do not append historical notes to canonical body sections; Git history preserves superseded rationale.
 8. If a file accumulates scattered edits, reorganize it in the same pass instead of only appending.
 
 ## Editing rules for tasks

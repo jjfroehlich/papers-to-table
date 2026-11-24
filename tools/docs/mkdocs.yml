@@ -6,11 +6,8 @@ site_dir: ../../site
 docs_dir: ../../docs
 exclude_docs: |
   /README.md
-  /architecture-decisions/**
-  /contracts/**
-  /engineering-lessons/**
-  /implementation-plans/**
-  /research/**
+  /diagrams/refined_svg/README.md
+  /screenshots/refreshing-screenshots.md
 
 theme:
   name: material
@@ -54,9 +51,9 @@ nav:
   - Start:
       - Basics: index.md
   - Getting Started:
+      - Installation: getting-started/installation.md
       - Model Provider (LM Studio): getting-started/lm-studio.md
       - Model Choice: getting-started/model-choice.md
-      - Installation: getting-started/installation.md
       - Prepare Table and Schema: getting-started/prepare-schema.md
       - Configuration: getting-started/configuration.md
       - Preflight And Run Commands: getting-started/preflight-and-run.md

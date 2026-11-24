@@ -4,53 +4,53 @@
   "datasets": {
     "genome_editing_tools": {
       "gold_path": "benchmark_datasets/genome_editing_tools/table_gold.csv",
-      "gold_sha256": "aa24804f6d536187e3cfa55b4d05285ca0669029d35794a42ac695220a752964",
+      "gold_sha256": "f62c48e55bcfbf3325defd1562c99ddf8f55ffa01c0eb9ca7c9d2e386dae6773",
       "replicates": [
         {
           "output_path": "benchmark_datasets/data/20260710_gold_cross_field/rep1/genome_editing_tools_filled.csv",
-          "output_sha256": "f4b80e60f6f2094dd9287631f286ead8eec8b8c5691cd3adc414295ee4cd3e76",
+          "output_sha256": "8a60910b7480947ca628563198192f18ea6a07a08578d9fa7d235bdc7179c18a",
           "replicate_index": 1,
           "seed": 2693405760960383222,
           "seed_sha256": "2560e644f208c8f620e32aed32f28491c2993e40ad74c99d8451079879c0590f",
           "stats": {
-            "changed_cell_count": 50,
-            "derangement_attempt_count": 1,
+            "changed_cell_count": 55,
+            "derangement_attempt_count": 7,
             "empty_target_cell_count": 0,
             "fixed_value_cell_count": 0,
-            "nonempty_target_cell_count": 50,
-            "target_cell_count": 50,
+            "nonempty_target_cell_count": 55,
+            "target_cell_count": 55,
             "unchanged_nonempty_cell_count": 0
           }
         },
         {
           "output_path": "benchmark_datasets/data/20260710_gold_cross_field/rep2/genome_editing_tools_filled.csv",
-          "output_sha256": "bb4eea6a16a8a474082686e168569de64f7b5b771a8426ca9f224caaba2e923a",
+          "output_sha256": "37895e1552d77eaa8a214f6e8c265906e047becfc495b24bb3fd9d72acbed471",
           "replicate_index": 2,
           "seed": 1209588457209138303,
           "seed_sha256": "10c9524b0c5d0c7f5c8b91183f739a634e00936acedcdd515f07b002d7a42a9a",
           "stats": {
-            "changed_cell_count": 50,
-            "derangement_attempt_count": 2,
+            "changed_cell_count": 55,
+            "derangement_attempt_count": 3,
             "empty_target_cell_count": 0,
             "fixed_value_cell_count": 0,
-            "nonempty_target_cell_count": 50,
-            "target_cell_count": 50,
+            "nonempty_target_cell_count": 55,
+            "target_cell_count": 55,
             "unchanged_nonempty_cell_count": 0
           }
         },
         {
           "output_path": "benchmark_datasets/data/20260710_gold_cross_field/rep3/genome_editing_tools_filled.csv",
-          "output_sha256": "56db58c41f07c5537c95d34c000ba8af0b46692a0833ed63fdb28482b6898d8b",
+          "output_sha256": "3be618827d6813d714ef55dff55ed5933396b58b3175a7b52058e380d8772b06",
           "replicate_index": 3,
           "seed": 15002387088280352894,
           "seed_sha256": "d0332f921bdb787e5651678cfb85db1b7708ed205c6a3552ab2158c4f2bac642",
           "stats": {
-            "changed_cell_count": 50,
-            "derangement_attempt_count": 1,
+            "changed_cell_count": 55,
+            "derangement_attempt_count": 10,
             "empty_target_cell_count": 0,
             "fixed_value_cell_count": 0,
-            "nonempty_target_cell_count": 50,
-            "target_cell_count": 50,
+            "nonempty_target_cell_count": 55,
+            "target_cell_count": 55,
             "unchanged_nonempty_cell_count": 0
           }
         }
@@ -61,28 +61,29 @@
         "Best or selected variant",
         "Primary assay system",
         "Max editing efficiency (%)",
-        "Main or best editor architecture",
+        "NCBI BioProject accession",
         "Architecture source figure",
         "Number of bar-chart panels in Figure 3",
-        "DNA extraction or genotyping method",
+        "Commercial gDNA extraction kit",
+        "Experimental off-target editing assayed",
         "Main improvement claim"
       ],
       "template_path": "benchmark_datasets/genome_editing_tools/table_template.csv",
-      "template_sha256": "06475bfce462880d7f510603ee48a17d47f1e1be525855ef23f11c24f533dceb"
+      "template_sha256": "0211829ba4ca04c99ccaa32f6bdde6fd7e546374e015de66084ace21a3f3a2cc"
     },
     "massively_parallel_reporter_assays": {
       "gold_path": "benchmark_datasets/massively_parallel_reporter_assays/table_gold.csv",
-      "gold_sha256": "afa127666e53cbc3890d1baa37f2c2476530421001f3de985798e7de08ff790d",
+      "gold_sha256": "08f3287a8711fbe8c6e6a0d20b919b93ca59c9aa97b399a514bf742dd70bd194",
       "replicates": [
         {
           "output_path": "benchmark_datasets/data/20260710_gold_cross_field/rep1/massively_parallel_reporter_assays_filled.csv",
-          "output_sha256": "0fc4b17b4d337b8f74ea5dadf72412858017f66aed8ca370f787d93285529847",
+          "output_sha256": "3ee299125f2c65d244014f81c239bf034ab055907b2c265cd231e60206c5319d",
           "replicate_index": 1,
           "seed": 1251921642072668779,
           "seed_sha256": "115fb819ba5d7a6b7aec049a6cda949edb269fb57eb6869b33a519ed5b30b8c8",
           "stats": {
             "changed_cell_count": 60,
-            "derangement_attempt_count": 11,
+            "derangement_attempt_count": 18,
             "empty_target_cell_count": 0,
             "fixed_value_cell_count": 0,
             "nonempty_target_cell_count": 60,
@@ -92,7 +93,7 @@
         },
         {
           "output_path": "benchmark_datasets/data/20260710_gold_cross_field/rep2/massively_parallel_reporter_assays_filled.csv",
-          "output_sha256": "e56091b964c62acbbdd711f2383ce59a7363ee1e401cead453e1d7a71a468856",
+          "output_sha256": "72ec27dfda959371976f005bc833252434be1501080ecee519e74d938beeca61",
           "replicate_index": 2,
           "seed": 1949277865578405702,
           "seed_sha256": "1b0d39e41a551f462799acd9f449d1429f6e6020c7ce60b50e07b3318a5c395b",
@@ -108,13 +109,13 @@
         },
         {
           "output_path": "benchmark_datasets/data/20260710_gold_cross_field/rep3/massively_parallel_reporter_assays_filled.csv",
-          "output_sha256": "70a35276a7bc521d9e9c9d9ab2eb684aec41afbcd15ed852b2ad2801604b910b",
+          "output_sha256": "6342855b1b040e5a69646397ed393da7733e8ad911ba45564ab55c38165ad5f5",
           "replicate_index": 3,
           "seed": 6004103151585664758,
           "seed_sha256": "5352dc0159111ef61bf3d3d853c763214838842b7aae0d28c706619257598924",
           "stats": {
             "changed_cell_count": 60,
-            "derangement_attempt_count": 2,
+            "derangement_attempt_count": 11,
             "empty_target_cell_count": 0,
             "fixed_value_cell_count": 0,
             "nonempty_target_cell_count": 60,
@@ -124,35 +125,35 @@
         }
       ],
       "target_columns": [
-        "Synthetic designs",
+        "Library sequence origin",
         "Cloning",
         "Species",
         "Model system",
-        "Episomal vs genomic",
-        "Integration method",
-        "# Variants tested",
-        "length of sequences (bp)",
-        "Where is the BC?",
-        "BC length (bp)",
-        "RNA library",
-        "UMI?"
+        "Reporter delivery context",
+        "Genomic integration vector",
+        "Tested library variants (N)",
+        "Insert sequence length (bp)",
+        "Barcode location",
+        "Barcode length (bp)",
+        "RNA library protocol",
+        "Uses UMI"
       ],
       "template_path": "benchmark_datasets/massively_parallel_reporter_assays/table_template.csv",
-      "template_sha256": "f0a05f90c0db2bcc4a997c3badaaabafeeb9f5e211bd04850df278d159aa1b0d"
+      "template_sha256": "09961cea74189855baf0ba96940555d66c843e3818d8166b84a6a4037a3d0f95"
     },
     "spatial_transcriptomics": {
       "gold_path": "benchmark_datasets/spatial_transcriptomics/table_gold.csv",
-      "gold_sha256": "7cbbe1ec87d55b63b81b918abb88302cfe4e9f037f73ebd8d84fb5217755647a",
+      "gold_sha256": "a3c1c97a5387e9840d12d5e3a2933fa956908f8c07f13a4e11c4d47d185742b4",
       "replicates": [
         {
           "output_path": "benchmark_datasets/data/20260710_gold_cross_field/rep1/spatial_transcriptomics_filled.csv",
-          "output_sha256": "ce5493e9e72fb015ada76d822f70bc3e55f7b9cda3a0fe170f7e364f61871e7f",
+          "output_sha256": "8564597dc9b197598857a4c6700ef0a8937698816712431a0d9faa2251d72aef",
           "replicate_index": 1,
           "seed": 5558284634391456085,
           "seed_sha256": "4d22fe6d096a29554f639986361d57c2798fe945389191ee0888b5ce3a3e58c8",
           "stats": {
             "changed_cell_count": 55,
-            "derangement_attempt_count": 3,
+            "derangement_attempt_count": 7,
             "empty_target_cell_count": 0,
             "fixed_value_cell_count": 0,
             "nonempty_target_cell_count": 55,
@@ -162,7 +163,7 @@
         },
         {
           "output_path": "benchmark_datasets/data/20260710_gold_cross_field/rep2/spatial_transcriptomics_filled.csv",
-          "output_sha256": "08fb6f0cdf1bbb2921f9a0fec15e70773537747d44148a98a1d6b210c8cbfe45",
+          "output_sha256": "d0ac1ea46590e2f287c065f3d664caee0107202d3f47ffbf4ad0a03874e134ec",
           "replicate_index": 2,
           "seed": 16869480869461018535,
           "seed_sha256": "ea1c6f78f178c7a71d9e98eacab33f16877b8bfd9a993b1142f380021d59b3a0",
@@ -178,13 +179,13 @@
         },
         {
           "output_path": "benchmark_datasets/data/20260710_gold_cross_field/rep3/spatial_transcriptomics_filled.csv",
-          "output_sha256": "6a4b27e4d95a1ab709e40eccfa7cb52d9572d108f3f09753b99a72bbd1452e30",
+          "output_sha256": "d00b280d2812a5298000ad174234eed1706bef200821d2e91a9c09cc2b934995",
           "replicate_index": 3,
           "seed": 11708287669612005560,
           "seed_sha256": "a27c319a334f48b84ce2d12fbee4cf6a27675acaffed8f65b40321f060f48198",
           "stats": {
             "changed_cell_count": 55,
-            "derangement_attempt_count": 8,
+            "derangement_attempt_count": 31,
             "empty_target_cell_count": 0,
             "fixed_value_cell_count": 0,
             "nonempty_target_cell_count": 55,
@@ -194,20 +195,20 @@
         }
       ],
       "target_columns": [
-        "Authors",
         "Spatial platform or method",
         "Species",
         "Tissue or disease context",
-        "Section type",
+        "Illumina sequencing platform",
         "Section thickness (micrometer)",
         "Spatial resolution (micrometer)",
+        "Deposited GEO accession",
+        "Uses UMI",
         "Main analysis output",
         "Key spatial domain or cell-type finding",
-        "Representative spatial figure",
         "Number of UMAP plot panels in Figure 1"
       ],
       "template_path": "benchmark_datasets/spatial_transcriptomics/table_template.csv",
-      "template_sha256": "e3d10a191e530d37c256631f115be91669686cdf11662297caab21a9b432ba94"
+      "template_sha256": "d765aef39bdf942704c8ed3474ed6cfdab3666037725ee6748c5cd1e7a042732"
     }
   },
   "description": "Whole non-empty gold values are reassigned across target rows and columns within each dataset. The generator requires a value-level derangement, so no non-empty target cell retains its original rendered value. This intentionally mixes field types and is a strong score-floor control.",

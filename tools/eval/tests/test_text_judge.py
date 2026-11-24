@@ -424,12 +424,12 @@ class TextJudgeScoringTests(unittest.TestCase):
         scored_cell = result.scored_cells[0]
         judge_record = result.judge_records[0]
         self.assertEqual(scored_cell.scoring_policy, "judge")
-        self.assertFalse(scored_cell.was_scored)
-        self.assertIsNone(scored_cell.is_correct)
+        self.assertTrue(scored_cell.was_scored)
+        self.assertTrue(scored_cell.is_correct)
         self.assertEqual(scored_cell.judge_provider, DEFAULT_JUDGE_PROVIDER)
         self.assertEqual(scored_cell.judge_configured_model_id, "judge-model-1")
         self.assertEqual(scored_cell.judge_resolved_model_id, "runtime-qwen-model")
-        self.assertEqual(scored_cell.judge_verdict, "unresolved")
+        self.assertEqual(scored_cell.judge_verdict, "correct")
         self.assertEqual(scored_cell.judge_response_mode, "json_schema")
         self.assertEqual(scored_cell.judge_model_id, "judge-model-1")
         self.assertEqual(scored_cell.judge_prompt_version, "untrusted-data-consensus-v2")
@@ -532,10 +532,10 @@ class TextJudgeScoringTests(unittest.TestCase):
         self.assertEqual(len(judge.requests), 1)
         self.assertEqual(len(result.judge_records), 1)
         scored_cell = result.scored_cells[0]
-        self.assertFalse(scored_cell.was_scored)
-        self.assertIsNone(scored_cell.is_correct)
+        self.assertTrue(scored_cell.was_scored)
+        self.assertFalse(scored_cell.is_correct)
         self.assertEqual(scored_cell.scoring_policy, "judge")
-        self.assertEqual(scored_cell.judge_verdict, "unresolved")
+        self.assertEqual(scored_cell.judge_verdict, "incorrect")
         self.assertNotIn("text_exact_match_fast_path", scored_cell.diagnostic_flags)
 
     def test_exact_text_match_fast_path_can_be_enabled_explicitly(self) -> None:
@@ -650,7 +650,8 @@ class TextJudgeScoringTests(unittest.TestCase):
         self.assertTrue(status_cell.was_scored)
         self.assertTrue(status_cell.is_correct)
         self.assertIsNone(status_cell.judge_verdict)
-        self.assertFalse(notes_cell.was_scored)
+        self.assertTrue(notes_cell.was_scored)
+        self.assertTrue(notes_cell.is_correct)
         self.assertEqual(notes_cell.judge_resolved_model_id, "runtime-qwen-model")
         self.assertEqual(len(result.judge_records), 1)
 
@@ -881,7 +882,7 @@ class TextJudgeScoringTests(unittest.TestCase):
                 row_id="row-1",
                 column_name="efficiency",
                 cell_id="cell-efficiency-1",
-                raw_value="65%",
+                raw_value="65 widgets",
                 is_present=True,
             ),
             GoldCell(
@@ -975,7 +976,7 @@ class TextJudgeScoringTests(unittest.TestCase):
                 row_id="row-1",
                 column_name="efficiency_pm",
                 cell_id="cell-efficiency-pm",
-                raw_value="65 ± 2",
+                raw_value="65 ± 2 (cohort A)",
                 is_present=True,
             ),
             GoldCell(

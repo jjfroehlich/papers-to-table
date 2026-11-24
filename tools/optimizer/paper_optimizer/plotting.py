@@ -14,8 +14,15 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
+from .publication_plots import PUBLICATION_STYLE, apply_publication_axes_style
+
 
 BOUNDED_CORRECTNESS_METRICS = {"content_correctness", "correctness"}
+
+
+def _apply_report_axes_style(ax: Any | None = None) -> None:
+    target = ax if ax is not None else plt.gca()
+    apply_publication_axes_style(target)
 
 
 def _safe_float(value: Any) -> float | None:
@@ -36,7 +43,7 @@ def _annotate_boxplot_means(
     data: Sequence[Sequence[float]],
     *,
     formatter: Callable[[float], str] | None = None,
-    color: str = "#166534",
+    color: str = PUBLICATION_STYLE["ink"],
     positions: Sequence[float] | None = None,
 ) -> None:
     """Direct-label each boxplot mean above its highest visible observation."""
@@ -235,9 +242,12 @@ def _write_category_plot(
     _write_plot_csv(plots_dir / f"{filename_prefix}.csv", rows)
     labels = [str(row[category_key]) for row in rows]
     values = [float(row["best_primary_score"]) if row["best_primary_score"] is not None else 0.0 for row in rows]
-    colors = ["tab:blue" if row["best_primary_score"] is not None else "lightgray" for row in rows]
-    plt.figure(figsize=(8, 4))
-    bars = plt.bar(labels, values, color=colors)
+    colors = [
+        PUBLICATION_STYLE["local_bar_fill"] if row["best_primary_score"] is not None else PUBLICATION_STYLE["commercial_bar_fill"]
+        for row in rows
+    ]
+    plt.figure(figsize=(8, 4.4))
+    bars = plt.bar(labels, values, color=colors, edgecolor=PUBLICATION_STYLE["ink"], linewidth=0.9)
     for bar, row in zip(bars, rows):
         if row["best_primary_score"] is None:
             plt.text(
@@ -247,10 +257,12 @@ def _write_category_plot(
                 ha="center",
                 va="bottom",
                 fontsize=8,
+                color=PUBLICATION_STYLE["ink"],
             )
     plt.xticks(rotation=45, ha="right")
     plt.ylabel("primary_score")
     plt.title(f"{title} (NA = unscored)")
+    _apply_report_axes_style()
     plt.tight_layout()
     _save_plot(plots_dir / f"{filename_prefix}.png")
     plt.close()
@@ -294,14 +306,15 @@ def _write_bar_plot(
 ) -> None:
     if not labels:
         return
-    plt.figure(figsize=(max(7, len(labels) * 0.9), 4))
+    plt.figure(figsize=(max(7, len(labels) * 0.9), 4.4))
     xs = list(range(len(labels)))
-    plt.bar(xs, values, color="tab:blue")
+    plt.bar(xs, values, color=PUBLICATION_STYLE["local_bar_fill"], edgecolor=PUBLICATION_STYLE["ink"], linewidth=0.9)
     if error_values is not None and any(value > 0 for value in error_values):
-        plt.errorbar(xs, values, yerr=error_values, fmt="none", ecolor="#1f2d2f", elinewidth=1.1, capsize=4)
+        plt.errorbar(xs, values, yerr=error_values, fmt="none", ecolor=PUBLICATION_STYLE["ink"], elinewidth=1.1, capsize=4)
     plt.xticks(xs, labels, rotation=rotation, ha="right")
     plt.ylabel(ylabel)
     plt.title(title)
+    _apply_report_axes_style()
     plt.tight_layout()
     _save_plot(path)
     plt.close()
@@ -519,7 +532,12 @@ def generate_compare_plots(experiment_dir: Path, primary_metric: str) -> None:
         label = candidate_labels.get(candidate_id, candidate_id or "unknown")
         x_labels.append(label)
         y_values.append(score if score is not None else 0.0)
-        bar_colors.append("tab:blue" if score is not None else "lightgray")
+        if score is None:
+            bar_colors.append(PUBLICATION_STYLE["commercial_bar_fill"])
+        elif _is_external_control(row):
+            bar_colors.append(PUBLICATION_STYLE["commercial_bar_fill"])
+        else:
+            bar_colors.append(PUBLICATION_STYLE["local_bar_fill"])
         grouped.append(
             {
                 "candidate_id": candidate_id,
@@ -535,8 +553,8 @@ def generate_compare_plots(experiment_dir: Path, primary_metric: str) -> None:
 
     _write_plot_csv(plots_dir / "compare_primary_by_candidate.csv", grouped)
     if x_labels and y_values:
-        plt.figure(figsize=(10, 4))
-        bars = plt.bar(x_labels, y_values, color=bar_colors)
+        plt.figure(figsize=(10, 4.5))
+        bars = plt.bar(x_labels, y_values, color=bar_colors, edgecolor=PUBLICATION_STYLE["ink"], linewidth=0.9)
         for bar, row in zip(bars, grouped):
             if not row["score_available"]:
                 plt.text(
@@ -546,8 +564,10 @@ def generate_compare_plots(experiment_dir: Path, primary_metric: str) -> None:
                     ha="center",
                     va="bottom",
                     fontsize=8,
+                    color=PUBLICATION_STYLE["ink"],
                 )
         plt.xticks(rotation=45, ha="right")
+        _apply_report_axes_style()
         plt.tight_layout()
         plt.title("Primary metric by candidate (NA = unscored)")
         plt.ylabel(primary_metric)
@@ -692,25 +712,41 @@ def generate_compare_plots(experiment_dir: Path, primary_metric: str) -> None:
     _write_plot_csv(plots_dir / "compare_null_failure_trends.csv", trend_rows)
 
     if xs_runtime and ys_runtime:
-        plt.figure(figsize=(7.5, 4.8))
-        plt.scatter(xs_runtime, ys_runtime, color="tab:blue", edgecolors="white", linewidths=0.7, s=42)
+        plt.figure(figsize=(7.8, 5.0))
+        plt.scatter(
+            xs_runtime,
+            ys_runtime,
+            color=PUBLICATION_STYLE["local_scatter_fill"],
+            edgecolors=PUBLICATION_STYLE["local_scatter_edge"],
+            linewidths=1.0,
+            s=84,
+        )
         _annotate_points(xs_runtime, ys_runtime, labels_runtime)
-        plt.xlabel("runtime_minutes")
+        plt.xlabel("Runtime (minutes)")
         plt.ylabel(primary_metric)
         plt.title("Correctness vs runtime")
+        _apply_report_axes_style()
         plt.margins(x=0.18, y=0.14)
         plt.tight_layout()
         _save_plot(plots_dir / "compare_correctness_vs_runtime.png")
         plt.close()
 
     if xs_evidence and ys_evidence:
-        plt.figure(figsize=(7.5, 4.8))
-        plt.scatter(xs_evidence, ys_evidence, color="tab:blue", edgecolors="white", linewidths=0.7, s=42)
+        plt.figure(figsize=(7.8, 5.0))
+        plt.scatter(
+            xs_evidence,
+            ys_evidence,
+            color=PUBLICATION_STYLE["local_scatter_fill"],
+            edgecolors=PUBLICATION_STYLE["local_scatter_edge"],
+            linewidths=1.0,
+            s=84,
+        )
         _annotate_points(xs_evidence, ys_evidence, labels_evidence)
         evidence_label = scatter_rows_evidence[0].get("evidence_metric_name") or "evidence_metric"
         plt.xlabel(str(evidence_label))
         plt.ylabel(primary_metric)
         plt.title("Correctness vs evidence quality")
+        _apply_report_axes_style()
         plt.margins(x=0.18, y=0.14)
         plt.tight_layout()
         _save_plot(plots_dir / "compare_correctness_vs_evidence.png")
@@ -878,40 +914,73 @@ def generate_suite_plots(experiment_dir: Path, primary_metric: str) -> None:
             labels = [_candidate_axis_label(candidate_id, grouped_labels.get(candidate_id, candidate_id)) for candidate_id in ordered_ids]
             labels = [_short_plot_label(label, max_len=42) for label in labels]
             _, ax = plt.subplots(figsize=(max(9, len(labels) * 1.35), 6.2))
-            ax.boxplot(
+            box = ax.boxplot(
                 data,
                 tick_labels=labels,
                 showmeans=True,
                 meanline=True,
                 showfliers=False,
                 patch_artist=True,
-                medianprops={"color": "tab:orange", "linewidth": 1.6},
-                meanprops={"color": "tab:green", "linestyle": "-", "linewidth": 1.6},
+                medianprops={"color": PUBLICATION_STYLE["local_median"], "linewidth": 1.5},
+                meanprops={"color": PUBLICATION_STYLE["ink"], "linestyle": "-", "linewidth": 2.2},
+                whiskerprops={"color": PUBLICATION_STYLE["local_whisker"], "linewidth": 1.1},
+                capprops={"color": PUBLICATION_STYLE["local_whisker"], "linewidth": 1.1},
             )
+            for candidate_id, patch in zip(ordered_ids, box["boxes"], strict=True):
+                is_ext = candidate_id.startswith("ext_") or candidate_id.startswith("external_")
+                patch.set_facecolor(
+                    PUBLICATION_STYLE["commercial_box_fill"] if is_ext else PUBLICATION_STYLE["local_box_fill"]
+                )
+                patch.set_edgecolor(
+                    PUBLICATION_STYLE["commercial_box_edge"] if is_ext else PUBLICATION_STYLE["local_box_edge"]
+                )
+                patch.set_alpha(0.68)
             for x_index, values_for_candidate in enumerate(data, start=1):
                 count = len(values_for_candidate)
                 offsets = [0.0] if count == 1 else [(-0.18 + (0.36 * i / (count - 1))) for i in range(count)]
                 ax.scatter(
                     [x_index + offset for offset in offsets],
                     values_for_candidate,
-                    color="#1f2d2f",
-                    s=24,
-                    alpha=0.78,
+                    color=PUBLICATION_STYLE["replicate_dot"],
+                    s=20,
+                    alpha=0.62,
+                    linewidths=0,
                     zorder=3,
                 )
             ax.tick_params(axis="x", labelrotation=35)
             for tick in ax.get_xticklabels():
                 tick.set_ha("right")
+            distinct_benchmarks = {str(r.get("benchmark_id") or "").strip() for r in distribution_rows if r.get("benchmark_id")}
+            distinct_replicates = {str(r.get("replicate_index") or "").strip() for r in distribution_rows if r.get("replicate_index")}
+            if len(distinct_benchmarks) > 1 and len(distinct_replicates) <= 1:
+                point_label = "benchmark"
+                dist_title = "Benchmark score distribution by model"
+            elif len(distinct_benchmarks) > 1 and len(distinct_replicates) > 1:
+                point_label = "benchmark \u00d7 replicate"
+                dist_title = "Benchmark \u00d7 replicate score distribution by model"
+            else:
+                point_label = "replicate"
+                dist_title = "Replicate score distribution by model"
             ax.set_ylabel(primary_metric)
-            ax.set_title("Replicate score distribution by model")
+            ax.set_title(dist_title)
             if _is_bounded_correctness_metric(primary_metric):
                 ax.set_ylim(bottom=0)
-            _annotate_boxplot_means(ax, data)
+            _annotate_boxplot_means(ax, data, color=PUBLICATION_STYLE["ink"])
+            _apply_report_axes_style(ax)
             ax.legend(
                 handles=[
-                    Line2D([0], [0], color="tab:orange", linewidth=1.6, label="median"),
-                    Line2D([0], [0], color="tab:green", linewidth=1.6, label="mean"),
-                    Line2D([0], [0], marker="o", color="none", markerfacecolor="#1f2d2f", markeredgecolor="#1f2d2f", markersize=5, label="replicate"),
+                    Line2D([0], [0], color=PUBLICATION_STYLE["ink"], linewidth=2.2, label="mean"),
+                    Line2D([0], [0], color=PUBLICATION_STYLE["local_median"], linewidth=1.5, label="median"),
+                    Line2D(
+                        [0],
+                        [0],
+                        marker="o",
+                        color="none",
+                        markerfacecolor=PUBLICATION_STYLE["replicate_dot"],
+                        markeredgecolor=PUBLICATION_STYLE["replicate_dot"],
+                        markersize=5,
+                        label=point_label,
+                    ),
                 ],
                 loc="best",
                 frameon=False,

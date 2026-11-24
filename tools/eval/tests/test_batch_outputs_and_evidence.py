@@ -77,10 +77,95 @@ class EvidenceValidationTests(unittest.TestCase):
         self.assertFalse(result.anchor_valid)
         self.assertFalse(result.evidence_present_but_unvalidated)
 
-    def _evidence_item(self, *, page: int, quote_text: str) -> object:
+    def test_figure_derived_evidence_validates_by_visual_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            run_dir = Path(temp_dir)
+            crop = run_dir / "parsed" / "paper_a" / "figures" / "fig1.png"
+            crop.parent.mkdir(parents=True, exist_ok=True)
+            crop.write_bytes(b"png")
+
+            result = validate_evidence_anchors(
+                [
+                    self._evidence_item(
+                        page=4,
+                        quote_text="Bar graph summarizing editing efficiencies across constructs.",
+                        raw={
+                            "is_figure_derived": True,
+                            "source_type": "visual_interpretation_figure_evidence",
+                            "figure_ref": "paper_a_fig1",
+                            "crop_path": "parsed/paper_a/figures/fig1.png",
+                            "caption_text": "Figure 1. Prime editing efficiency.",
+                        },
+                    )
+                ],
+                page_text_by_page={4: "Unrelated OCR body text."},
+                page_count=10,
+                run_dir=run_dir,
+            )
+
+            self.assertEqual(result.outcome, "anchor_valid")
+            self.assertTrue(result.anchor_valid)
+            self.assertEqual(result.diagnostics["reason_counts"], {"figure_provenance_located": 1})
+
+    def test_figure_derived_evidence_rejects_placeholder_without_caption_and_missing_asset(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            run_dir = Path(temp_dir)
+            placeholder_res = validate_evidence_anchors(
+                [
+                    self._evidence_item(
+                        page=4,
+                        quote_text="Not applicable",
+                        raw={
+                            "is_figure_derived": True,
+                            "figure_ref": "paper_a_fig1",
+                            "caption_text": "",
+                        },
+                    )
+                ],
+                run_dir=run_dir,
+            )
+            self.assertEqual(placeholder_res.outcome, "anchor_invalid")
+            self.assertEqual(placeholder_res.diagnostics["reason_counts"], {"placeholder_figure_quote": 1})
+
+            missing_asset_res = validate_evidence_anchors(
+                [
+                    self._evidence_item(
+                        page=4,
+                        quote_text="Bar chart of efficiency.",
+                        raw={
+                            "is_figure_derived": True,
+                            "figure_ref": "paper_a_fig1",
+                            "crop_path": "parsed/paper_a/figures/missing.png",
+                        },
+                    )
+                ],
+                run_dir=run_dir,
+            )
+            self.assertEqual(missing_asset_res.outcome, "evidence_present_but_unvalidated")
+            self.assertEqual(missing_asset_res.diagnostics["reason_counts"], {"missing_figure_asset": 1})
+
+    def test_multi_pdf_page_text_lookup_isolates_same_page_numbers(self) -> None:
+        result = validate_evidence_anchors(
+            [
+                self._evidence_item(
+                    page=2,
+                    quote_text="Cohort A enrolled 142 patients",
+                    raw={"pdf_id": "paper_a"},
+                )
+            ],
+            page_text_by_page={2: "Paper B page 2 completely different text."},
+            page_text_by_pdf={
+                "paper_a": {2: "Methods: Cohort A enrolled 142 patients in spring."},
+                "paper_b": {2: "Paper B page 2 completely different text."},
+            },
+        )
+        self.assertEqual(result.outcome, "anchor_valid")
+        self.assertTrue(result.anchor_valid)
+
+    def _evidence_item(self, *, page: int, quote_text: str, raw: dict | None = None) -> object:
         from paper_eval.contracts import EvidenceItem
 
-        return EvidenceItem(page=page, quote_text=quote_text)
+        return EvidenceItem(page=page, quote_text=quote_text, raw=raw or {})
 
 
 class BatchEvaluationTests(unittest.TestCase):

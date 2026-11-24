@@ -6,12 +6,14 @@ from pathlib import Path
 
 from .benchmarks import load_benchmarks
 from .bundle import build_candidate_from_dict
+from .diff import compare_runs, format_diff_markdown
 from .overnight import generate_overnight_report
 from .proposal_tables import write_proposal_tables
+from .publication_plots import render_docs_plot_pack
 from .results import ResultsWriter
 from .settings import load_config
 from .study import evaluate_candidate_suite, run_compare_mode, summarize
-from .utils import read_json
+from .utils import read_json, write_json
 from .validation import validate_preflight
 
 
@@ -44,6 +46,36 @@ def _build_parser() -> argparse.ArgumentParser:
 
     overnight_cmd = sub.add_parser("overnight-report", help="Build a combined overnight aggregate table and report")
     overnight_cmd.add_argument("--manifest", type=Path, required=True)
+
+    docs_plots_cmd = sub.add_parser(
+        "docs-plots",
+        help="Generate publication-grade documentation plots (PNG + SVG) aligned with the repo visual style",
+    )
+    docs_plots_cmd.add_argument("--experiment", type=Path, required=True, help="Optimizer experiment directory")
+    docs_plots_cmd.add_argument("--out", type=Path, required=True, help="Output directory for publication figures")
+    docs_plots_cmd.add_argument("--spec", type=Path, help="Optional JSON spec for custom groups, external agents, or labels")
+    docs_plots_cmd.add_argument("--formats", default="png,svg", help="Comma-separated formats (png,svg,jpg,pdf)")
+    docs_plots_cmd.add_argument("--primary-metric", default="content_correctness", help="Primary metric column suffix")
+    docs_plots_cmd.add_argument("--prefix", help="Optional filename prefix for generated figures")
+
+    diff_cmd = sub.add_parser(
+        "diff",
+        help="Compute a paired cell-by-cell and guardrail diff between a baseline run and a candidate run",
+    )
+    diff_cmd.add_argument("--baseline", type=Path, required=True, help="Baseline optimizer experiment or eval directory")
+    diff_cmd.add_argument("--candidate", type=Path, required=True, help="Candidate optimizer experiment or eval directory")
+    diff_cmd.add_argument("--baseline-candidate", help="Candidate ID inside baseline experiment when multiple exist")
+    diff_cmd.add_argument("--candidate-id", help="Candidate ID inside candidate experiment when multiple exist")
+    diff_cmd.add_argument("--replicate", type=int, default=1, help="Replicate index to compare (default: 1)")
+    diff_cmd.add_argument("--benchmarks", help="Optional comma-separated benchmark IDs to restrict comparison")
+    diff_cmd.add_argument("--min-net-wins", type=int, default=1, help="Minimum net cell wins (wins - losses) to emit keep")
+    diff_cmd.add_argument("--min-evidence-grounding", type=float, default=0.85, help="Minimum evidence_grounding_precision floor")
+    diff_cmd.add_argument("--max-evidence-drop", type=float, default=0.02, help="Maximum allowed evidence grounding drop")
+    diff_cmd.add_argument("--max-not-found-f1-drop", type=float, default=0.03, help="Maximum allowed NOT_FOUND F1 drop")
+    diff_cmd.add_argument("--max-far-increase", type=float, default=0.03, help="Maximum allowed false-answer-rate increase on NOT_FOUND")
+    diff_cmd.add_argument("--format", choices=("markdown", "json"), default="markdown", help="Stdout report format")
+    diff_cmd.add_argument("--out", type=Path, help="Optional path to write full diff JSON")
+    diff_cmd.add_argument("--markdown", type=Path, help="Optional path to write markdown summary")
 
     return parser
 
@@ -130,6 +162,45 @@ def _cmd_proposal_tables(args: argparse.Namespace) -> None:
     print(json.dumps(manifest, sort_keys=True))
 
 
+def _cmd_docs_plots(args: argparse.Namespace) -> None:
+    manifest = render_docs_plot_pack(
+        args.experiment,
+        args.out,
+        spec_path=args.spec,
+        formats=args.formats,
+        primary_metric=args.primary_metric,
+        prefix=args.prefix,
+    )
+    print(json.dumps(manifest, sort_keys=True))
+
+
+def _cmd_diff(args: argparse.Namespace) -> None:
+    benchmarks = [b.strip() for b in args.benchmarks.split(",") if b.strip()] if args.benchmarks else None
+    report = compare_runs(
+        args.baseline,
+        args.candidate,
+        baseline_candidate_id=args.baseline_candidate,
+        candidate_id=args.candidate_id,
+        replicate_index=args.replicate,
+        benchmarks=benchmarks,
+        min_net_wins=args.min_net_wins,
+        min_evidence_grounding=args.min_evidence_grounding,
+        max_evidence_grounding_drop=args.max_evidence_drop,
+        max_not_found_f1_drop=args.max_not_found_f1_drop,
+        max_far_increase=args.max_far_increase,
+    )
+    if args.out is not None:
+        write_json(args.out, report)
+    markdown_text = format_diff_markdown(report)
+    if args.markdown is not None:
+        args.markdown.parent.mkdir(parents=True, exist_ok=True)
+        args.markdown.write_text(markdown_text, encoding="utf-8")
+    if args.format == "json":
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        print(markdown_text, end="")
+
+
 def main() -> None:
     parser = _build_parser()
     args = parser.parse_args()
@@ -146,6 +217,10 @@ def main() -> None:
         _cmd_overnight_report(args)
     elif args.command == "proposal-tables":
         _cmd_proposal_tables(args)
+    elif args.command == "docs-plots":
+        _cmd_docs_plots(args)
+    elif args.command == "diff":
+        _cmd_diff(args)
     else:
         parser.error("Unknown command")
 

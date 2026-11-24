@@ -168,7 +168,6 @@ summary = {
     "gold_source": str(gold_path.resolve()),
     "gold_sheet": None,
     "metrics": {
-        "scoring_policy_version": "two-distinct-judges-v2",
         "unresolved_judge_cell_count": 0,
         "structured_accuracy": structured_accuracy,
         "correct_and_anchored_rate": structured_accuracy - 0.05,

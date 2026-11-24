@@ -1,0 +1,131 @@
+{
+  "excluded_columns": [
+    "row_id",
+    "row_index",
+    "Title",
+    "Authors",
+    "Publication Year",
+    "DOI"
+  ],
+  "columns": {
+    "Country": {
+      "field_type": "categorical",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "Brazil",
+        "Belgium",
+        "Turkey",
+        "Netherlands",
+        "China",
+        "Italy",
+        "Japan",
+        "Germany",
+        "UK",
+        "USA"
+      ],
+      "aliases": {
+        "The Netherlands": "Netherlands",
+        "Türkiye": "Turkey",
+        "Turkiye": "Turkey",
+        "People's Republic of China": "China",
+        "PRC": "China"
+      }
+    },
+    "Study design": {
+      "field_type": "categorical",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "Retrospective",
+        "Prospective",
+        "Mixed"
+      ],
+      "aliases": {
+        "retrospective cohort": "Retrospective",
+        "retrospective multicenter": "Retrospective",
+        "retrospective single-center": "Retrospective",
+        "retrospective single-center study": "Retrospective"
+      }
+    },
+    "Total patients (N)": {
+      "field_type": "number",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.0,
+        "rel_tol": 0.0
+      }
+    },
+    "CT classification scheme": {
+      "field_type": "categorical",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "RSNA",
+        "CO-RADS",
+        "BSTI"
+      ],
+      "aliases": {
+        "CORADS": "CO-RADS",
+        "COVID-19 Reporting and Data System": "CO-RADS",
+        "CO-RADS and CTIS": "CO-RADS",
+        "RSNA consensus": "RSNA"
+      }
+    },
+    "Male patients (%)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.6,
+        "rel_tol": 0.0
+      }
+    },
+    "Mean or median age (years)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.5,
+        "rel_tol": 0.0
+      }
+    },
+    "RT-PCR positive patients (N)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.0,
+        "rel_tol": 0.0
+      }
+    },
+    "RT-PCR COVID-19 prevalence (%)": {
+      "field_type": "number",
+      "complexity_tier": "L3",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.8,
+        "rel_tol": 0.0
+      }
+    },
+    "CT slice thickness (mm)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.1,
+        "rel_tol": 0.0
+      }
+    },
+    "Inter-observer kappa (CT scheme)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.01,
+        "rel_tol": 0.0
+      }
+    }
+  }
+}

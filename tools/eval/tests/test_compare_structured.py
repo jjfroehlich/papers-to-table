@@ -32,11 +32,18 @@ class CompareStructuredTests(unittest.TestCase):
         self.assertTrue(result.is_correct)
 
     def test_compare_numeric_reports_parse_and_format_diagnostics(self) -> None:
-        result = compare_numeric("65%", "65", tolerance=NumericTolerance())
+        pct_ok = compare_numeric("65%", "65", tolerance=NumericTolerance())
+        self.assertTrue(pct_ok.is_correct)
+        self.assertTrue(pct_ok.diagnostics["gold_numeric_format"]["has_percent"])
+
+        result = compare_numeric("65 widgets", "65", tolerance=NumericTolerance())
         self.assertFalse(result.is_correct)
         self.assertFalse(result.diagnostics["numeric_parse_success"])
-        self.assertTrue(result.diagnostics["gold_numeric_format"]["has_percent"])
+        self.assertTrue(result.diagnostics["gold_numeric_format"]["has_unit"])
         self.assertTrue(result.diagnostics["gold_numeric_format"]["has_numeric_token"])
+
+        with_declared_unit = compare_numeric("65 widgets", "65", tolerance=NumericTolerance(), unit="widgets")
+        self.assertTrue(with_declared_unit.is_correct)
 
     def test_compare_categorical_reports_alias_gap_and_list_like_values(self) -> None:
         result = compare_categorical(

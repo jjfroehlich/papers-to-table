@@ -1,0 +1,62 @@
+{
+  "dataset": "electrochemical_energy_storage",
+  "errors": [],
+  "warnings": [],
+  "row_count": 8,
+  "explicit_scope_columns": [
+    "Target Electrode or Cell System",
+    "Target Claim"
+  ],
+  "target_columns": [
+    "Storage chemistry",
+    "Featured component role",
+    "BET specific surface area (m2/g)",
+    "Initial Coulombic efficiency (%)",
+    "Reversible specific capacity (mAh/g)",
+    "Long-term cycling cycle count (N)",
+    "Capacity retention after long-term cycling (%)",
+    "Long-term cycling figure",
+    "Full-cell or pouch-cell prototype tested",
+    "Target claim verdict",
+    "Key electrochemical mechanism"
+  ],
+  "eligible_cell_count": 88,
+  "pdf_count": 8,
+  "matched_rows": 8,
+  "total_target_cells": 88,
+  "not_found_cells": 13,
+  "not_found_rate": 0.1477,
+  "complexity_tier_counts": {
+    "L1": 16,
+    "L2": 48,
+    "L3": 8,
+    "L4a": 8,
+    "L4b": 8
+  },
+  "grading_mode_counts": {
+    "deterministic": 80,
+    "atomic_checklist": 8
+  },
+  "low_match_cells": [],
+  "positive_gold_control": {
+    "content_correctness": 1.0,
+    "selective_precision": 1.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 88
+  },
+  "negative_control_within_paper_distractor": {
+    "content_correctness": 0.1625,
+    "selective_precision": 0.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 80
+  },
+  "negative_control_numeric_perturbation": {
+    "content_correctness": 0.5625,
+    "selective_precision": 0.47761194029850745,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 80
+  }
+}

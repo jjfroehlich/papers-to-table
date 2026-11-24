@@ -11,13 +11,35 @@ _BOOLEAN_FALSE = {"false", "no", "absent", "negative", "0"}
 _CLEAR_BOOLEAN_TRUE = {"true", "yes", "present", "positive"}
 _CLEAR_BOOLEAN_FALSE = {"false", "no", "absent", "negative"}
 _MULTISPACE_RE = re.compile(r"\s+")
-_PUNCT_RE = re.compile(r"[^0-9a-z]+")
-_APPROX_PREFIX_RE = re.compile(r"^(~|≈|about\b|approx(?:\.|imately)?\b)")
+_PUNCT_RE = re.compile(r"[^\w]+", re.UNICODE)
+_APPROX_PREFIX_RE = re.compile(r"^(?:~|≈|(?:about|approx\.?|approximately|ca\.?)\s+)", re.IGNORECASE)
 _NUMBER_RE = r"[-+]?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?"
 _RANGE_RE = re.compile(
-    rf"^\s*(?P<left>{_NUMBER_RE})\s*(?:to|-|–|—)\s*(?P<right>{_NUMBER_RE})\s*$"
+    rf"^\s*(?P<left>{_NUMBER_RE})\s*(?:to|-|–|—)\s*(?P<right>{_NUMBER_RE})\s*$",
+    re.IGNORECASE,
 )
 _NUMERIC_RE = re.compile(rf"^\s*(?P<value>{_NUMBER_RE})\s*$")
+_PLUS_MINUS_SCALAR_RE = re.compile(
+    rf"^\s*(?P<value>{_NUMBER_RE})\s*(?:±|\+/-)\s*(?P<spread>{_NUMBER_RE})\s*$"
+)
+_SCALE_WORD_RE = re.compile(
+    rf"^\s*(?P<value>{_NUMBER_RE})\s*(?P<scale>thousand|million|billion)\s*$",
+    re.IGNORECASE,
+)
+_LABELED_DISPERSION_PAREN_RE = re.compile(
+    r"\s*\(\s*(?:iqr|sd|se|sem|95%\s*ci|ci|range)\b[^)]*\)\s*$",
+    re.IGNORECASE,
+)
+_KNOWN_UNIT_SUFFIX_RE = re.compile(
+    r"\s*(?:wt\s*%|at\.?\s*%|%|mm|µm|μm|um|nm|cm|km|bp|kb|mb|"
+    r"years?|yrs?|days?|hours?|hrs?|mins?|minutes?|sec|seconds?|"
+    r"cells?|patients?|participants?|subjects?|individuals?|species|cycles?|"
+    r"mpa|gpa|kpa|hv|mah\s*/\s*g|mah\s*g\s*[-−]1|a\s*/\s*g|a\s*g\s*[-−]1|"
+    r"wh\s*/\s*kg|w\s*/\s*kg|m2\s*/\s*g|m²\s*/\s*g|g\s*/\s*cm3|g\s*/\s*cm³|"
+    r"°\s*c|deg\s*c)\s*$",
+    re.IGNORECASE,
+)
+_FIGURE_PREFIX_RE = re.compile(r"^figure\s+(?=\d)")
 _NUMERIC_TOKEN_RE = re.compile(_NUMBER_RE)
 _INEQUALITY_RE = re.compile(r"(<=|>=|<|>|≤|≥)")
 _PLUS_MINUS_RE = re.compile(r"(±|\+/-)")
@@ -30,6 +52,31 @@ _BOOLEAN_CUE_RE = re.compile(
 )
 
 
+_NOT_FOUND_SENTINELS = {"not_found", "not found"}
+_ABSTAINED_PROPOSAL_STATUSES = {"unresolved", "abstained", "not_found"}
+
+CANONICAL_CLAIM_VERDICT_ALIASES: dict[str, str] = {
+    "supported": "supported",
+    "support": "supported",
+    "confirmed": "supported",
+    "contradicted": "contradicted",
+    "refuted": "contradicted",
+    "contradicts": "contradicted",
+    "partial": "partial",
+    "partially supported": "partial",
+    "partially_supported": "partial",
+    "mixed": "partial",
+    "not_reported": "not_reported",
+    "not reported": "not_reported",
+    "not_addressed": "not_addressed",
+    "not addressed": "not_addressed",
+    "unaddressed": "not_addressed",
+    "not found": "not_reported",
+    "not_found": "not_reported",
+    "unreported": "not_reported",
+}
+
+
 def normalize_whitespace(value: str) -> str:
     return _MULTISPACE_RE.sub(" ", value).strip()
 
@@ -40,6 +87,20 @@ def is_empty_value(value: Any) -> bool:
     if isinstance(value, str):
         return normalize_whitespace(value) == ""
     return False
+
+
+def is_not_found_sentinel(value: Any) -> bool:
+    if value is None or not isinstance(value, str):
+        return False
+    return normalize_whitespace(value).casefold() in _NOT_FOUND_SENTINELS
+
+
+def is_abstained_proposal(proposed_value: Any, proposal_status: str | None = None) -> bool:
+    if proposal_status is not None and normalize_whitespace(str(proposal_status)).casefold() in _ABSTAINED_PROPOSAL_STATUSES:
+        return True
+    if is_empty_value(proposed_value):
+        return True
+    return is_not_found_sentinel(proposed_value)
 
 
 def normalize_boolean(value: Any) -> bool | None:
@@ -84,9 +145,10 @@ def boolean_format_diagnostics(value: Any) -> dict[str, Any]:
 def canonicalize_category_text(value: Any) -> str | None:
     if is_empty_value(value):
         return None
-    text = normalize_whitespace(str(value)).casefold()
-    text = _PUNCT_RE.sub(" ", text)
-    return normalize_whitespace(text)
+    raw = normalize_whitespace(str(value)).casefold()
+    text = _PUNCT_RE.sub(" ", raw.replace("_", " "))
+    cleaned = normalize_whitespace(text)
+    return cleaned if cleaned else raw
 
 
 def normalize_categorical(
@@ -141,9 +203,30 @@ def categorical_format_diagnostics(
 def normalize_text_for_match(value: Any) -> str | None:
     if is_empty_value(value):
         return None
-    text = normalize_whitespace(str(value)).casefold()
-    text = _PUNCT_RE.sub(" ", text)
-    return normalize_whitespace(text)
+    raw = normalize_whitespace(str(value)).casefold()
+    text = _PUNCT_RE.sub(" ", raw.replace("_", " "))
+    cleaned = normalize_whitespace(text)
+    return cleaned if cleaned else raw
+
+
+def normalize_deterministic_text(
+    value: Any,
+    *,
+    aliases: dict[str, str] | None = None,
+) -> str | None:
+    normalized = normalize_text_for_match(value)
+    if normalized is None:
+        return None
+
+    def _canon(raw: Any) -> str:
+        base = normalize_text_for_match(raw) or ""
+        return _FIGURE_PREFIX_RE.sub("fig ", base)
+
+    canonical = _canon(value)
+    if aliases:
+        alias_map = {_canon(k): _canon(v) for k, v in aliases.items()}
+        canonical = alias_map.get(canonical, canonical)
+    return canonical
 
 
 def text_overlap_diagnostics(gold_value: Any, proposed_value: Any) -> dict[str, Any]:
@@ -168,9 +251,33 @@ def _parse_float(text: str) -> float:
     return float(text.replace(",", ""))
 
 
-def numeric_format_diagnostics(value: Any) -> dict[str, Any]:
+def _strip_declared_unit_suffix(text: str, unit: str | None) -> str:
+    if not unit or not unit.strip():
+        return text
+    cleaned_unit = normalize_whitespace(unit)
+    # Build a flexible trailing-unit pattern allowing optional whitespace around '/', '*', '·', '^', '-'
+    parts = re.split(r"(\s*[/·*^\-−]\s*|\s+)", cleaned_unit)
+    regex_parts: list[str] = []
+    for part in parts:
+        if not part:
+            continue
+        stripped_part = part.strip()
+        if stripped_part in {"/", "·", "*", "^", "-", "−"}:
+            if stripped_part in {"-", "−"}:
+                regex_parts.append(r"\s*[-−]\s*")
+            else:
+                regex_parts.append(r"\s*" + re.escape(stripped_part) + r"\s*")
+        elif not stripped_part:
+            regex_parts.append(r"\s+")
+        else:
+            regex_parts.append(re.escape(stripped_part))
+    pattern = re.compile(r"\s*" + "".join(regex_parts) + r"\s*$", re.IGNORECASE)
+    return pattern.sub("", text).strip()
+
+
+def numeric_format_diagnostics(value: Any, *, unit: str | None = None) -> dict[str, Any]:
     text = "" if value is None else normalize_whitespace(str(value))
-    normalized = normalize_numeric(value)
+    normalized = normalize_numeric(value, unit=unit)
     numeric_tokens = _NUMERIC_TOKEN_RE.findall(text)
     has_alpha_unit = bool(re.search(rf"{_NUMBER_RE}\s*[A-Za-zµμ]+", text))
     return {
@@ -187,7 +294,7 @@ def numeric_format_diagnostics(value: Any) -> dict[str, Any]:
     }
 
 
-def normalize_numeric(value: Any) -> NormalizedNumber | None:
+def normalize_numeric(value: Any, *, unit: str | None = None) -> NormalizedNumber | None:
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return None
     if isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -206,10 +313,38 @@ def normalize_numeric(value: Any) -> NormalizedNumber | None:
 
     approx = False
     stripped = text
-    approx_match = _APPROX_PREFIX_RE.match(stripped.casefold())
+    approx_match = _APPROX_PREFIX_RE.match(stripped)
     if approx_match:
         approx = True
         stripped = stripped[approx_match.end() :].strip()
+
+    if not _INEQUALITY_RE.search(stripped):
+        stripped = _LABELED_DISPERSION_PAREN_RE.sub("", stripped).strip()
+        stripped = _strip_declared_unit_suffix(stripped, unit)
+        stripped = _KNOWN_UNIT_SUFFIX_RE.sub("", stripped).strip()
+
+    scale_multipliers = {"thousand": 1e3, "million": 1e6, "billion": 1e9}
+    scale_match = _SCALE_WORD_RE.match(stripped)
+    if scale_match:
+        numeric_value = _parse_float(scale_match.group("value")) * scale_multipliers[scale_match.group("scale").casefold()]
+        return NormalizedNumber(
+            kind="scalar",
+            lower=numeric_value,
+            upper=numeric_value,
+            approx=approx,
+            raw_text=text,
+        )
+
+    pm_match = _PLUS_MINUS_SCALAR_RE.match(stripped)
+    if pm_match:
+        numeric_value = _parse_float(pm_match.group("value"))
+        return NormalizedNumber(
+            kind="scalar",
+            lower=numeric_value,
+            upper=numeric_value,
+            approx=approx,
+            raw_text=text,
+        )
 
     range_match = _RANGE_RE.match(stripped)
     if range_match:

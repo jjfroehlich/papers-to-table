@@ -366,21 +366,31 @@ def _resolve_optimizer_config_paths(config: dict, *, source_config: Path) -> Non
                         replicate["path"] = resolve(replicate["path"])
 
 
-def _filter_compare_config_for_dev_check(config: dict, *, model_id: str, benchmark_id: str) -> dict:
+def _filter_compare_config_for_dev_check(
+    config: dict,
+    *,
+    model_id: str,
+    suite_id: str = "dev_fast_suite",
+    benchmark_id: str | None = None,
+    allow_holdout: bool = False,
+) -> dict:
     config = json.loads(json.dumps(config))
     config.setdefault("operator_todo", {}).setdefault("notes", []).append(
-        "Run-local development check: one model, one benchmark, one replicate, no external result scoring. "
+        "Run-local development check: one model, deterministic single pass, no external result scoring. "
         "Checked-in optimizer configs were not changed."
     )
 
     candidate_sources = list(config.get("compare_candidates") or [])
-    if not candidate_sources and isinstance(config.get("baseline_candidate"), dict):
-        candidate_sources = [config["baseline_candidate"]]
+    if isinstance(config.get("baseline_candidate"), dict):
+        candidate_sources.insert(0, config["baseline_candidate"])
     matching = [candidate for candidate in candidate_sources if candidate.get("text_model_id") == model_id]
-    if not matching:
-        raise ValueError(f"Model id {model_id!r} is not present in compare_candidates or baseline_candidate")
+    if matching:
+        selected = json.loads(json.dumps(matching[0]))
+    elif candidate_sources:
+        selected = json.loads(json.dumps(candidate_sources[0]))
+    else:
+        raise ValueError(f"Model id {model_id!r} cannot be materialized because config has no candidate template")
 
-    selected = json.loads(json.dumps(matching[0]))
     selected["text_model_id"] = model_id
     if selected.get("vision_model_id") is not None:
         selected["vision_model_id"] = model_id
@@ -393,18 +403,60 @@ def _filter_compare_config_for_dev_check(config: dict, *, model_id: str, benchma
         if "vision_model_ids" in search_space:
             search_space["vision_model_ids"] = [model_id]
 
+    manifests = (config.get("benchmarks") or {}).get("manifests") or {}
     suites = config.setdefault("benchmark_suites", {})
-    suites["dev_check"] = {
-        "benchmark_ids": [benchmark_id],
-        "aggregation": {
-            "method": "weighted_mean",
-            "primary_metric": "content_correctness",
-            "weights": {benchmark_id: 1.0},
-        },
-        "description": "Single-benchmark development check suite.",
-        "split": "dev",
-    }
-    config.setdefault("compare", {})["suite_id"] = "dev_check"
+
+    if benchmark_id:
+        resolved_bench = benchmark_id
+        if resolved_bench not in manifests and resolved_bench.startswith("bench_"):
+            stripped = resolved_bench[len("bench_") :]
+            if stripped in manifests:
+                resolved_bench = stripped
+            elif f"{stripped}_det" in manifests:
+                resolved_bench = f"{stripped}_det"
+            elif stripped == "genome_editing" and "genome_editing_tools_det" in manifests:
+                resolved_bench = "genome_editing_tools_det"
+        if resolved_bench not in manifests:
+            available = ", ".join(sorted(manifests.keys()))
+            raise ValueError(f"Benchmark id {benchmark_id!r} is not defined; available: {available}")
+        kind = str((manifests[resolved_bench] or {}).get("benchmark_kind") or "")
+        if not allow_holdout and "holdout" in kind:
+            raise ValueError(
+                f"Benchmark {resolved_bench!r} belongs to the locked holdout split. "
+                "Keep holdout untouched during iterative development (or pass --allow-holdout explicitly)."
+            )
+        suites["dev_check"] = {
+            "benchmark_ids": [resolved_bench],
+            "aggregation": {
+                "method": "weighted_mean",
+                "primary_metric": "content_correctness",
+                "weights": {resolved_bench: 1.0},
+            },
+            "description": "Single-benchmark development check suite.",
+            "split": "dev",
+        }
+        effective_suite_id = "dev_check"
+    else:
+        if suite_id not in suites:
+            available_suites = ", ".join(sorted(suites.keys()))
+            raise ValueError(f"Suite id {suite_id!r} is not defined; available: {available_suites}")
+        if not allow_holdout and suite_id in ("holdout_suite", "full_suite"):
+            raise ValueError(
+                f"Suite {suite_id!r} includes the locked holdout split. "
+                "Use smoke_suite, dev_fast_suite, dev_check_suite, or dev_suite for development checks "
+                "(or pass --allow-holdout explicitly)."
+            )
+        suite_benchmarks = list((suites[suite_id] or {}).get("benchmark_ids") or [])
+        if not allow_holdout:
+            for b_id in suite_benchmarks:
+                kind = str((manifests.get(b_id) or {}).get("benchmark_kind") or "")
+                if "holdout" in kind:
+                    raise ValueError(
+                        f"Suite {suite_id!r} contains holdout benchmark {b_id!r}; pass --allow-holdout explicitly."
+                    )
+        effective_suite_id = suite_id
+
+    config.setdefault("compare", {})["suite_id"] = effective_suite_id
     config["replicates"] = {"count": 1, "continue_on_failure": True}
     _remove_external_results(config)
     return config
@@ -419,8 +471,8 @@ def cmd_optimizer_dev_check(args: argparse.Namespace) -> int:
     materialized_dir.mkdir(parents=True, exist_ok=True)
     experiment_dir.mkdir(parents=True, exist_ok=True)
 
-    source_config = OPTIMIZER_DIR / "configs" / "compare_models.json"
-    target_config = materialized_dir / "dev_check_compare_models.json"
+    source_config = OPTIMIZER_DIR / "configs" / "benchmark_suites.json"
+    target_config = materialized_dir / "dev_check_benchmark_suites.json"
     with open(source_config, "r", encoding="utf-8") as handle:
         config = json.load(handle)
     _resolve_optimizer_config_paths(config, source_config=source_config)
@@ -428,7 +480,9 @@ def cmd_optimizer_dev_check(args: argparse.Namespace) -> int:
         materialized = _filter_compare_config_for_dev_check(
             config,
             model_id=args.model,
+            suite_id=args.suite,
             benchmark_id=args.benchmark_id,
+            allow_holdout=bool(args.allow_holdout),
         )
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
@@ -437,8 +491,10 @@ def cmd_optimizer_dev_check(args: argparse.Namespace) -> int:
         json.dump(materialized, handle, indent=2)
         handle.write("\n")
 
+    effective_suite_id = str(materialized["compare"]["suite_id"])
     env = _env_with_pythonpath(OPTIMIZER_DIR)
     print(f"Dev-check config: {target_config}", flush=True)
+    print(f"Dev-check suite:  {effective_suite_id}", flush=True)
     print(f"Experiment dir:   {experiment_dir}", flush=True)
     preflight = _run(
         [sys.executable, "-m", "paper_optimizer.cli", "preflight", "--config", str(target_config)],
@@ -458,13 +514,43 @@ def cmd_optimizer_dev_check(args: argparse.Namespace) -> int:
             "--out",
             str(experiment_dir),
             "--suite",
-            "dev_check",
+            effective_suite_id,
             "--replicates",
             "1",
         ],
         cwd=OPTIMIZER_DIR,
         env=env,
     )
+
+
+def cmd_optimizer_diff(args: argparse.Namespace) -> int:
+    cmd = [
+        sys.executable,
+        "-m",
+        "paper_optimizer.cli",
+        "diff",
+        "--baseline",
+        str(Path(args.baseline).resolve()),
+        "--candidate",
+        str(Path(args.candidate).resolve()),
+        "--replicate",
+        str(args.replicate),
+        "--min-net-wins",
+        str(args.min_net_wins),
+        "--format",
+        args.format,
+    ]
+    if args.baseline_candidate:
+        cmd.extend(["--baseline-candidate", args.baseline_candidate])
+    if args.candidate_id:
+        cmd.extend(["--candidate-id", args.candidate_id])
+    if args.benchmarks:
+        cmd.extend(["--benchmarks", args.benchmarks])
+    if args.out:
+        cmd.extend(["--out", str(Path(args.out).resolve())])
+    if args.markdown:
+        cmd.extend(["--markdown", str(Path(args.markdown).resolve())])
+    return _run(cmd, cwd=OPTIMIZER_DIR, env=_env_with_pythonpath(OPTIMIZER_DIR))
 
 
 def cmd_docs_serve(args: argparse.Namespace) -> int:
@@ -568,16 +654,41 @@ def build_parser() -> argparse.ArgumentParser:
 
     dev_check = optimizer_sub.add_parser(
         "dev-check",
-        help="Run one configured model on one benchmark and one replicate for development feedback",
+        help="Run one configured model on a deterministic DEV suite (or single benchmark) for development feedback",
     )
     dev_check.add_argument("--label", help="Run directory label under tools/optimizer/runs")
-    dev_check.add_argument("--model", default="google/gemma-4-e4b", help="Model id to test")
+    dev_check.add_argument("--model", default="qwen/qwen3.8-27b", help="Model id to test (default: qwen/qwen3.8-27b)")
+    dev_check.add_argument(
+        "--suite",
+        default="dev_fast_suite",
+        help="Suite id from benchmark_suites.json (default: dev_fast_suite; also smoke_suite, dev_check_suite, dev_suite)",
+    )
     dev_check.add_argument(
         "--benchmark-id",
-        default="bench_genome_editing",
-        help="Benchmark id to run; defaults to genome editing for mixed retrieval and clear figure-dependent coverage",
+        help="Optional single benchmark id override from benchmark_suites.json (e.g. genome_editing_tools_det)",
+    )
+    dev_check.add_argument(
+        "--allow-holdout",
+        action="store_true",
+        help="Explicitly allow running a holdout benchmark or suite (blocked by default during dev checks)",
     )
     dev_check.set_defaults(func=cmd_optimizer_dev_check)
+
+    diff_cmd = optimizer_sub.add_parser(
+        "diff",
+        help="Compare a baseline and candidate run cell-by-cell with guardrail checks",
+    )
+    diff_cmd.add_argument("--baseline", required=True, help="Baseline optimizer experiment or eval directory")
+    diff_cmd.add_argument("--candidate", required=True, help="Candidate optimizer experiment or eval directory")
+    diff_cmd.add_argument("--baseline-candidate", help="Candidate id in baseline experiment when multiple exist")
+    diff_cmd.add_argument("--candidate-id", help="Candidate id in candidate experiment when multiple exist")
+    diff_cmd.add_argument("--replicate", type=int, default=1, help="Replicate index to compare (default: 1)")
+    diff_cmd.add_argument("--benchmarks", help="Optional comma-separated benchmark ids to include")
+    diff_cmd.add_argument("--min-net-wins", type=int, default=1, help="Minimum net cell wins (wins - losses) to emit keep")
+    diff_cmd.add_argument("--format", choices=("markdown", "json"), default="markdown", help="Output format")
+    diff_cmd.add_argument("--out", help="Optional JSON output path")
+    diff_cmd.add_argument("--markdown", help="Optional markdown summary output path")
+    diff_cmd.set_defaults(func=cmd_optimizer_diff)
 
     docs = subparsers.add_parser("docs", help="Serve or build the MkDocs manual")
     docs_sub = docs.add_subparsers(dest="docs_command", required=True)

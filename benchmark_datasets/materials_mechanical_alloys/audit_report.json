@@ -1,0 +1,67 @@
+{
+  "dataset": "materials_mechanical_alloys",
+  "errors": [],
+  "warnings": [
+    "1 non-NOT_FOUND deterministic cells had low lexical overlap with parsed PDF text."
+  ],
+  "row_count": 10,
+  "explicit_scope_columns": [
+    "Target Alloy or Processing State"
+  ],
+  "target_columns": [
+    "Alloy family",
+    "Primary processing route",
+    "Crystal structure phase",
+    "Post-build or post-deformation annealing applied",
+    "Heat-treatment or annealing temperature (°C)",
+    "Room-temperature yield strength (MPa)",
+    "Room-temperature ultimate tensile strength (MPa)",
+    "Tensile elongation to fracture (%)",
+    "UTS-to-YS work-hardening ratio",
+    "Primary stress-strain figure"
+  ],
+  "eligible_cell_count": 100,
+  "pdf_count": 8,
+  "matched_rows": 10,
+  "total_target_cells": 100,
+  "not_found_cells": 15,
+  "not_found_rate": 0.15,
+  "complexity_tier_counts": {
+    "L1": 10,
+    "L2": 80,
+    "L3": 10
+  },
+  "grading_mode_counts": {
+    "deterministic": 100
+  },
+  "low_match_cells": [
+    {
+      "row_index": 2,
+      "title": "Dual heterogeneous structures lead to ultrahigh strength and",
+      "column": "Room-temperature ultimate tensile strength (MPa)",
+      "gold_value": "2200",
+      "reason": "numeric_not_found:['2200']"
+    }
+  ],
+  "positive_gold_control": {
+    "content_correctness": 1.0,
+    "selective_precision": 1.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 100
+  },
+  "negative_control_within_paper_distractor": {
+    "content_correctness": 0.15,
+    "selective_precision": 0.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 100
+  },
+  "negative_control_numeric_perturbation": {
+    "content_correctness": 0.55,
+    "selective_precision": 0.47058823529411764,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 100
+  }
+}

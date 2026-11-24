@@ -313,7 +313,14 @@ def build_outputs(repo_root: Path) -> dict[Path, bytes]:
                     }
                 )
 
+        has_three_plus_token_cell = any(
+            len(str(row.get(col, "")).split()) >= 3
+            for row in gold_rows
+            for col in target_columns
+        )
         for control, payloads in generated_by_control.items():
+            if control == "word_shuffle" and not has_three_plus_token_cell:
+                continue
             if len(set(payloads)) != REPLICATE_COUNT:
                 raise RuntimeError(f"{control} generated duplicate replicates for {dataset_name}")
 

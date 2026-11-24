@@ -26,6 +26,14 @@ class NormalizeTests(unittest.TestCase):
         self.assertTrue(approx.approx)
         self.assertEqual(approx.center, 3.4)
 
+    def test_numeric_normalization_strips_schema_declared_unit(self) -> None:
+        enthalpy = normalize_numeric("42.5 kJ/mol", unit="kJ/mol")
+        cost = normalize_numeric("118 USD / MWh", unit="USD/MWh")
+        self.assertIsNotNone(enthalpy)
+        self.assertEqual(enthalpy.center, 42.5)
+        self.assertIsNotNone(cost)
+        self.assertEqual(cost.center, 118.0)
+
     def test_empty_detection_distinguishes_blank_from_na(self) -> None:
         self.assertTrue(is_empty_value("   "))
         self.assertTrue(is_empty_value(None))

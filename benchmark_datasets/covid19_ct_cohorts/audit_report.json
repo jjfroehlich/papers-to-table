@@ -1,0 +1,65 @@
+{
+  "dataset": "covid19_ct_cohorts",
+  "errors": [],
+  "warnings": [
+    "1 non-NOT_FOUND deterministic cells had low lexical overlap with parsed PDF text."
+  ],
+  "row_count": 8,
+  "explicit_scope_columns": [],
+  "target_columns": [
+    "Country",
+    "Study design",
+    "Total patients (N)",
+    "CT classification scheme",
+    "Male patients (%)",
+    "Mean or median age (years)",
+    "RT-PCR positive patients (N)",
+    "RT-PCR COVID-19 prevalence (%)",
+    "CT slice thickness (mm)",
+    "Inter-observer kappa (CT scheme)"
+  ],
+  "eligible_cell_count": 80,
+  "pdf_count": 8,
+  "matched_rows": 8,
+  "total_target_cells": 80,
+  "not_found_cells": 16,
+  "not_found_rate": 0.2,
+  "complexity_tier_counts": {
+    "L1": 32,
+    "L2": 40,
+    "L3": 8
+  },
+  "grading_mode_counts": {
+    "deterministic": 80
+  },
+  "low_match_cells": [
+    {
+      "row_index": 2,
+      "title": "Preoperative computerized tomography screening for COVID-19 ",
+      "column": "Country",
+      "gold_value": "Turkey",
+      "reason": "low_token_overlap:0.00"
+    }
+  ],
+  "positive_gold_control": {
+    "content_correctness": 1.0,
+    "selective_precision": 1.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 80
+  },
+  "negative_control_within_paper_distractor": {
+    "content_correctness": 0.2125,
+    "selective_precision": 0.015625,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 80
+  },
+  "negative_control_numeric_perturbation": {
+    "content_correctness": 0.475,
+    "selective_precision": 0.34375,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 80
+  }
+}

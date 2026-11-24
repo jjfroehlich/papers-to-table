@@ -1,0 +1,76 @@
+{
+  "dataset": "massively_parallel_reporter_assays",
+  "errors": [],
+  "warnings": [
+    "2 non-NOT_FOUND deterministic cells had low lexical overlap with parsed PDF text."
+  ],
+  "row_count": 5,
+  "explicit_scope_columns": [],
+  "target_columns": [
+    "Library sequence origin",
+    "Cloning",
+    "Species",
+    "Model system",
+    "Reporter delivery context",
+    "Genomic integration vector",
+    "Tested library variants (N)",
+    "Insert sequence length (bp)",
+    "Barcode location",
+    "Barcode length (bp)",
+    "RNA library protocol",
+    "Uses UMI"
+  ],
+  "eligible_cell_count": 60,
+  "pdf_count": 5,
+  "matched_rows": 5,
+  "total_target_cells": 60,
+  "not_found_cells": 6,
+  "not_found_rate": 0.1,
+  "complexity_tier_counts": {
+    "L1": 15,
+    "L2": 35,
+    "L3": 5,
+    "L4b": 5
+  },
+  "grading_mode_counts": {
+    "deterministic": 55,
+    "atomic_checklist": 5
+  },
+  "low_match_cells": [
+    {
+      "row_index": 0,
+      "title": "Sequence determinants of human gene regulatory elements",
+      "column": "Genomic integration vector",
+      "gold_value": "none",
+      "reason": "low_token_overlap:0.00"
+    },
+    {
+      "row_index": 1,
+      "title": "Optimized reporters for multiplexed detection of transcripti",
+      "column": "Barcode location",
+      "gold_value": "5'UTR",
+      "reason": "low_token_overlap:0.00"
+    }
+  ],
+  "positive_gold_control": {
+    "content_correctness": 1.0,
+    "selective_precision": 1.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 60
+  },
+  "negative_control_within_paper_distractor": {
+    "content_correctness": 0.09090909090909091,
+    "selective_precision": 0.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 55
+  },
+  "negative_control_numeric_perturbation": {
+    "content_correctness": 0.7636363636363637,
+    "selective_precision": 0.74,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 55
+  }
+}

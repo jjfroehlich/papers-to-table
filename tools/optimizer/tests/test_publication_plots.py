@@ -1,0 +1,310 @@
+from __future__ import annotations
+
+import csv
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from paper_optimizer.publication_plots import (
+    PlotCandidate,
+    PlotGroup,
+    ScatterPoint,
+    clean_model_display_name,
+    render_docs_plot_pack,
+    render_grouped_score_plot,
+    render_per_dataset_grouped_plot,
+    render_score_vs_runtime_scatter,
+)
+
+
+def _boxes_overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
+    return not (a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1])
+
+
+def test_clean_model_display_name_formats_known_families_and_overrides() -> None:
+    assert clean_model_display_name("qwen/qwen3.8-27b") == "Qwen3.8-27b"
+    assert clean_model_display_name("google/gemma-4-26b-a4b") == "Gemma-4-26b-a4b"
+    assert clean_model_display_name("openai/gpt-oss-20b") == "GPT-Oss-20b"
+    assert clean_model_display_name("qwen/qwen3.8-27b", overrides={"qwen/qwen3.8-27b": "Qwen3.8 (Default)"}) == "Qwen3.8 (Default)"
+
+
+def test_grouped_score_plot_writes_png_and_svg_with_failed_slots(tmp_path: Path) -> None:
+    groups = [
+        PlotGroup(
+            label="Papers-to-table",
+            candidates=(
+                PlotCandidate("c1", "Qwen3.8-27b", "local", scores=(81.2, 83.4, 85.1)),
+                PlotCandidate("c2", "Gemma-4-26b-a4b", "local", scores=(76.5, 78.6, 80.1)),
+            ),
+        ),
+        PlotGroup(
+            label="Codex",
+            italic_subtitle="GPT-5.5xhigh",
+            candidates=(
+                PlotCandidate("ext_codex", "default", "commercial", scores=(56.0, 62.5, 65.2)),
+                PlotCandidate("ext_agentkit", "agent-kit", "commercial", scores=(76.1, 79.7, 83.3)),
+            ),
+        ),
+        PlotGroup(
+            label="Local agents",
+            candidates=(
+                PlotCandidate("codex_local", "", "local_agent", failed=True),
+                PlotCandidate("hermes_local", "", "local_agent", failed=True),
+            ),
+        ),
+    ]
+
+    res_box = render_grouped_score_plot(
+        groups=groups,
+        output_path=tmp_path / "grouped_docs",
+        formats=("png", "svg"),
+        bar_underlay=False,
+        show_legend=True,
+    )
+    res_hero = render_grouped_score_plot(
+        groups=groups,
+        output_path=tmp_path / "grouped_readme",
+        formats=("png", "svg"),
+        bar_underlay=True,
+        show_legend=False,
+    )
+
+    assert (tmp_path / "grouped_docs.png").stat().st_size > 10_000
+    assert (tmp_path / "grouped_docs.svg").stat().st_size > 5_000
+    assert (tmp_path / "grouped_readme.png").stat().st_size > 10_000
+    assert (tmp_path / "grouped_readme.svg").stat().st_size > 5_000
+    svg_text = (tmp_path / "grouped_docs.svg").read_text(encoding="utf-8")
+    assert "<svg" in svg_text
+    assert "Papers-to-table" in svg_text
+    assert "failed" in svg_text
+    assert res_box.metadata["failed_count"] == 2
+    assert res_hero.metadata["bar_underlay"] is True
+
+
+def test_score_vs_runtime_scatter_avoids_label_collisions_on_crowded_points(tmp_path: Path) -> None:
+    # Intentionally place 6 models in a very tight runtime/score cluster to stress-test collision avoidance
+    points = [
+        ScatterPoint("m1", "Qwen3.8-27b", 48.0, 83.4, "local"),
+        ScatterPoint("m2", "Gemma-4-12b-qat", 49.0, 82.8, "local"),
+        ScatterPoint("m3", "Gemma-4-26b-a4b", 41.7, 78.6, "local"),
+        ScatterPoint("m4", "Gemma-4-e4b", 42.3, 77.9, "local"),
+        ScatterPoint("ext1", "Codex agent-kit", 43.0, 79.7, "commercial"),
+        ScatterPoint("ext2", "Codex default", 25.0, 62.5, "commercial"),
+    ]
+    result = render_score_vs_runtime_scatter(
+        points=points,
+        output_path=tmp_path / "score_vs_runtime",
+        formats=("png", "svg"),
+        footer_text="5 benchmarks, 345 cells \u00d7 3 replicates",
+    )
+
+    assert (tmp_path / "score_vs_runtime.png").exists()
+    assert (tmp_path / "score_vs_runtime.svg").exists()
+    assert len(result.label_bboxes) == len(points)
+
+    ids = list(result.label_bboxes.keys())
+    for i in range(len(ids)):
+        for j in range(i + 1, len(ids)):
+            assert not _boxes_overlap(result.label_bboxes[ids[i]], result.label_bboxes[ids[j]]), (
+                f"Overlapping scatter labels detected between {ids[i]} and {ids[j]}: "
+                f"{result.label_bboxes[ids[i]]} vs {result.label_bboxes[ids[j]]}"
+            )
+
+
+def test_per_dataset_grouped_plot_writes_dual_formats(tmp_path: Path) -> None:
+    res = render_per_dataset_grouped_plot(
+        benchmarks=["covid19_ct_cohorts", "materials_mechanical_alloys", "multi_experiment_claims"],
+        series=[
+            ("Qwen3.8-27b", "local", [91.2, 87.0, 70.0]),
+            ("Gemma-4-26b-a4b", "local", [85.0, 80.5, 63.0]),
+            ("Codex agent-kit", "commercial", [88.0, 82.0, 71.5]),
+        ],
+        output_path=tmp_path / "per_dataset",
+        formats=("png", "svg"),
+    )
+    assert len(res.output_paths) == 2
+    assert (tmp_path / "per_dataset.png").stat().st_size > 10_000
+    assert "<svg" in (tmp_path / "per_dataset.svg").read_text(encoding="utf-8")
+
+
+def _write_mock_experiment(exp_dir: Path) -> None:
+    results_dir = exp_dir / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    with (results_dir / "results.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=[
+                "candidate_id",
+                "text_model_id",
+                "candidate_status",
+                "runtime_seconds",
+                "suite.runtime_total_seconds",
+                "suite.scored_cell_count_total",
+                "primary.content_correctness",
+            ],
+        )
+        writer.writeheader()
+        writer.writerow(
+            {
+                "candidate_id": "cand_0001",
+                "text_model_id": "qwen/qwen3.8-27b",
+                "candidate_status": "completed",
+                "runtime_seconds": "4170",
+                "suite.runtime_total_seconds": "4170",
+                "suite.scored_cell_count_total": "345",
+                "primary.content_correctness": "0.8338",
+            }
+        )
+        writer.writerow(
+            {
+                "candidate_id": "cand_0002",
+                "text_model_id": "google/gemma-4-26b-a4b",
+                "candidate_status": "completed",
+                "runtime_seconds": "2502",
+                "suite.runtime_total_seconds": "2502",
+                "suite.scored_cell_count_total": "345",
+                "primary.content_correctness": "0.7857",
+            }
+        )
+
+    with (results_dir / "replicate_results.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=["candidate_id", "benchmark_id", "replicate_index", "primary.content_correctness"],
+        )
+        writer.writeheader()
+        for cid, vals in (
+            ("cand_0001", [("bench_a", 0.91), ("bench_b", 0.76)]),
+            ("cand_0002", [("bench_a", 0.85), ("bench_b", 0.72)]),
+        ):
+            for bid, score in vals:
+                writer.writerow(
+                    {
+                        "candidate_id": cid,
+                        "benchmark_id": bid,
+                        "replicate_index": "1",
+                        "primary.content_correctness": str(score),
+                    }
+                )
+
+    with (results_dir / "benchmark_summary.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["candidate_id", "benchmark_id", "primary_metric_mean"])
+        writer.writeheader()
+        writer.writerow({"candidate_id": "cand_0001", "benchmark_id": "bench_a", "primary_metric_mean": "0.91"})
+        writer.writerow({"candidate_id": "cand_0001", "benchmark_id": "bench_b", "primary_metric_mean": "0.76"})
+        writer.writerow({"candidate_id": "cand_0002", "benchmark_id": "bench_a", "primary_metric_mean": "0.85"})
+        writer.writerow({"candidate_id": "cand_0002", "benchmark_id": "bench_b", "primary_metric_mean": "0.72"})
+
+    with (results_dir / "suite_summary.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["candidate_id", "suite_primary_metric_weighted_mean"])
+        writer.writeheader()
+        writer.writerow({"candidate_id": "cand_0001", "suite_primary_metric_weighted_mean": "0.8338"})
+        writer.writerow({"candidate_id": "cand_0002", "suite_primary_metric_weighted_mean": "0.7857"})
+
+
+def test_render_docs_plot_pack_auto_and_custom_spec(tmp_path: Path) -> None:
+    exp_dir = tmp_path / "exp"
+    _write_mock_experiment(exp_dir)
+    out_auto = tmp_path / "out_auto"
+
+    manifest = render_docs_plot_pack(exp_dir, out_auto, formats=("png", "svg"), prefix="release_v2")
+    assert manifest["point_label"] == "benchmark"
+    all_svg = (out_auto / "release_v2_scores_of_all_candidates.svg").read_text(encoding="utf-8")
+    assert ">benchmark<" in all_svg or "benchmark" in all_svg
+    assert "replicate" not in all_svg
+    scatter_svg = (out_auto / "release_v2_score_vs_runtime.svg").read_text(encoding="utf-8")
+    assert "2 benchmarks, 345 cells" in scatter_svg
+    assert "1 replicate" not in scatter_svg
+    assert set(manifest["generated"].keys()) == {
+        "scores_of_all_candidates",
+        "main_plot_docs",
+        "main_plot_readme",
+        "score_vs_runtime",
+        "per_dataset_breakdown",
+    }
+    assert (out_auto / "docs_plots_manifest.json").exists()
+    for paths in manifest["generated"].values():
+        assert len(paths) == 2
+        for p in paths:
+            assert Path(p).exists()
+
+    # Now test with custom spec adding an external commercial baseline + failed local agent + extra plot
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(
+        json.dumps(
+            {
+                "filename_prefix": "custom_v2",
+                "footer": "2 benchmarks, 345 cells \u00d7 1 replicate",
+                "groups": [
+                    {
+                        "label": "Papers-to-table",
+                        "items": [
+                            {"candidate_id": "cand_0001"},
+                            {"candidate_id": "cand_0002"},
+                        ],
+                    },
+                    {
+                        "label": "Commercial",
+                        "italic_subtitle": "Frontier Agent",
+                        "items": [
+                            {
+                                "candidate_id": "ext_frontier",
+                                "label": "Frontier Agent",
+                                "family": "commercial",
+                                "scores": [0.80, 0.84],
+                                "runtime_minutes": 35.0,
+                            }
+                        ],
+                    },
+                    {
+                        "label": "Local agents",
+                        "items": [{"candidate_id": "local_agent", "label": "", "family": "local_agent", "failed": True}],
+                    },
+                ],
+                "extra_grouped_plots": [
+                    {
+                        "name": "compare_to_local_agents",
+                        "groups": [
+                            {"label": "Papers-to-table", "items": [{"candidate_id": "cand_0001"}]},
+                            {"label": "Codex\nLocal", "items": [{"candidate_id": "c_loc", "label": "", "failed": True}]},
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    out_spec = tmp_path / "out_spec"
+    manifest_spec = render_docs_plot_pack(exp_dir, out_spec, spec_path=spec_path, formats=("png", "svg"))
+    assert "compare_to_local_agents" in manifest_spec["generated"]
+    assert (out_spec / "custom_v2_compare_to_local_agents.svg").exists()
+
+
+def test_cli_docs_plots_subcommand(tmp_path: Path) -> None:
+    exp_dir = tmp_path / "exp_cli"
+    _write_mock_experiment(exp_dir)
+    out_dir = tmp_path / "cli_out"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "paper_optimizer.cli",
+            "docs-plots",
+            "--experiment",
+            str(exp_dir),
+            "--out",
+            str(out_dir),
+            "--formats",
+            "png,svg",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    payload = json.loads(proc.stdout)
+    assert Path(payload["output_dir"]) == out_dir
+    assert (out_dir / "exp_cli_main_plot_readme.png").exists()
+    assert (out_dir / "exp_cli_score_vs_runtime.svg").exists()

@@ -1,0 +1,58 @@
+{
+  "dataset": "genome_editing_tools",
+  "errors": [],
+  "warnings": [],
+  "row_count": 5,
+  "explicit_scope_columns": [],
+  "target_columns": [
+    "Editing modality",
+    "Main editor or system name",
+    "Best or selected variant",
+    "Primary assay system",
+    "Max editing efficiency (%)",
+    "NCBI BioProject accession",
+    "Architecture source figure",
+    "Number of bar-chart panels in Figure 3",
+    "Commercial gDNA extraction kit",
+    "Experimental off-target editing assayed",
+    "Main improvement claim"
+  ],
+  "eligible_cell_count": 55,
+  "pdf_count": 5,
+  "matched_rows": 5,
+  "total_target_cells": 55,
+  "not_found_cells": 5,
+  "not_found_rate": 0.0909,
+  "complexity_tier_counts": {
+    "L1": 10,
+    "L2": 30,
+    "L3": 10,
+    "L4b": 5
+  },
+  "grading_mode_counts": {
+    "deterministic": 50,
+    "atomic_checklist": 5
+  },
+  "low_match_cells": [],
+  "positive_gold_control": {
+    "content_correctness": 1.0,
+    "selective_precision": 1.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 55
+  },
+  "negative_control_within_paper_distractor": {
+    "content_correctness": 0.1,
+    "selective_precision": 0.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 50
+  },
+  "negative_control_numeric_perturbation": {
+    "content_correctness": 0.72,
+    "selective_precision": 0.6888888888888889,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 50
+  }
+}

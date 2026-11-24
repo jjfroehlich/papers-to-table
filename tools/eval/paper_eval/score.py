@@ -5,7 +5,12 @@ from dataclasses import dataclass
 from time import perf_counter
 from typing import Any
 
-from paper_eval.compare_structured import compare_boolean, compare_categorical, compare_numeric
+from paper_eval.compare_structured import (
+    compare_boolean,
+    compare_categorical,
+    compare_multi_value,
+    compare_numeric,
+)
 from paper_eval.contracts import (
     GoldDataset,
     JudgeConfig,
@@ -22,11 +27,16 @@ from paper_eval.contracts import (
 )
 from paper_eval.evidence import validate_evidence_anchors
 from paper_eval.errors import ContractError, EvaluationError
-from paper_eval.judge import TextJudge, build_judge_request, judge_record_from_result
+from paper_eval.judge import ChecklistJudge, ChecklistRequest, TextJudge, build_judge_request, judge_record_from_result
 from paper_eval.normalize import (
     boolean_format_diagnostics,
+    canonicalize_category_text,
+    is_abstained_proposal,
     is_clear_boolean_value,
+    is_not_found_sentinel,
     normalize_boolean,
+    normalize_categorical,
+    normalize_deterministic_text,
     normalize_numeric,
     normalize_text_for_match,
     numeric_format_diagnostics,
@@ -58,6 +68,7 @@ def score_run(
     judge_config: JudgeConfig | None = None,
     text_judges: dict[str, TextJudge] | None = None,
     judge_configs: dict[str, JudgeConfig] | None = None,
+    checklist_judge: ChecklistJudge | None = None,
     enable_text_exact_match_fast_path: bool = False,
 ) -> ScoreRunResult:
     normalized_judges, normalized_configs = _normalize_judge_runtime(
@@ -240,7 +251,9 @@ def score_run(
         evidence_result = validate_evidence_anchors(
             proposal.evidence_items,
             page_text_by_page=loaded_run.page_text_by_page,
+            page_text_by_pdf=loaded_run.page_text_by_pdf,
             page_count=loaded_run.metadata.page_count,
+            run_dir=loaded_run.run_dir,
         )
         field_config = resolve_field_config(
             column_name=gold_cell.column_name,
@@ -248,6 +261,80 @@ def score_run(
             proposal=proposal,
             schema=schema,
         )
+        proposed_abstained = is_abstained_proposal(
+            proposal.proposed_value, proposal.proposal_status
+        ) and not _is_allowed_categorical_member(proposal.proposed_value, field_config, proposal.proposal_status)
+        if is_not_found_sentinel(gold_cell.raw_value) and not _is_allowed_categorical_member(
+            gold_cell.raw_value, field_config
+        ):
+            alias_matched_not_found = False
+            if not proposed_abstained and proposal.proposed_value is not None and field_config.aliases:
+                cat_norm = normalize_categorical(
+                    proposal.proposed_value,
+                    aliases=field_config.aliases,
+                    allowed_values=field_config.allowed_values,
+                )
+                alias_matched_not_found = cat_norm is not None and is_not_found_sentinel(cat_norm)
+            effective_abstained = proposed_abstained or alias_matched_not_found
+            scored_entries.append(
+                ScoredCell(
+                    record_kind="gold_cell",
+                    run_id=loaded_run.metadata.run_id,
+                    row_id=gold_cell.row_id,
+                    column_name=gold_cell.column_name,
+                    cell_id=proposal.cell_id,
+                    gold_value=gold_cell.raw_value,
+                    proposed_value=proposal.proposed_value,
+                    field_type=field_config.field_type,
+                    scoring_policy="deterministic",
+                    is_gold_present=True,
+                    is_gold_empty=False,
+                    was_scored=True,
+                    is_correct=effective_abstained,
+                    join_status="matched",
+                    comparison_kind="not_found_abstention",
+                    evidence_outcome=evidence_result.outcome,
+                    proposal_count=1,
+                    anchor_valid=evidence_result.anchor_valid,
+                    evidence_present_but_unvalidated=evidence_result.evidence_present_but_unvalidated,
+                    row_index=gold_cell.row_index,
+                    normalized_gold="NOT_FOUND",
+                    normalized_proposed="NOT_FOUND" if effective_abstained else proposal.proposed_value,
+                    diagnostic_flags=[] if effective_abstained else ["false_answer_on_not_found"],
+                    diagnostics={
+                        "not_found_abstention": {
+                            "gold_not_found": True,
+                            "proposed_abstained": effective_abstained,
+                            "alias_matched_not_found": alias_matched_not_found,
+                        },
+                        "metadata_diagnostics": proposal.metadata_diagnostics,
+                        "evidence": evidence_result.diagnostics,
+                    },
+                    selected_proposal_status=proposal.proposal_status,
+                    extraction_lane=proposal.extraction_lane,
+                    failure_attribution=proposal.failure_attribution,
+                    complexity_tier=field_config.complexity_tier,
+                    grading_mode=field_config.grading_mode,
+                    is_gold_not_found=True,
+                    is_proposed_abstained=effective_abstained,
+                )
+            )
+            continue
+
+        if field_config.grading_mode == "atomic_checklist":
+            scored_entries.append(
+                _score_atomic_checklist_cell(
+                    loaded_run=loaded_run,
+                    gold_cell=gold_cell,
+                    proposal=proposal,
+                    field_config=field_config,
+                    evidence_result=evidence_result,
+                    checklist_judge=checklist_judge,
+                    is_proposed_abstained=proposed_abstained,
+                )
+            )
+            continue
+
         if field_config.field_type not in STRUCTURED_FIELD_TYPES:
             scored_cell_or_pending = _prepare_text_cell(
                 loaded_run=loaded_run,
@@ -258,6 +345,7 @@ def score_run(
                 judge_configs=normalized_configs,
                 sequence=len(scored_entries),
                 enable_text_exact_match_fast_path=enable_text_exact_match_fast_path,
+                is_proposed_abstained=proposed_abstained,
             )
             scored_entries.append(scored_cell_or_pending)
             if isinstance(scored_cell_or_pending, _PendingJudgeCell):
@@ -271,6 +359,8 @@ def score_run(
             aliases=field_config.aliases,
             allowed_values=field_config.allowed_values,
             numeric_tolerance=field_config.numeric_tolerance,
+            multi_value=field_config.multi_value,
+            unit=field_config.unit,
         )
         failure_kind, adjudication_eligible = _classify_structured_failure(
             field_type=field_config.field_type,
@@ -279,6 +369,7 @@ def score_run(
             proposed_value=proposal.proposed_value,
             allowed_values=field_config.allowed_values,
             numeric_tolerance=field_config.numeric_tolerance,
+            unit=field_config.unit,
         )
         support_proxy = evaluate_structured_support_proxy(
             field_type=field_config.field_type,
@@ -338,6 +429,9 @@ def score_run(
                 failure_attribution=proposal.failure_attribution,
                 deterministic_failure_kind=failure_kind,
                 adjudication_eligible=adjudication_eligible,
+                complexity_tier=field_config.complexity_tier,
+                grading_mode=field_config.grading_mode,
+                is_proposed_abstained=proposed_abstained,
             )
         )
 
@@ -441,9 +535,11 @@ def resolve_field_config(
         allowed_values=proposal.allowed_values,
         column_schema=column_schema,
     )
+    grading_mode = column_schema.grading_mode if column_schema else None
     scoring_policy = (
         proposal.scoring_policy
         or (column_schema.scoring_policy if column_schema and column_schema.scoring_policy else None)
+        or (grading_mode if grading_mode in {"deterministic", "atomic_checklist", "judge"} else None)
         or ("judge" if field_type == "text" else "deterministic")
     )
     allowed_values = proposal.allowed_values or (column_schema.allowed_values if column_schema else [])
@@ -459,6 +555,12 @@ def resolve_field_config(
         allowed_values=list(allowed_values),
         aliases=dict(aliases),
         numeric_tolerance=numeric_tolerance,
+        complexity_tier=column_schema.complexity_tier if column_schema else None,
+        grading_mode=grading_mode,
+        checklist_items=column_schema.checklist_items if column_schema else (),
+        multi_value=bool(column_schema.multi_value) if column_schema else False,
+        cell_checklists=dict(column_schema.cell_checklists) if column_schema else {},
+        unit=column_schema.unit if column_schema else None,
     )
 
 
@@ -552,7 +654,19 @@ def _compare_structured(
     aliases: dict[str, str],
     allowed_values: list[str],
     numeric_tolerance: NumericTolerance,
+    multi_value: bool = False,
+    unit: str | None = None,
 ):
+    if multi_value:
+        return compare_multi_value(
+            gold_value,
+            proposed_value,
+            field_type=field_type,
+            aliases=aliases,
+            allowed_values=allowed_values,
+            tolerance=numeric_tolerance,
+            unit=unit,
+        )
     if field_type == "boolean":
         return compare_boolean(gold_value, proposed_value)
     if field_type == "categorical":
@@ -562,7 +676,13 @@ def _compare_structured(
             aliases=aliases,
             allowed_values=allowed_values,
         )
-    return compare_numeric(gold_value, proposed_value, tolerance=numeric_tolerance)
+    if aliases and proposed_value is not None:
+        prop_norm = normalize_deterministic_text(proposed_value)
+        for alias_key, canonical_val in aliases.items():
+            if normalize_deterministic_text(alias_key) == prop_norm:
+                proposed_value = canonical_val
+                break
+    return compare_numeric(gold_value, proposed_value, tolerance=numeric_tolerance, unit=unit)
 
 
 def _classify_structured_failure(
@@ -573,11 +693,12 @@ def _classify_structured_failure(
     proposed_value: Any,
     allowed_values: list[str],
     numeric_tolerance: NumericTolerance,
+    unit: str | None = None,
 ) -> tuple[str | None, bool]:
     if comparison.is_correct:
         return None, False
     if field_type == "numeric":
-        return _classify_numeric_failure(comparison, gold_value, proposed_value, numeric_tolerance)
+        return _classify_numeric_failure(comparison, gold_value, proposed_value, numeric_tolerance, unit=unit)
     if field_type == "boolean":
         return _classify_boolean_failure(comparison, gold_value, proposed_value)
     if field_type == "categorical":
@@ -590,13 +711,15 @@ def _classify_numeric_failure(
     gold_value: Any,
     proposed_value: Any,
     numeric_tolerance: NumericTolerance,
+    *,
+    unit: str | None = None,
 ) -> tuple[str, bool]:
     diagnostics = comparison.diagnostics
-    gold_number = normalize_numeric(gold_value)
-    proposed_number = normalize_numeric(proposed_value)
+    gold_number = normalize_numeric(gold_value, unit=unit)
+    proposed_number = normalize_numeric(proposed_value, unit=unit)
     if gold_number is None or proposed_number is None:
-        gold_format = numeric_format_diagnostics(gold_value)
-        proposed_format = numeric_format_diagnostics(proposed_value)
+        gold_format = numeric_format_diagnostics(gold_value, unit=unit)
+        proposed_format = numeric_format_diagnostics(proposed_value, unit=unit)
         format_values = [gold_format, proposed_format]
         has_numeric_cue = any(item["has_numeric_token"] for item in format_values)
         if any(item["has_plus_minus"] for item in format_values):
@@ -656,6 +779,285 @@ def _classify_categorical_failure(comparison: Any, allowed_values: list[str]) ->
     return "categorical_alias_gap", True
 
 
+def _is_allowed_categorical_member(
+    value: Any,
+    field_config: ResolvedFieldConfig,
+    proposal_status: str | None = None,
+) -> bool:
+    if value is None or field_config.field_type != "categorical" or not field_config.allowed_values:
+        return False
+    if proposal_status is not None and str(proposal_status).strip().casefold() in {"unresolved", "abstained"}:
+        return False
+    val_norm = canonicalize_category_text(value)
+    if not val_norm:
+        return False
+    allowed_norms = {canonicalize_category_text(item) for item in field_config.allowed_values}
+    return val_norm in allowed_norms
+
+
+def _score_atomic_checklist_cell(
+    *,
+    loaded_run: LoadedRun,
+    gold_cell: Any,
+    proposal: Any,
+    field_config: ResolvedFieldConfig,
+    evidence_result: Any,
+    checklist_judge: ChecklistJudge | None,
+    is_proposed_abstained: bool,
+) -> ScoredCell:
+    items = (
+        field_config.cell_checklists.get(str(gold_cell.row_id or ""))
+        or field_config.checklist_items
+    )
+    normalized_gold = normalize_text_for_match(gold_cell.raw_value)
+    normalized_proposed = normalize_text_for_match(proposal.proposed_value)
+    if is_proposed_abstained:
+        return ScoredCell(
+            record_kind="gold_cell",
+            run_id=loaded_run.metadata.run_id,
+            row_id=gold_cell.row_id,
+            column_name=gold_cell.column_name,
+            cell_id=proposal.cell_id,
+            gold_value=gold_cell.raw_value,
+            proposed_value=proposal.proposed_value,
+            field_type=field_config.field_type,
+            scoring_policy="atomic_checklist",
+            is_gold_present=True,
+            is_gold_empty=False,
+            was_scored=True,
+            is_correct=False,
+            join_status="matched",
+            comparison_kind="atomic_checklist",
+            evidence_outcome=evidence_result.outcome,
+            proposal_count=1,
+            anchor_valid=evidence_result.anchor_valid,
+            evidence_present_but_unvalidated=evidence_result.evidence_present_but_unvalidated,
+            row_index=gold_cell.row_index,
+            normalized_gold=normalized_gold,
+            normalized_proposed=normalized_proposed,
+            diagnostic_flags=["abstained_on_present_checklist_cell"],
+            diagnostics={
+                "checklist_items": list(items),
+                "abstained_fast_path": True,
+                "evidence": evidence_result.diagnostics,
+            },
+            selected_proposal_status=proposal.proposal_status,
+            extraction_lane=proposal.extraction_lane,
+            failure_attribution=proposal.failure_attribution,
+            complexity_tier=field_config.complexity_tier,
+            grading_mode=field_config.grading_mode,
+            is_proposed_abstained=True,
+            checklist_score=0.0,
+            cell_score=0.0,
+        )
+    if normalized_gold is not None and normalized_gold == normalized_proposed:
+        return ScoredCell(
+            record_kind="gold_cell",
+            run_id=loaded_run.metadata.run_id,
+            row_id=gold_cell.row_id,
+            column_name=gold_cell.column_name,
+            cell_id=proposal.cell_id,
+            gold_value=gold_cell.raw_value,
+            proposed_value=proposal.proposed_value,
+            field_type=field_config.field_type,
+            scoring_policy="atomic_checklist",
+            is_gold_present=True,
+            is_gold_empty=False,
+            was_scored=True,
+            is_correct=True,
+            join_status="matched",
+            comparison_kind="atomic_checklist",
+            evidence_outcome=evidence_result.outcome,
+            proposal_count=1,
+            anchor_valid=evidence_result.anchor_valid,
+            evidence_present_but_unvalidated=evidence_result.evidence_present_but_unvalidated,
+            row_index=gold_cell.row_index,
+            normalized_gold=normalized_gold,
+            normalized_proposed=normalized_proposed,
+            diagnostics={
+                "checklist_items": list(items),
+                "exact_match_fast_path": True,
+                "evidence": evidence_result.diagnostics,
+            },
+            selected_proposal_status=proposal.proposal_status,
+            extraction_lane=proposal.extraction_lane,
+            failure_attribution=proposal.failure_attribution,
+            complexity_tier=field_config.complexity_tier,
+            grading_mode=field_config.grading_mode,
+            is_proposed_abstained=False,
+            checklist_score=1.0,
+            cell_score=1.0,
+        )
+    if checklist_judge is None:
+        return ScoredCell(
+            record_kind="gold_cell",
+            run_id=loaded_run.metadata.run_id,
+            row_id=gold_cell.row_id,
+            column_name=gold_cell.column_name,
+            cell_id=proposal.cell_id,
+            gold_value=gold_cell.raw_value,
+            proposed_value=proposal.proposed_value,
+            field_type=field_config.field_type,
+            scoring_policy="atomic_checklist",
+            is_gold_present=True,
+            is_gold_empty=False,
+            was_scored=False,
+            is_correct=None,
+            join_status="matched",
+            comparison_kind="atomic_checklist",
+            evidence_outcome=evidence_result.outcome,
+            proposal_count=1,
+            anchor_valid=evidence_result.anchor_valid,
+            evidence_present_but_unvalidated=evidence_result.evidence_present_but_unvalidated,
+            row_index=gold_cell.row_index,
+            normalized_gold=normalized_gold,
+            normalized_proposed=normalized_proposed,
+            diagnostic_flags=["checklist_judge_not_configured"],
+            diagnostics={
+                "checklist_items": list(items),
+                "evidence": evidence_result.diagnostics,
+            },
+            selected_proposal_status=proposal.proposal_status,
+            extraction_lane=proposal.extraction_lane,
+            failure_attribution=proposal.failure_attribution,
+            complexity_tier=field_config.complexity_tier,
+            grading_mode=field_config.grading_mode,
+            is_proposed_abstained=is_proposed_abstained,
+        )
+
+    request = ChecklistRequest(
+        run_id=loaded_run.metadata.run_id,
+        row_id=gold_cell.row_id,
+        column_name=gold_cell.column_name,
+        cell_id=proposal.cell_id,
+        field_description=field_config.description,
+        gold_value="" if gold_cell.raw_value is None else str(gold_cell.raw_value),
+        proposed_value="" if proposal.proposed_value is None else str(proposal.proposed_value),
+        checklist_items=items,
+        evidence_excerpt=_first_evidence_excerpt(proposal),
+    )
+    try:
+        evaluation = checklist_judge.evaluate_checklist(request)
+    except EvaluationError as exc:
+        return ScoredCell(
+            record_kind="gold_cell",
+            run_id=loaded_run.metadata.run_id,
+            row_id=gold_cell.row_id,
+            column_name=gold_cell.column_name,
+            cell_id=proposal.cell_id,
+            gold_value=gold_cell.raw_value,
+            proposed_value=proposal.proposed_value,
+            field_type=field_config.field_type,
+            scoring_policy="atomic_checklist",
+            is_gold_present=True,
+            is_gold_empty=False,
+            was_scored=False,
+            is_correct=None,
+            join_status="matched",
+            comparison_kind="atomic_checklist",
+            evidence_outcome=evidence_result.outcome,
+            proposal_count=1,
+            anchor_valid=evidence_result.anchor_valid,
+            evidence_present_but_unvalidated=evidence_result.evidence_present_but_unvalidated,
+            row_index=gold_cell.row_index,
+            normalized_gold=normalized_gold,
+            normalized_proposed=normalized_proposed,
+            diagnostic_flags=["checklist_judge_failed"],
+            diagnostics={
+                "error_message": str(exc),
+                "checklist_items": list(items),
+                "evidence": evidence_result.diagnostics,
+            },
+            selected_proposal_status=proposal.proposal_status,
+            extraction_lane=proposal.extraction_lane,
+            failure_attribution="judge_failure",
+            complexity_tier=field_config.complexity_tier,
+            grading_mode=field_config.grading_mode,
+            is_proposed_abstained=is_proposed_abstained,
+        )
+
+    if evaluation.error_message:
+        return ScoredCell(
+            record_kind="gold_cell",
+            run_id=loaded_run.metadata.run_id,
+            row_id=gold_cell.row_id,
+            column_name=gold_cell.column_name,
+            cell_id=proposal.cell_id,
+            gold_value=gold_cell.raw_value,
+            proposed_value=proposal.proposed_value,
+            field_type=field_config.field_type,
+            scoring_policy="atomic_checklist",
+            is_gold_present=True,
+            is_gold_empty=False,
+            was_scored=False,
+            is_correct=None,
+            join_status="matched",
+            comparison_kind="atomic_checklist",
+            evidence_outcome=evidence_result.outcome,
+            proposal_count=1,
+            anchor_valid=evidence_result.anchor_valid,
+            evidence_present_but_unvalidated=evidence_result.evidence_present_but_unvalidated,
+            row_index=gold_cell.row_index,
+            normalized_gold=normalized_gold,
+            normalized_proposed=normalized_proposed,
+            judge_model_id=evaluation.model_id,
+            diagnostic_flags=["checklist_judge_failed"],
+            diagnostics={
+                "error_message": evaluation.error_message,
+                "checklist_items": list(items),
+                "evidence": evidence_result.diagnostics,
+            },
+            selected_proposal_status=proposal.proposal_status,
+            extraction_lane=proposal.extraction_lane,
+            failure_attribution="judge_failure",
+            complexity_tier=field_config.complexity_tier,
+            grading_mode=field_config.grading_mode,
+            is_proposed_abstained=is_proposed_abstained,
+        )
+
+    score_value = float(evaluation.score)
+    threshold = 1.0 if len(items) <= 2 else (2.0 / 3.0 - 1e-6)
+    is_correct = score_value >= threshold
+    return ScoredCell(
+        record_kind="gold_cell",
+        run_id=loaded_run.metadata.run_id,
+        row_id=gold_cell.row_id,
+        column_name=gold_cell.column_name,
+        cell_id=proposal.cell_id,
+        gold_value=gold_cell.raw_value,
+        proposed_value=proposal.proposed_value,
+        field_type=field_config.field_type,
+        scoring_policy="atomic_checklist",
+        is_gold_present=True,
+        is_gold_empty=False,
+        was_scored=True,
+        is_correct=is_correct,
+        join_status="matched",
+        comparison_kind="atomic_checklist",
+        evidence_outcome=evidence_result.outcome,
+        proposal_count=1,
+        anchor_valid=evidence_result.anchor_valid,
+        evidence_present_but_unvalidated=evidence_result.evidence_present_but_unvalidated,
+        row_index=gold_cell.row_index,
+        normalized_gold=normalized_gold,
+        normalized_proposed=normalized_proposed,
+        judge_model_id=evaluation.model_id,
+        diagnostics={
+            "checklist_threshold": threshold,
+            "evidence": evidence_result.diagnostics,
+        },
+        selected_proposal_status=proposal.proposal_status,
+        extraction_lane=proposal.extraction_lane,
+        failure_attribution=proposal.failure_attribution,
+        complexity_tier=field_config.complexity_tier,
+        grading_mode=field_config.grading_mode,
+        is_proposed_abstained=is_proposed_abstained,
+        checklist_score=score_value,
+        checklist_results=[verdict.to_dict() for verdict in evaluation.verdicts],
+        cell_score=score_value,
+    )
+
+
 def _prepare_text_cell(
     *,
     loaded_run: LoadedRun,
@@ -666,6 +1068,7 @@ def _prepare_text_cell(
     judge_configs: dict[str, JudgeConfig],
     sequence: int,
     enable_text_exact_match_fast_path: bool,
+    is_proposed_abstained: bool = False,
 ) -> ScoredCell | _PendingJudgeCell:
     normalized_gold = normalize_text_for_match(gold_cell.raw_value)
     normalized_proposed = normalize_text_for_match(proposal.proposed_value)
@@ -710,9 +1113,27 @@ def _prepare_text_cell(
             selected_proposal_status=proposal.proposal_status,
             extraction_lane=proposal.extraction_lane,
             failure_attribution=proposal.failure_attribution,
+            complexity_tier=field_config.complexity_tier,
+            grading_mode=field_config.grading_mode,
+            is_proposed_abstained=is_proposed_abstained,
         )
-    if field_config.scoring_policy == "deterministic":
-        is_correct = normalized_gold is not None and normalized_gold == normalized_proposed
+    if field_config.scoring_policy == "deterministic" or field_config.grading_mode == "deterministic":
+        if field_config.multi_value:
+            mv = compare_multi_value(
+                gold_cell.raw_value,
+                proposal.proposed_value,
+                field_type="text",
+                aliases=field_config.aliases,
+                allowed_values=field_config.allowed_values,
+            )
+            is_correct = mv.is_correct
+            det_gold = str(mv.normalized_gold)
+            det_prop = str(mv.normalized_proposed)
+            text_diagnostics["multi_value"] = mv.diagnostics
+        else:
+            det_gold = normalize_deterministic_text(gold_cell.raw_value, aliases=field_config.aliases)
+            det_prop = normalize_deterministic_text(proposal.proposed_value, aliases=field_config.aliases)
+            is_correct = det_gold is not None and det_gold == det_prop
         return ScoredCell(
             record_kind="gold_cell",
             run_id=loaded_run.metadata.run_id,
@@ -722,20 +1143,20 @@ def _prepare_text_cell(
             gold_value=gold_cell.raw_value,
             proposed_value=proposal.proposed_value,
             field_type=field_config.field_type,
-            scoring_policy=field_config.scoring_policy,
+            scoring_policy="deterministic",
             is_gold_present=True,
             is_gold_empty=False,
             was_scored=True,
             is_correct=is_correct,
             join_status="matched",
-            comparison_kind="text",
+            comparison_kind="text_deterministic" if field_config.grading_mode == "deterministic" else "text",
             evidence_outcome=evidence_result.outcome,
             proposal_count=1,
             anchor_valid=evidence_result.anchor_valid,
             evidence_present_but_unvalidated=evidence_result.evidence_present_but_unvalidated,
             row_index=gold_cell.row_index,
-            normalized_gold=normalized_gold,
-            normalized_proposed=normalized_proposed,
+            normalized_gold=det_gold,
+            normalized_proposed=det_prop,
             diagnostics={
                 "text": text_diagnostics,
                 "evidence": evidence_result.diagnostics,
@@ -743,6 +1164,9 @@ def _prepare_text_cell(
             selected_proposal_status=proposal.proposal_status,
             extraction_lane=proposal.extraction_lane,
             failure_attribution=proposal.failure_attribution,
+            complexity_tier=field_config.complexity_tier,
+            grading_mode=field_config.grading_mode,
+            is_proposed_abstained=is_proposed_abstained,
         )
     if field_config.scoring_policy != "judge":
         raise ContractError(
@@ -1021,6 +1445,12 @@ def _merge_judged_text_cell(
             "judge_failure"
             if any(result.get("error_message") for result in judge_results.values())
             else ("judge_unclear" if primary_verdict == "unclear" else pending.proposal.failure_attribution)
+        ),
+        complexity_tier=pending.field_config.complexity_tier,
+        grading_mode=pending.field_config.grading_mode,
+        is_proposed_abstained=is_abstained_proposal(
+            pending.proposal.proposed_value,
+            pending.proposal.proposal_status,
         ),
     )
 

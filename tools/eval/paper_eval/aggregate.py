@@ -154,9 +154,71 @@ def build_run_summary(
     metadata_summary = _build_metadata_summary(metadata_gold_present_records)
     judge_summary = _build_judge_summary(gold_present_records)
 
+    # Benchmark v2 reviewer-oriented metrics
+    non_not_found_content_scored = [cell for cell in content_scored_records if not cell.is_gold_not_found]
+    non_abstained_content_scored = [cell for cell in non_not_found_content_scored if not cell.is_proposed_abstained]
+    abstained_content_scored = [cell for cell in non_not_found_content_scored if cell.is_proposed_abstained]
+    correct_non_abstained_content = [cell for cell in non_abstained_content_scored if cell.is_correct is True]
+    correct_content_scored = [cell for cell in content_scored_records if cell.is_correct is True]
+    correct_and_anchored_content = [cell for cell in correct_content_scored if cell.anchor_valid]
+
+    not_found_gold_cells = [cell for cell in content_scored_records if cell.is_gold_not_found]
+    not_found_tp = sum(1 for cell in not_found_gold_cells if cell.is_proposed_abstained)
+    not_found_fn = sum(1 for cell in not_found_gold_cells if not cell.is_proposed_abstained)
+    not_found_fp = sum(1 for cell in non_not_found_content_scored if cell.is_proposed_abstained)
+    not_found_precision = _ratio(not_found_tp, not_found_tp + not_found_fp)
+    not_found_recall = _ratio(not_found_tp, not_found_tp + not_found_fn)
+    not_found_f1 = (
+        (2.0 * not_found_precision * not_found_recall) / (not_found_precision + not_found_recall)
+        if not_found_precision is not None
+        and not_found_recall is not None
+        and (not_found_precision + not_found_recall) > 0.0
+        else (0.0 if (not_found_tp + not_found_fp + not_found_fn) > 0 else None)
+    )
+    false_answer_rate_on_not_found = _ratio(not_found_fn, len(not_found_gold_cells))
+
+    run_duration_seconds = loaded_run.metadata.run_duration_seconds
+    correct_grounded_cells_per_minute = (
+        len(content_correct_and_anchored_records) / (run_duration_seconds / 60.0)
+        if isinstance(run_duration_seconds, (int, float)) and run_duration_seconds > 0
+        else None
+    )
+
+    accuracy_by_complexity_tier: dict[str, dict[str, object]] = {}
+    for tier in ("L1", "L2", "L3", "L4a", "L4b"):
+        tier_cells = [cell for cell in content_scored_records if cell.complexity_tier == tier]
+        if not tier_cells:
+            continue
+        tier_correct = sum(1 for cell in tier_cells if cell.is_correct is True)
+        tier_mean_score = _accuracy(tier_cells)
+        accuracy_by_complexity_tier[tier] = {
+            "scored_count": len(tier_cells),
+            "correct_count": tier_correct,
+            "accuracy": tier_mean_score,
+            "binary_accuracy": _ratio(tier_correct, len(tier_cells)),
+            "mean_score": tier_mean_score,
+        }
+
+    checklist_scores = [
+        float(cell.checklist_score)
+        for cell in content_scored_records
+        if cell.comparison_kind == "atomic_checklist" and cell.checklist_score is not None
+    ]
+    checklist_score_mean = (sum(checklist_scores) / len(checklist_scores)) if checklist_scores else None
+
     metrics = {
-        "scoring_policy_version": "two-distinct-judges-v2",
         "unresolved_judge_cell_count": sum(1 for cell in gold_present_records if cell.scoring_policy == "judge" and cell.field_type == "text" and cell.is_correct is None),
+        "selective_precision": _ratio(len(correct_non_abstained_content), len(non_abstained_content_scored)),
+        "abstention_rate": _ratio(len(abstained_content_scored), len(non_not_found_content_scored)),
+        "evidence_grounding_precision": _ratio(len(correct_and_anchored_content), len(correct_content_scored)),
+        "not_found_cell_count": len(not_found_gold_cells),
+        "not_found_precision": not_found_precision,
+        "not_found_recall": not_found_recall,
+        "not_found_f1": not_found_f1,
+        "false_answer_rate_on_not_found": false_answer_rate_on_not_found,
+        "correct_grounded_cells_per_minute": correct_grounded_cells_per_minute,
+        "accuracy_by_complexity_tier": accuracy_by_complexity_tier,
+        "checklist_score_mean": checklist_score_mean,
         "content_correctness": content_correctness_on_gold_present,
         "content_correctness_on_gold_present": content_correctness_on_gold_present,
         "content_correctness_mean": content_correctness_scored_only,
@@ -336,18 +398,32 @@ def comparison_row_from_summary(summary: RunSummary) -> dict[str, object]:
     return row
 
 
+def _effective_cell_score(record: ScoredCell) -> float | None:
+    if record.cell_score is not None:
+        return float(record.cell_score)
+    if record.is_correct is True:
+        return 1.0
+    if record.is_correct is False:
+        return 0.0
+    return None
+
+
 def _accuracy(records: list[ScoredCell]) -> float | None:
     if not records:
         return None
-    correct = sum(1 for record in records if record.is_correct)
-    return correct / len(records)
+    total = sum((_effective_cell_score(record) or 0.0) for record in records)
+    return total / len(records)
 
 
 def _accuracy_with_unscored_as_incorrect(records: list[ScoredCell]) -> float | None:
     if not records:
         return None
-    correct = sum(1 for record in records if record.is_correct is True)
-    return correct / len(records)
+    total = sum(
+        (_effective_cell_score(record) or 0.0)
+        for record in records
+        if record.was_scored and (record.cell_score is not None or record.is_correct is True)
+    )
+    return total / len(records)
 
 
 def _ratio(numerator: int, denominator: int) -> float | None:
@@ -360,8 +436,8 @@ def _correctness_for_judge(records: list[ScoredCell], judge_label: str) -> float
     values: list[float] = []
     for record in records:
         if record.field_type != "text" or record.scoring_policy != "judge":
-            if record.was_scored and record.is_correct is not None:
-                values.append(1.0 if record.is_correct else 0.0)
+            if record.was_scored and (record.cell_score is not None or record.is_correct is not None):
+                values.append(_effective_cell_score(record) or 0.0)
             continue
         judge_result = (record.judge_results or {}).get(judge_label, {})
         verdict = judge_result.get("verdict")

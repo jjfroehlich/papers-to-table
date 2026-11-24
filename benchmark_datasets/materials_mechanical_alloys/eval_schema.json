@@ -1,0 +1,194 @@
+{
+  "excluded_columns": [
+    "row_id",
+    "row_index",
+    "Title",
+    "Authors",
+    "Publication Year",
+    "DOI",
+    "Target Alloy or Processing State"
+  ],
+  "columns": {
+    "Alloy family": {
+      "field_type": "categorical",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "High-entropy alloy",
+        "Medium-entropy alloy",
+        "Aluminum alloy",
+        "Titanium alloy",
+        "Zinc alloy",
+        "Austenitic stainless steel"
+      ],
+      "aliases": {
+        "HEA": "High-entropy alloy",
+        "High entropy alloy": "High-entropy alloy",
+        "Soft magnetic high-entropy alloy": "High-entropy alloy",
+        "MEA": "Medium-entropy alloy",
+        "Medium entropy alloy": "Medium-entropy alloy",
+        "Refractory medium-entropy alloy": "Medium-entropy alloy",
+        "RMEA": "Medium-entropy alloy",
+        "Refractory alloy": "Medium-entropy alloy",
+        "Aluminium alloy": "Aluminum alloy",
+        "Al alloy": "Aluminum alloy",
+        "Scalmalloy": "Aluminum alloy",
+        "2024 aluminum alloy": "Aluminum alloy",
+        "Titanium aluminide": "Titanium alloy",
+        "Titanium aluminide alloy": "Titanium alloy",
+        "TiAl alloy": "Titanium alloy",
+        "Intermetallic TiAl alloy": "Titanium alloy",
+        "Gamma-TiAl alloy": "Titanium alloy",
+        "Zn alloy": "Zinc alloy",
+        "Biodegradable Zn alloy": "Zinc alloy",
+        "Biodegradable zinc alloy": "Zinc alloy",
+        "Stainless steel": "Austenitic stainless steel",
+        "316L stainless steel": "Austenitic stainless steel",
+        "Stainless steel 316L": "Austenitic stainless steel",
+        "Steel": "Austenitic stainless steel"
+      }
+    },
+    "Primary processing route": {
+      "field_type": "categorical",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "Laser powder bed fusion",
+        "Vacuum arc melting (as-cast)",
+        "Melting, rolling, and heat treatment",
+        "Plasma arc melting and hot forging"
+      ],
+      "aliases": {
+        "LPBF": "Laser powder bed fusion",
+        "L-PBF": "Laser powder bed fusion",
+        "Selective laser melting": "Laser powder bed fusion",
+        "SLM": "Laser powder bed fusion",
+        "Laser powder bed fusion and annealing": "Laser powder bed fusion",
+        "Vacuum arc melting": "Vacuum arc melting (as-cast)",
+        "Arc melting": "Vacuum arc melting (as-cast)",
+        "As-cast vacuum arc melting": "Vacuum arc melting (as-cast)",
+        "VAM": "Vacuum arc melting (as-cast)",
+        "Casting": "Vacuum arc melting (as-cast)",
+        "Arc melting and thermomechanical processing": "Melting, rolling, and heat treatment",
+        "Thermomechanical processing": "Melting, rolling, and heat treatment",
+        "Melting and thermomechanical processing": "Melting, rolling, and heat treatment",
+        "Magnetic levitation melting, cold rolling, and annealing": "Melting, rolling, and heat treatment",
+        "Vacuum induction melting, cryo-rolling, annealing, and aging": "Melting, rolling, and heat treatment",
+        "Vacuum arc melting, cold rolling, and annealing": "Melting, rolling, and heat treatment",
+        "Plasma arc cold-hearth melting and canned forging": "Plasma arc melting and hot forging",
+        "Hot forging": "Plasma arc melting and hot forging",
+        "Canned forging": "Plasma arc melting and hot forging",
+        "Forging": "Plasma arc melting and hot forging"
+      }
+    },
+    "Crystal structure phase": {
+      "field_type": "text",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "multi_value": true,
+      "aliases": {
+        "face-centered cubic": "FCC",
+        "face centered cubic": "FCC",
+        "austenite": "FCC",
+        "austenitic": "FCC",
+        "fcc austenite": "FCC",
+        "alpha-al": "FCC",
+        "body-centered cubic": "BCC",
+        "body centered cubic": "BCC",
+        "body-centred cubic": "BCC",
+        "ordered bcc": "B2",
+        "ordered b2": "B2",
+        "b2 (omega_o)": "B2",
+        "b2 o": "B2",
+        "omega_o": "B2",
+        "omegao": "B2",
+        "omega0": "B2",
+        "o": "B2",
+        "hexagonal close-packed": "HCP",
+        "hexagonal close packed": "HCP",
+        "hexagonal closed-pack": "HCP",
+        "hexagonal closed pack": "HCP",
+        "d019": "HCP",
+        "alpha2": "HCP",
+        "alpha 2": "HCP",
+        "alpha2-ti3al": "HCP",
+        "ti3al": "HCP",
+        "2": "HCP",
+        "alpha-zn": "HCP",
+        "gamma": "L10",
+        "gamma-tial": "L10",
+        "tial": "L10",
+        "tetragonal l10": "L10",
+        "l1_0": "L10",
+        "l1_2": "L12",
+        "gamma prime": "L12"
+      }
+    },
+    "Post-build or post-deformation annealing applied": {
+      "field_type": "boolean",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic"
+    },
+    "Heat-treatment or annealing temperature (°C)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 1.0,
+        "rel_tol": 0.0
+      }
+    },
+    "Room-temperature yield strength (MPa)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 2.0,
+        "rel_tol": 0.005
+      }
+    },
+    "Room-temperature ultimate tensile strength (MPa)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 2.0,
+        "rel_tol": 0.005
+      }
+    },
+    "Tensile elongation to fracture (%)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.6,
+        "rel_tol": 0.02
+      }
+    },
+    "UTS-to-YS work-hardening ratio": {
+      "field_type": "number",
+      "complexity_tier": "L3",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.05,
+        "rel_tol": 0.0
+      }
+    },
+    "Primary stress-strain figure": {
+      "field_type": "text",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "aliases": {
+        "Fig. 1(a)": "Fig. 1a",
+        "Figure 1(a)": "Fig. 1a",
+        "Fig 1(a)": "Fig. 1a",
+        "Fig. 3(a)": "Fig. 3a",
+        "Figure 3(a)": "Fig. 3a",
+        "Fig 3(a)": "Fig. 3a",
+        "Fig. 10(a)": "Fig. 10a",
+        "Figure 10(a)": "Fig. 10a",
+        "Fig 10(a)": "Fig. 10a"
+      }
+    }
+  }
+}

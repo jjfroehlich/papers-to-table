@@ -19,6 +19,7 @@ CANONICAL_SPEC_FILES = [
     SPECS_DIR / "decisions.md",
     SPECS_DIR / "improvement-ideas.md",
     SPECS_DIR / "experiment-results.md",
+    SPECS_DIR / "improvement-loop-agent-prompt.md",
     SPECS_DIR / "plan.md",
     SPECS_DIR / "tasks.md",
     SPECS_DIR / "AGENTS.md",
@@ -67,24 +68,23 @@ MOVED_SPEC_PATTERNS = [
 ]
 
 CANONICAL_LINK_RE = re.compile(
-    r"specs/(README|spec|architecture|contracts|ui-review-workflow|eval-and-optimizer|decisions|improvement-ideas|experiment-results|plan|tasks|AGENTS)\.md"
+    r"specs/(README|spec|architecture|contracts|ui-review-workflow|eval-and-optimizer|decisions|improvement-ideas|experiment-results|improvement-loop-agent-prompt|plan|tasks|AGENTS)\.md"
 )
+MD_REL_LINK_RE = re.compile(r"\]\(([^)#\s]+)")
 
 EXPECTED_BENCHMARK_DIRS = {
-    "massively_parallel_reporter_assays",
+    "covid19_ct_cohorts",
+    "multi_experiment_claims",
+    "materials_mechanical_alloys",
     "genome_editing_tools",
+    "massively_parallel_reporter_assays",
+    "road_ecology_crossings",
+    "electrochemical_energy_storage",
     "spatial_transcriptomics",
+    "single_cell_transcriptomics",
 }
 BAD_SKILL_ROOT = "agent" + "-skills"
 COMPATIBILITY_STATUS = "Status: " + "Compatibility reference"
-
-
-def is_archive(path: Path) -> bool:
-    try:
-        rel = path.relative_to(SPECS_DIR)
-    except ValueError:
-        return False
-    return bool(rel.parts and rel.parts[0] == "archive")
 
 
 def iter_text_files() -> list[Path]:
@@ -114,6 +114,9 @@ def fail(errors: list[str], message: str) -> None:
 
 
 def check_required_files(errors: list[str]) -> None:
+    if (SPECS_DIR / "archive").exists():
+        fail(errors, "Retired directory specs/archive/ must not exist (Git history owns superseded specs)")
+
     for path in CANONICAL_SPEC_FILES:
         if not path.exists():
             fail(errors, f"Missing canonical spec file: {rel(path)}")
@@ -134,39 +137,43 @@ def check_active_references(errors: list[str]) -> None:
 
     for path in iter_text_files():
         text = path.read_text(encoding="utf-8", errors="replace")
-        archive = is_archive(path)
         for lineno, line in enumerate(text.splitlines(), start=1):
             if "specs/README.md" in line:
                 specs_readme_referenced = True
-            if BAD_SKILL_ROOT in line and not archive:
+            if BAD_SKILL_ROOT in line:
                 agent_skill_hits.append(f"{rel(path)}:{lineno}: {line.strip()}")
-            if COMPATIBILITY_STATUS in line and not archive:
+            if COMPATIBILITY_STATUS in line:
                 compatibility_hits.append(f"{rel(path)}:{lineno}: {line.strip()}")
-            if not archive:
-                normalized = line.replace("\\", "/")
-                if any(pattern.search(normalized) for pattern in MOVED_SPEC_PATTERNS):
-                    if "archive" not in normalized.lower() and "historical" not in normalized.lower():
-                        stale_hits.append(f"{rel(path)}:{lineno}: {line.strip()}")
+            normalized = line.replace("\\", "/")
+            if any(pattern.search(normalized) for pattern in MOVED_SPEC_PATTERNS):
+                if "archive" not in normalized.lower() and "historical" not in normalized.lower():
+                    stale_hits.append(f"{rel(path)}:{lineno}: {line.strip()}")
 
     if specs_readme_referenced and not (SPECS_DIR / "README.md").exists():
         fail(errors, "Active files reference specs/README.md, but it does not exist")
     if agent_skill_hits:
         fail(errors, f"Active files reference {BAD_SKILL_ROOT} even though the repo uses skills/:\n" + "\n".join(agent_skill_hits))
     if compatibility_hits:
-        fail(errors, f"{COMPATIBILITY_STATUS} appears outside specs/archive:\n" + "\n".join(compatibility_hits))
+        fail(errors, f"{COMPATIBILITY_STATUS} appears in active files:\n" + "\n".join(compatibility_hits))
     if stale_hits:
         fail(errors, "Active files reference moved compatibility spec paths:\n" + "\n".join(stale_hits))
 
 
 def check_canonical_links(errors: list[str]) -> None:
     for path in iter_text_files():
-        if is_archive(path):
-            continue
         text = path.read_text(encoding="utf-8", errors="replace")
         for match in CANONICAL_LINK_RE.finditer(text):
             target = REPO_ROOT / match.group(0)
             if not target.exists():
                 fail(errors, f"Broken canonical spec link in {rel(path)}: {match.group(0)}")
+        if path.parent == SPECS_DIR and path.suffix == ".md":
+            for match in MD_REL_LINK_RE.finditer(text):
+                raw_target = match.group(1)
+                if raw_target.startswith(("http://", "https://", "mailto:")):
+                    continue
+                resolved = (path.parent / raw_target).resolve()
+                if not resolved.exists():
+                    fail(errors, f"Broken relative link in {rel(path)}: {raw_target}")
 
 
 def check_benchmarks(errors: list[str]) -> None:
@@ -207,6 +214,67 @@ def check_skill_root(errors: list[str]) -> None:
             fail(errors, f"Missing expected skill directory: skills/{skill}")
 
 
+SHELL_WRAPPER_RE = re.compile(r"(?<![A-Za-z0-9_./-])((?:[A-Za-z0-9._-]+/)*scripts/[a-zA-Z0-9._-]+\.(?:sh|py))\b")
+CLI_SUBCOMMAND_RE = re.compile(r"python\s+scripts/papers_to_table\.py\s+([a-z][a-z0-9-]*)")
+VALID_WRAPPER_SUBCOMMANDS = {
+    "install",
+    "update",
+    "doctor",
+    "exec",
+    "review",
+    "preflight",
+    "headless",
+    "verify-contract",
+    "eval",
+    "optimizer",
+    "docs",
+}
+
+
+def check_wrapper_commands(errors: list[str]) -> None:
+    """Verify shell/python script references and CLI subcommands in active docs and README."""
+    doc_files: list[Path] = []
+    readme = REPO_ROOT / "README.md"
+    if readme.exists():
+        doc_files.append(readme)
+    docs_dir = REPO_ROOT / "docs"
+    if docs_dir.exists():
+        doc_files.extend(sorted(docs_dir.rglob("*.md")))
+
+    missing_scripts: list[str] = []
+    invalid_subcommands: list[str] = []
+    for path in doc_files:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            for match in SHELL_WRAPPER_RE.finditer(line):
+                script_rel = re.sub(r"^(?:\.\./)+", "", match.group(1))
+                if script_rel.startswith(("http://", "https://")):
+                    continue
+                target = REPO_ROOT / script_rel
+                if not target.exists():
+                    # Allow relative shorthand inside docs/tools/ or skills/ when unambiguous
+                    alt_candidates = [
+                        REPO_ROOT / "tools" / "optimizer" / script_rel,
+                        REPO_ROOT / "skills" / "papers-to-table-agent-kit" / script_rel,
+                    ]
+                    if not any(cand.exists() for cand in alt_candidates):
+                        missing_scripts.append(f"{rel(path)}:{lineno}: missing {script_rel}")
+            for match in CLI_SUBCOMMAND_RE.finditer(line):
+                subcmd = match.group(1)
+                if subcmd not in VALID_WRAPPER_SUBCOMMANDS:
+                    invalid_subcommands.append(
+                        f"{rel(path)}:{lineno}: unknown papers_to_table.py subcommand '{subcmd}'"
+                    )
+
+    if missing_scripts:
+        fail(errors, "Docs reference missing scripts under scripts/:\n" + "\n".join(missing_scripts))
+    if invalid_subcommands:
+        fail(
+            errors,
+            "Docs reference invalid papers_to_table.py subcommands:\n" + "\n".join(invalid_subcommands),
+        )
+
+
 def main() -> int:
     errors: list[str] = []
     check_required_files(errors)
@@ -214,6 +282,7 @@ def main() -> int:
     check_canonical_links(errors)
     check_benchmarks(errors)
     check_skill_root(errors)
+    check_wrapper_commands(errors)
 
     if errors:
         print("Spec drift check failed:\n", file=sys.stderr)

@@ -1,0 +1,218 @@
+{
+  "excluded_columns": [
+    "row_id",
+    "row_index",
+    "Authors",
+    "Publication Year",
+    "Title",
+    "Journal",
+    "DOI"
+  ],
+  "columns": {
+    "Editing modality": {
+      "field_type": "categorical",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "prime editing",
+        "adenine base editing",
+        "cytosine base editing",
+        "mitochondrial base editing",
+        "recombination/insertion system",
+        "CRISPR nuclease editing"
+      ],
+      "aliases": {
+        "bridge recombination": "recombination/insertion system",
+        "DNA recombination": "recombination/insertion system",
+        "programmable DNA recombination": "recombination/insertion system"
+      }
+    },
+    "Main editor or system name": {
+      "field_type": "categorical",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "PE4 and PE5 prime editing systems",
+        "PEA1",
+        "HiFi-DdCBEs",
+        "BE4-Gam",
+        "IS621 bridge RNA system"
+      ],
+      "aliases": {
+        "PE4 and PE5": "PE4 and PE5 prime editing systems",
+        "PE4/PE5": "PE4 and PE5 prime editing systems",
+        "PE4/PE5 and PEmax": "PE4 and PE5 prime editing systems",
+        "PEmax": "PE4 and PE5 prime editing systems",
+        "PEA1-Puro": "PEA1",
+        "PEA1 and PEA1-Nuc": "PEA1",
+        "PEA1/PEA1-Nuc all-in-one prime editing vectors": "PEA1",
+        "HiFi-DdCBE": "HiFi-DdCBEs",
+        "BE4 and BE4-Gam": "BE4-Gam",
+        "BE4": "BE4-Gam",
+        "IS621": "IS621 bridge RNA system",
+        "bridge RNA": "IS621 bridge RNA system",
+        "IS621 bridge RNA recombinase": "IS621 bridge RNA system",
+        "IS621 bridge RNA recombination system": "IS621 bridge RNA system",
+        "IS110 bridge RNA recombination system": "IS621 bridge RNA system"
+      }
+    },
+    "Best or selected variant": {
+      "field_type": "categorical",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "PE5max with epegRNAs",
+        "PEA1",
+        "T1391A HiFi-DdCBE",
+        "BE4-Gam",
+        "reprogrammed IS621 bridge RNA"
+      ],
+      "aliases": {
+        "PE5max with epegRNA": "PE5max with epegRNAs",
+        "PE5max": "PE5max with epegRNAs",
+        "PE4max": "PE5max with epegRNAs",
+        "PE4max/PE5max with epegRNAs": "PE5max with epegRNAs",
+        "PEA1-Puro": "PEA1",
+        "T1391A": "T1391A HiFi-DdCBE",
+        "K1389A HiFi-DdCBE": "T1391A HiFi-DdCBE",
+        "K1389A or T1391A interface variants": "T1391A HiFi-DdCBE",
+        "V1411A HiFi-DdCBE": "T1391A HiFi-DdCBE",
+        "SaBE4-Gam": "BE4-Gam",
+        "IS621": "reprogrammed IS621 bridge RNA",
+        "IS621 bridge RNA": "reprogrammed IS621 bridge RNA",
+        "T5-specific bridge RNA": "reprogrammed IS621 bridge RNA",
+        "extended RTG bridge RNA": "reprogrammed IS621 bridge RNA"
+      }
+    },
+    "Primary assay system": {
+      "field_type": "categorical",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "HEK293T",
+        "HeLa",
+        "K562",
+        "E. coli"
+      ],
+      "aliases": {
+        "HEK293T cells": "HEK293T",
+        "HEK293T/17": "HEK293T",
+        "HEK293T/17 cells": "HEK293T",
+        "HeLa and HEK293T": "HEK293T",
+        "HeLa and HEK293T cells": "HEK293T",
+        "Escherichia coli": "E. coli",
+        "E. coli BL21(DE3)": "E. coli",
+        "E. coli BL21(DE3) reporter assay": "E. coli"
+      }
+    },
+    "Max editing efficiency (%)": {
+      "field_type": "number",
+      "complexity_tier": "L3",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 1.0,
+        "rel_tol": 0.02
+      }
+    },
+    "NCBI BioProject accession": {
+      "field_type": "text",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "multi_value": true
+    },
+    "Architecture source figure": {
+      "field_type": "categorical",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "Fig. 7a",
+        "Fig. 1a",
+        "Fig. 6a",
+        "Fig. 2g"
+      ],
+      "aliases": {
+        "Figure 7a": "Fig. 7a",
+        "Fig 7a": "Fig. 7a",
+        "Figure 1a": "Fig. 1a",
+        "Fig 1a": "Fig. 1a",
+        "Figure 6a": "Fig. 6a",
+        "Fig 6a": "Fig. 6a",
+        "Figure 2g": "Fig. 2g",
+        "Fig 2g": "Fig. 2g",
+        "Fig. 2g-h": "Fig. 2g",
+        "Fig. 2g,h": "Fig. 2g"
+      }
+    },
+    "Number of bar-chart panels in Figure 3": {
+      "field_type": "number",
+      "complexity_tier": "L3",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.0,
+        "rel_tol": 0.0
+      }
+    },
+    "Commercial gDNA extraction kit": {
+      "field_type": "categorical",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "Roche High Pure PCR Template Preparation Kit",
+        "DNeasy Blood & Tissue Kit",
+        "Quick-DNA Miniprep Plus Kit",
+        "QIAamp DNA Mini Kit"
+      ],
+      "aliases": {
+        "High Pure PCR Template Preparation Kit": "Roche High Pure PCR Template Preparation Kit",
+        "Roche High Pure PCR Template kit": "Roche High Pure PCR Template Preparation Kit",
+        "Qiagen DNeasy Blood & Tissue Kit": "DNeasy Blood & Tissue Kit",
+        "DNeasy Blood and Tissue Kit": "DNeasy Blood & Tissue Kit",
+        "Quick DNA Miniprep plus kit": "Quick-DNA Miniprep Plus Kit",
+        "Quick DNA Miniprep plus kit (Zymo)": "Quick-DNA Miniprep Plus Kit",
+        "Zymo Quick-DNA Miniprep Plus Kit": "Quick-DNA Miniprep Plus Kit"
+      }
+    },
+    "Experimental off-target editing assayed": {
+      "field_type": "boolean",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic"
+    },
+    "Main improvement claim": {
+      "field_type": "text",
+      "complexity_tier": "L4b",
+      "grading_mode": "atomic_checklist",
+      "checklist_items": [
+        "Identifies the central molecular mechanism or engineering modification introduced by the study.",
+        "States the primary functional improvement (efficiency, purity/indel reduction, off-target specificity, or programmability).",
+        "Avoids attributing findings or assays not supported by the paper."
+      ],
+      "cell_checklists": {
+        "row_b1e4a4b00433": [
+          "Identifies transient mismatch repair (MMR) inhibition (e.g., via dominant-negative MLH1dn in PE4/PE5) as a core determinant/intervention.",
+          "Mentions editor/guide optimization via PEmax architecture (codon optimization, SpCas9 R221K/N394K mutations, NLS) and/or engineered pegRNAs (epegRNAs).",
+          "States that these modifications increase prime editing efficiency and edit purity / reduce unintended indel byproducts."
+        ],
+        "row_6d2b8d92f7f0": [
+          "Identifies the all-in-one prime editing vector system (PEA1) combining PE3 components with a selection marker (puromycin or GFP) and/or one-step Golden Gate cloning.",
+          "States that selection of transfected cells with PEA1 substantially increases observed prime editing efficiency in cultured cells (especially HEK293T, and/or tested across K562, HeLa, mESCs).",
+          "Accurately reflects any mentioned Cas9-nuclease prime editing result without claiming clean error-free PE-nuclease resolution in K562/HeLa."
+        ],
+        "row_ca1c2a805200": [
+          "Identifies engineering / amino-acid substitution (alanine mutagenesis such as T1391A or K1389A) at the split DddAtox dimer interface to create HiFi-DdCBEs.",
+          "States that this interface engineering suppresses TALE-independent spontaneous DddAtox reassembly / greatly reduces off-target C-to-T editing across mitochondrial DNA.",
+          "States that on-target mitochondrial C-to-T base editing activity is retained / preserved."
+        ],
+        "row_bab7dff9ba77": [
+          "Identifies optimization of cytosine base editor architecture into BE4 (extended APOBEC1-Cas9n and Cas9n-UGI linkers and/or a second UGI domain).",
+          "Identifies fusion of bacteriophage Mu Gam double-strand-break-binding protein (forming BE4-Gam / SaBE4-Gam).",
+          "States the dual outcome: higher C:G-to-T:A editing efficiency and product purity alongside reduced indel formation."
+        ],
+        "row_29e0bbcdaa5f": [
+          "Identifies non-coding bridge RNA (from the IS110 / IS621 recombinase family) containing distinct target-binding and donor-binding internal loops.",
+          "States that both target recognition and donor recognition can be independently / modularly reprogrammed via base-pairing rules.",
+          "States that the system directs programmable DNA rearrangements—specifically sequence-specific insertion, excision, and/or inversion."
+        ]
+      }
+    }
+  }
+}

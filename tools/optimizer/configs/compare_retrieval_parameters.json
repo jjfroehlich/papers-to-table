@@ -4,59 +4,72 @@
   "operator_todo": {
     "notes": [
       "full_benchmark.sh materializes this config onto the winner of the preceding prompt-compare stage.",
-      "This routine full-benchmark retrieval compare is intentionally bounded to hybrid_experimental top_k=8 plus lexical top_k=12 as a contrast.",
-      "The 2026-05-15 full-benchmark run made broad top_k sweeps too expensive; top_k=10/14/16 and duplicate-ish top_k=12 variants are reserved for deliberate retrieval studies.",
-      "Skip holdout for tonight; add a real holdout split before re-enabling validate-best.",
-      "Full-benchmark preset uses triplicate runs and keeps figure_review_enabled=false through this phase to avoid vision cost before the feature stage explicitly tests it."
+      "Bounded retrieval comparison: hybrid_experimental top_k=8 vs lexical top_k=12 contrast.",
+      "Uses deterministic single-pass execution (replicates.count=1, temperature=0.0) and keeps figure_review_enabled=false through this phase before the feature stage explicitly tests it."
     ]
   },
   "baseline_candidate": {
     "prompt_bundle_id": "default",
-    "text_model_id": "google/gemma-4-e4b",
-    "vision_model_id": "google/gemma-4-e4b",
+    "text_model_id": "qwen/qwen3.8-27b",
+    "vision_model_id": "qwen/qwen3.8-27b",
     "optimizer_knobs": {
-      "retrieval_mode": "lexical",
-      "retrieval_top_k": 10,
-      "recall_rescue_enabled": true,
+      "retrieval_mode": "hybrid_experimental",
+      "retrieval_top_k": 12,
+      "retrieval_max_neighbor_chunks": 4,
+      "recall_rescue_enabled": false,
       "whole_document_mode": false,
       "whole_document_max_chars": 20000,
+      "parser_allow_basic_fallback": true,
       "style_profiles_enabled": true,
+      "style_profiles_generation_mode": "heuristic",
       "style_profiles_max_examples": 3,
       "figure_review_enabled": false,
-      "parser_allow_basic_fallback": true
+      "figure_review_skip_when_strong_text_evidence": true,
+      "extraction_rationale_mode": "all_proposals",
+      "extraction_concise_value_guard_enabled": true
     }
   },
   "compare_candidates": [
     {
       "prompt_bundle_id": "default",
-      "text_model_id": "google/gemma-4-e4b",
-      "vision_model_id": "google/gemma-4-e4b",
+      "text_model_id": "qwen/qwen3.8-27b",
+      "vision_model_id": "qwen/qwen3.8-27b",
       "optimizer_knobs": {
         "retrieval_mode": "hybrid_experimental",
         "retrieval_top_k": 8,
-        "recall_rescue_enabled": true,
+        "retrieval_max_neighbor_chunks": 4,
+        "recall_rescue_enabled": false,
         "whole_document_mode": false,
         "whole_document_max_chars": 20000,
+        "parser_allow_basic_fallback": true,
         "style_profiles_enabled": true,
+        "style_profiles_generation_mode": "heuristic",
         "style_profiles_max_examples": 3,
         "figure_review_enabled": false,
-        "parser_allow_basic_fallback": true
+        "figure_review_skip_when_strong_text_evidence": true,
+        "extraction_rationale_mode": "all_proposals",
+        "extraction_concise_value_guard_enabled": true
       }
     },
     {
       "prompt_bundle_id": "default",
-      "text_model_id": "google/gemma-4-e4b",
-      "vision_model_id": "google/gemma-4-e4b",
+      "text_model_id": "qwen/qwen3.8-27b",
+      "vision_model_id": "qwen/qwen3.8-27b",
       "optimizer_knobs": {
         "retrieval_mode": "lexical",
         "retrieval_top_k": 12,
-        "recall_rescue_enabled": true,
+        "retrieval_max_neighbor_chunks": 4,
+        "recall_rescue_enabled": false,
         "whole_document_mode": false,
         "whole_document_max_chars": 20000,
+        "parser_allow_basic_fallback": true,
         "style_profiles_enabled": true,
+        "style_profiles_generation_mode": "heuristic",
         "style_profiles_max_examples": 3,
         "figure_review_enabled": false,
-        "parser_allow_basic_fallback": true
+        "figure_review_skip_when_strong_text_evidence": true,
+        "extraction_rationale_mode": "all_proposals",
+        "extraction_concise_value_guard_enabled": true
       }
     }
   ],
@@ -65,10 +78,10 @@
       "default"
     ],
     "text_model_ids": [
-      "google/gemma-4-e4b"
+      "qwen/qwen3.8-27b"
     ],
     "vision_model_ids": [
-      "google/gemma-4-e4b"
+      "qwen/qwen3.8-27b"
     ],
     "numeric_knobs": {
       "retrieval_top_k": {
@@ -81,7 +94,7 @@
   },
   "benchmarks": {
     "smoke": "bench_smoke",
-    "dev": "bench_massively_parallel_reporter_assays",
+    "dev": "bench_covid19_ct_cohorts",
     "manifests": {
       "bench_smoke": {
         "table_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/table_template.csv",
@@ -107,11 +120,12 @@
         ],
         "eval_schema_path": "../../eval/tests/fixtures/example_eval/schema.json"
       },
-      "bench_massively_parallel_reporter_assays": {
-        "table_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/table_template.csv",
-        "schema_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/schema.csv",
-        "pdf_dir": "../../../benchmark_datasets/massively_parallel_reporter_assays/pdfs",
-        "gold_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/table_gold.csv",
+      "bench_covid19_ct_cohorts": {
+        "table_path": "../../../benchmark_datasets/covid19_ct_cohorts/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/covid19_ct_cohorts/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/covid19_ct_cohorts/pdfs",
+        "gold_path": "../../../benchmark_datasets/covid19_ct_cohorts/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/covid19_ct_cohorts/eval_schema.json",
         "main_args": [],
         "eval_args": [
           "--judge-model",
@@ -121,9 +135,57 @@
           "--judge-api-base",
           "http://127.0.0.1:1234/v1"
         ],
-        "expected_items": 5,
+        "expected_items": 8,
         "benchmark_kind": "real_external_long_run",
-        "benchmark_label": "real_external_long_run",
+        "benchmark_label": "covid19_ct_cohorts",
+        "require_non_fixture_inputs": true,
+        "required_judges": [
+          "judge_a",
+          "judge_b"
+        ]
+      },
+      "bench_multi_experiment_claims": {
+        "table_path": "../../../benchmark_datasets/multi_experiment_claims/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/multi_experiment_claims/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/multi_experiment_claims/pdfs",
+        "gold_path": "../../../benchmark_datasets/multi_experiment_claims/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/multi_experiment_claims/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "expected_items": 10,
+        "benchmark_kind": "real_external_long_run",
+        "benchmark_label": "multi_experiment_claims",
+        "require_non_fixture_inputs": true,
+        "required_judges": [
+          "judge_a",
+          "judge_b"
+        ]
+      },
+      "bench_materials_mechanical_alloys": {
+        "table_path": "../../../benchmark_datasets/materials_mechanical_alloys/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/materials_mechanical_alloys/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/materials_mechanical_alloys/pdfs",
+        "gold_path": "../../../benchmark_datasets/materials_mechanical_alloys/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/materials_mechanical_alloys/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "expected_items": 10,
+        "benchmark_kind": "real_external_long_run",
+        "benchmark_label": "materials_mechanical_alloys",
         "require_non_fixture_inputs": true,
         "required_judges": [
           "judge_a",
@@ -135,6 +197,7 @@
         "schema_path": "../../../benchmark_datasets/genome_editing_tools/schema.csv",
         "pdf_dir": "../../../benchmark_datasets/genome_editing_tools/pdfs",
         "gold_path": "../../../benchmark_datasets/genome_editing_tools/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/genome_editing_tools/eval_schema.json",
         "main_args": [],
         "eval_args": [
           "--judge-model",
@@ -153,11 +216,84 @@
           "judge_b"
         ]
       },
+      "bench_massively_parallel_reporter_assays": {
+        "table_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/massively_parallel_reporter_assays/pdfs",
+        "gold_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "expected_items": 5,
+        "benchmark_kind": "real_external_long_run",
+        "benchmark_label": "massively_parallel_reporter_assays",
+        "require_non_fixture_inputs": true,
+        "required_judges": [
+          "judge_a",
+          "judge_b"
+        ]
+      },
+      "bench_road_ecology_crossings": {
+        "table_path": "../../../benchmark_datasets/road_ecology_crossings/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/road_ecology_crossings/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/road_ecology_crossings/pdfs",
+        "gold_path": "../../../benchmark_datasets/road_ecology_crossings/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/road_ecology_crossings/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "expected_items": 8,
+        "benchmark_kind": "real_external_long_run",
+        "benchmark_label": "road_ecology_crossings",
+        "require_non_fixture_inputs": true,
+        "required_judges": [
+          "judge_a",
+          "judge_b"
+        ]
+      },
+      "bench_electrochemical_energy_storage": {
+        "table_path": "../../../benchmark_datasets/electrochemical_energy_storage/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/electrochemical_energy_storage/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/electrochemical_energy_storage/pdfs",
+        "gold_path": "../../../benchmark_datasets/electrochemical_energy_storage/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/electrochemical_energy_storage/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "expected_items": 8,
+        "benchmark_kind": "real_external_long_run",
+        "benchmark_label": "electrochemical_energy_storage",
+        "require_non_fixture_inputs": true,
+        "required_judges": [
+          "judge_a",
+          "judge_b"
+        ]
+      },
       "bench_spatial_transcriptomics": {
         "table_path": "../../../benchmark_datasets/spatial_transcriptomics/table_template.csv",
         "schema_path": "../../../benchmark_datasets/spatial_transcriptomics/schema.csv",
         "pdf_dir": "../../../benchmark_datasets/spatial_transcriptomics/pdfs",
         "gold_path": "../../../benchmark_datasets/spatial_transcriptomics/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/spatial_transcriptomics/eval_schema.json",
         "main_args": [],
         "eval_args": [
           "--judge-model",
@@ -175,12 +311,36 @@
           "judge_a",
           "judge_b"
         ]
+      },
+      "bench_single_cell_transcriptomics": {
+        "table_path": "../../../benchmark_datasets/single_cell_transcriptomics/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/single_cell_transcriptomics/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/single_cell_transcriptomics/pdfs",
+        "gold_path": "../../../benchmark_datasets/single_cell_transcriptomics/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/single_cell_transcriptomics/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "expected_items": 5,
+        "benchmark_kind": "real_external_long_run",
+        "benchmark_label": "single_cell_transcriptomics",
+        "require_non_fixture_inputs": true,
+        "required_judges": [
+          "judge_a",
+          "judge_b"
+        ]
       }
     }
   },
   "main_app": {
     "repo_root": "../../../app",
-    "base_config_path": "../../../app/config.json",
+    "base_config_path": "../../../app/config.example.json",
     "command_prefix": [
       "python",
       "-m",
@@ -188,13 +348,22 @@
     ],
     "optimizer_knob_map": {
       "retrieval_top_k": "retrieval.top_k",
+      "retrieval_max_neighbor_chunks": "retrieval.max_neighbor_chunks",
       "recall_rescue_enabled": "retrieval.recall_rescue_enabled",
+      "recall_rescue_max_cells_per_paper": "retrieval.recall_rescue_max_cells_per_paper",
       "whole_document_mode": "retrieval.whole_document_mode",
       "whole_document_max_chars": "retrieval.whole_document_max_chars",
+      "parser_allow_basic_fallback": "parser.allow_basic_fallback",
       "style_profiles_enabled": "style_profiles.enabled",
+      "style_profiles_generation_mode": "style_profiles.generation_mode",
       "style_profiles_max_examples": "style_profiles.max_examples",
       "figure_review_enabled": "figure_review.enabled",
+      "figure_review_skip_when_strong_text_evidence": "figure_review.skip_when_strong_text_evidence",
+      "extraction_rationale_mode": "extraction.rationale_mode",
+      "extraction_concise_value_guard_enabled": "extraction.concise_value_guard_enabled",
+      "retrieval_mode": "retrieval.mode",
       "text_temperature": "provider.text_model.temperature",
+      "text_reasoning_effort": "provider.text_model.reasoning_effort",
       "text_max_tokens": "provider.text_model.max_tokens",
       "text_top_p": "provider.text_model.top_p",
       "text_top_k": "provider.text_model.top_k",
@@ -204,14 +373,14 @@
       "text_extra_body": "provider.text_model.extra_body",
       "text_chat_template_kwargs": "provider.text_model.chat_template_kwargs",
       "vision_temperature": "provider.vision_model.temperature",
+      "vision_reasoning_effort": "provider.vision_model.reasoning_effort",
       "vision_top_p": "provider.vision_model.top_p",
       "vision_top_k": "provider.vision_model.top_k",
       "vision_min_p": "provider.vision_model.min_p",
       "vision_presence_penalty": "provider.vision_model.presence_penalty",
       "vision_repetition_penalty": "provider.vision_model.repetition_penalty",
       "vision_extra_body": "provider.vision_model.extra_body",
-      "vision_chat_template_kwargs": "provider.vision_model.chat_template_kwargs",
-      "parser_allow_basic_fallback": "parser.allow_basic_fallback"
+      "vision_chat_template_kwargs": "provider.vision_model.chat_template_kwargs"
     }
   },
   "eval_app": {
@@ -280,23 +449,45 @@
     },
     "dev_suite": {
       "benchmark_ids": [
-        "bench_massively_parallel_reporter_assays",
+        "bench_covid19_ct_cohorts",
+        "bench_multi_experiment_claims",
+        "bench_materials_mechanical_alloys",
         "bench_genome_editing",
-        "bench_spatial_transcriptomics"
+        "bench_massively_parallel_reporter_assays"
       ],
       "aggregation": {
         "method": "weighted_mean",
         "primary_metric": "content_correctness",
         "weights": {
-          "bench_massively_parallel_reporter_assays": 1.0,
-          "bench_genome_editing": 1.0,
-          "bench_spatial_transcriptomics": 1.0
+          "bench_covid19_ct_cohorts": 80.0,
+          "bench_multi_experiment_claims": 60.0,
+          "bench_materials_mechanical_alloys": 100.0,
+          "bench_genome_editing": 55.0,
+          "bench_massively_parallel_reporter_assays": 60.0
+        }
+      }
+    },
+    "holdout_suite": {
+      "benchmark_ids": [
+        "bench_road_ecology_crossings",
+        "bench_electrochemical_energy_storage",
+        "bench_spatial_transcriptomics",
+        "bench_single_cell_transcriptomics"
+      ],
+      "aggregation": {
+        "method": "weighted_mean",
+        "primary_metric": "content_correctness",
+        "weights": {
+          "bench_road_ecology_crossings": 80.0,
+          "bench_electrochemical_energy_storage": 88.0,
+          "bench_spatial_transcriptomics": 55.0,
+          "bench_single_cell_transcriptomics": 50.0
         }
       }
     }
   },
   "replicates": {
-    "count": 3,
+    "count": 1,
     "continue_on_failure": true
   }
 }

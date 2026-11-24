@@ -1,0 +1,219 @@
+{
+  "excluded_columns": [
+    "row_id",
+    "row_index",
+    "Authors",
+    "Publication Year",
+    "Title",
+    "Journal",
+    "DOI"
+  ],
+  "columns": {
+    "Library sequence origin": {
+      "field_type": "categorical",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "synthetic_only",
+        "native_only",
+        "both"
+      ],
+      "aliases": {
+        "synthetic": "synthetic_only",
+        "synthetic only": "synthetic_only",
+        "genomic": "native_only",
+        "genomic_only": "native_only",
+        "native": "native_only",
+        "synthetic and genomic": "both",
+        "synthetic and native": "both"
+      }
+    },
+    "Cloning": {
+      "field_type": "categorical",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "restriction",
+        "golden gate",
+        "gibson",
+        "in-fusion"
+      ],
+      "aliases": {
+        "restriction cloning": "restriction",
+        "restriction ligation": "restriction",
+        "restriction digest": "restriction",
+        "restriction enzyme": "restriction",
+        "restriction/homology-arm STARR-seq cloning": "restriction",
+        "AgeI/SalI restriction-homology cloning": "restriction",
+        "EcoRI/NheI restriction ligation": "restriction",
+        "ApaI/SacI restriction cloning": "restriction",
+        "HiFi DNA assembly/restriction cloning": "restriction",
+        "Golden Gate assembly": "golden gate",
+        "Golden Gate": "golden gate"
+      }
+    },
+    "Species": {
+      "field_type": "text",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "multi_value": true,
+      "aliases": {
+        "Homo sapiens": "human",
+        "Mus musculus": "mouse",
+        "Drosophila": "fly",
+        "Drosophila melanogaster": "fly"
+      }
+    },
+    "Model system": {
+      "field_type": "text",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "multi_value": true,
+      "aliases": {
+        "hTERT-RPE1": "RPE1",
+        "RPE1 cells": "RPE1",
+        "GP5d cells": "GP5d",
+        "HepG2 cells": "HepG2",
+        "HEPG2": "HepG2",
+        "Drosophila S2 cells": "S2",
+        "S2 cells": "S2",
+        "ovarian somatic cells": "OSC",
+        "OSCs": "OSC",
+        "Drosophila ovarian somatic cells": "OSC",
+        "RW4 mESCs": "mESC",
+        "mESCs": "mESC",
+        "mouse embryonic stem cells": "mESC",
+        "mNPCs": "mNPC",
+        "mouse neural precursor cells": "mNPC",
+        "neural tube differentiation from mESCs": "mESC-derived neural progenitors",
+        "differentiating mESC-derived neural progenitors": "mESC-derived neural progenitors",
+        "HM1 mESC-derived neural progenitors": "mESC-derived neural progenitors"
+      }
+    },
+    "Reporter delivery context": {
+      "field_type": "categorical",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "episomal",
+        "genomic",
+        "both"
+      ],
+      "aliases": {
+        "plasmid": "episomal",
+        "transient episomal": "episomal",
+        "integrated": "genomic",
+        "chromosomal": "genomic"
+      }
+    },
+    "Genomic integration vector": {
+      "field_type": "categorical",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "none",
+        "lentivirus",
+        "piggybac",
+        "bxb1",
+        "cre",
+        "aav"
+      ],
+      "aliases": {
+        "lenti": "lentivirus",
+        "lentiviral": "lentivirus",
+        "lentiviral integration": "lentivirus",
+        "pb": "piggybac",
+        "not applicable": "none",
+        "no integration": "none"
+      }
+    },
+    "Tested library variants (N)": {
+      "field_type": "number",
+      "complexity_tier": "L3",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.0,
+        "rel_tol": 0.01
+      }
+    },
+    "Insert sequence length (bp)": {
+      "field_type": "text",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "multi_value": true,
+      "tolerance": {
+        "abs_tol": 0.0,
+        "rel_tol": 0.0
+      }
+    },
+    "Barcode location": {
+      "field_type": "categorical",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "5'UTR",
+        "3'UTR",
+        "DNA construct"
+      ],
+      "aliases": {
+        "5' UTR": "5'UTR",
+        "3' UTR": "3'UTR",
+        "5 utr": "5'UTR",
+        "3 utr": "3'UTR",
+        "downstream of core promoter": "5'UTR",
+        "genomic DNA barcode concatemer": "DNA construct",
+        "barcode concatemer in reporter construct": "DNA construct"
+      }
+    },
+    "Barcode length (bp)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.0,
+        "rel_tol": 0.0
+      },
+      "aliases": {
+        "3 x 8": "24",
+        "3x8": "24"
+      }
+    },
+    "RNA library protocol": {
+      "field_type": "text",
+      "complexity_tier": "L4b",
+      "grading_mode": "atomic_checklist",
+      "checklist_items": [
+        "Identifies the RNA isolation / DNase or poly(A)+ selection step reported in the paper.",
+        "Identifies the reverse transcription priming strategy (reporter/gene-specific RT vs oligo(dT) RT).",
+        "Captures cDNA PCR / sequencing adapter addition without fabricating unsupported reagents."
+      ],
+      "cell_checklists": {
+        "row_ada7eaffa789": [
+          "States poly(A)+ mRNA isolation/selection (e.g., Dynabeads mRNA DIRECT and/or RNeasy total RNA with DNase digestion).",
+          "States reporter-specific reverse transcription-PCR (RT-PCR) enrichment of self-transcribed STARR-seq transcripts (without fabricating oligo(dT) RT priming).",
+          "States Illumina sequencing library preparation / sequencing of amplified reporter cDNA fragments."
+        ],
+        "row_58d43022398a": [
+          "States total RNA extraction with TRIsure and DNase I treatment.",
+          "States gene-specific / GFP-targeted reverse transcription (primer MT165 and/or Maxima reverse transcriptase).",
+          "States barcode PCR amplification adding Illumina sequencing adapters (e.g., S1/p5 and S2/p7 primers)."
+        ],
+        "row_57efc4548754": [
+          "States polyadenylated / poly(A)+ RNA isolation from transfected cells.",
+          "States selective / targeted reverse transcription (RT) of self-transcribed reporter transcripts.",
+          "States PCR amplification of candidate cDNA fragments for paired-end sequencing without fabricating kit names absent from the 4-page article."
+        ],
+        "row_21a81ec110cd": [
+          "States PureLink RNA extraction and TURBO DNA-free / TURBO DNase removal of plasmid DNA.",
+          "States oligo(dT)-primed cDNA synthesis (e.g., with SuperScript III).",
+          "States cDNA PCR amplification followed by Illumina barcode adapter addition (restriction/ligation and enrichment PCR) for sequencing."
+        ]
+      }
+    },
+    "Uses UMI": {
+      "field_type": "boolean",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic"
+    }
+  }
+}

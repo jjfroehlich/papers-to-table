@@ -1,0 +1,54 @@
+{
+  "dataset": "multi_experiment_claims",
+  "errors": [],
+  "warnings": [],
+  "row_count": 10,
+  "explicit_scope_columns": [
+    "Target Experiment",
+    "Target Claim"
+  ],
+  "target_columns": [
+    "Analyzed participants (N)",
+    "Between-subject groups (N)",
+    "Mean participant age (years)",
+    "Female participants (N)",
+    "Primary cue or task modality",
+    "Target claim verdict"
+  ],
+  "eligible_cell_count": 60,
+  "pdf_count": 5,
+  "matched_rows": 10,
+  "total_target_cells": 60,
+  "not_found_cells": 8,
+  "not_found_rate": 0.1333,
+  "complexity_tier_counts": {
+    "L2": 40,
+    "L3": 10,
+    "L4a": 10
+  },
+  "grading_mode_counts": {
+    "deterministic": 60
+  },
+  "low_match_cells": [],
+  "positive_gold_control": {
+    "content_correctness": 1.0,
+    "selective_precision": 1.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 60
+  },
+  "negative_control_within_paper_distractor": {
+    "content_correctness": 0.13333333333333333,
+    "selective_precision": 0.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 60
+  },
+  "negative_control_numeric_perturbation": {
+    "content_correctness": 0.4666666666666667,
+    "selective_precision": 0.38461538461538464,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 60
+  }
+}

@@ -1,0 +1,13 @@
+column_name,description,field_type,allowed_values,is_row_scope,answer_mode
+Title,Exact title of the paper from the PDF front matter.,text,,false,
+Authors,Semicolon-separated author list in publication order.,text,,false,
+Publication Year,4-digit publication year of the paper.,number,,false,
+DOI,Canonical bare DOI string of the paper.,text,,false,
+Target Experiment,"Specific experiment within the paper that this row targets (e.g., Experiment 1 or Experiment 2).",text,,true,
+Target Claim,Specific scientific claim to verify against the target experiment in this paper.,text,,true,
+Analyzed participants (N),"Final number of participants included in the analysis of the target experiment (after participant exclusions, if any).",number,,false,
+Between-subject groups (N),Number of between-subject experimental groups/conditions in the target experiment (1 if purely within-subject or single-cohort individual-differences design; exclude Latin-square stimulus counterbalancing lists).,number,,false,
+Mean participant age (years),Reported mean age of participants in the target experiment in years. Return NOT_FOUND if only an age range or no age is reported.,number,,false,
+Female participants (N),Number of female participants reported for the target experiment. Return NOT_FOUND if participant sex breakdown is not reported.,number,,false,
+Primary cue or task modality,"Primary experimental cue manipulation or named behavioral task paradigm characterizing the target experiment: report 'Auditory' if an auditory attentional cue is used, 'Visuotactile' if synchronous/asynchronous tactile stroking of a viewed hand is manipulated in the experiment, 'Self-paced reading' for moving-window reading tasks, 'Reinforcement learning' for two-step reward learning tasks, and 'Visual' for purely visual cueing, viewing-only rubber-hand, or visual perception tasks.",categorical,"[""Visual"", ""Auditory"", ""Visuotactile"", ""Self-paced reading"", ""Reinforcement learning""]",false,
+Target claim verdict,"Whether the target experiment in the paper supports, partially supports, contradicts, or does not address (not_addressed) the Target Claim. Use 'partially_supported' when the Target Claim makes a compound statement and the target experiment supports one component while contradicting or failing to support the other. Because 'not_addressed' is an explicit verdict for untested claims, return 'not_addressed' (state='inferred', citing the study's experimental scope) rather than null/unclear when the paper never evaluates the Target Claim.",categorical,"[""supported"", ""partially_supported"", ""contradicted"", ""not_addressed""]",false,

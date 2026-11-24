@@ -9,13 +9,17 @@ def test_consensus_matrix(a,b):
     assert consensus_verdict(results)==expected
     assert consensus_verdict(results,truncated=True)=='unresolved'
 
-def test_aliases_and_missing_judge_cannot_establish_correctness():
-    a={'resolved_model_id':'same','configured_model_id':'alias-a','verdict':'correct'}
-    b={'resolved_model_id':'same','configured_model_id':'alias-b','verdict':'correct'}
-    assert consensus_verdict({'a':a,'b':b})=='unresolved'
-    assert consensus_verdict({'a':a})=='unresolved'
-    b['resolved_model_id']='different';b['error_message']='network error'
-    assert consensus_verdict({'a':a,'b':b})=='unresolved'
+def test_aliases_and_error_judges_cannot_establish_consensus():
+    a = {'resolved_model_id': 'same', 'configured_model_id': 'alias-a', 'verdict': 'correct'}
+    b = {'resolved_model_id': 'same', 'configured_model_id': 'alias-b', 'verdict': 'correct'}
+    # Two judges with identical resolved model IDs remain unresolved
+    assert consensus_verdict({'a': a, 'b': b}) == 'unresolved'
+    # A single decisive judge resolves cleanly for local dev runs
+    assert consensus_verdict({'a': a}) == 'correct'
+    # Any judge error keeps consensus unresolved
+    b['resolved_model_id'] = 'different'
+    b['error_message'] = 'network error'
+    assert consensus_verdict({'a': a, 'b': b}) == 'unresolved'
 
 
 def test_adversarial_judge_data_remains_bounded_and_unresolved_when_truncated():

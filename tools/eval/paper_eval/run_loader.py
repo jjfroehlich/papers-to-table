@@ -158,6 +158,14 @@ def load_run(run_dir: Path) -> LoadedRun:
     run_summary_payload = _load_optional_json(run_dir / "summaries" / "run_summary.json")
     reviewer_summary_payload = _load_optional_json(run_dir / "summaries" / "reviewer_summary.json")
     parsed_page_text_by_pdf = _load_parsed_page_text_by_pdf(run_dir)
+    page_text_by_pdf = {
+        pdf_id: {
+            page_num: entry["source_text"]
+            for page_num, entry in pages.items()
+            if entry.get("source_text")
+        }
+        for pdf_id, pages in parsed_page_text_by_pdf.items()
+    }
     sidecar_evidence = _load_sidecar_evidence(run_dir, parsed_page_text_by_pdf)
     page_text_by_page = _load_page_text_by_page(run_dir, sidecar_evidence)
 
@@ -180,6 +188,7 @@ def load_run(run_dir: Path) -> LoadedRun:
         proposals=proposals,
         matched_row_indices=_load_matched_row_indices(run_dir),
         page_text_by_page=page_text_by_page,
+        page_text_by_pdf=page_text_by_pdf,
         contract_warnings=warnings,
     )
 
@@ -205,16 +214,22 @@ def _load_matched_row_indices(run_dir: Path) -> set[int] | None:
             continue
         if bool(item.get("blocked", False)):
             continue
-        matched_row_index = item.get("matched_row_index")
-        if matched_row_index is None:
-            continue
-        try:
-            matched_row_indices.add(int(matched_row_index))
-        except (TypeError, ValueError) as exc:
-            raise ContractError(
-                "Matching artifact published a non-integer matched_row_index at "
-                f"{match_results_path} item {index}."
-            ) from exc
+        raw_indices = item.get("matched_row_indices")
+        if isinstance(raw_indices, list) and raw_indices:
+            candidate_indices = raw_indices
+        else:
+            matched_row_index = item.get("matched_row_index")
+            candidate_indices = [matched_row_index] if matched_row_index is not None else []
+        for raw_idx in candidate_indices:
+            if raw_idx is None:
+                continue
+            try:
+                matched_row_indices.add(int(raw_idx))
+            except (TypeError, ValueError) as exc:
+                raise ContractError(
+                    "Matching artifact published a non-integer matched_row_index at "
+                    f"{match_results_path} item {index}."
+                ) from exc
     return matched_row_indices
 
 
@@ -520,6 +535,11 @@ def _build_run_metadata(
             run_summary_payload,
             keys=(("parse_cache_miss_count",),),
         ),
+        run_duration_seconds=_load_run_duration_seconds(
+            run_dir=run_dir,
+            run_payload=run_payload,
+            run_summary_payload=run_summary_payload,
+        ),
         extras={
             "run": run_payload,
             "config_snapshot": config_payload,
@@ -528,6 +548,35 @@ def _build_run_metadata(
             "reviewer_summary": reviewer_summary_payload,
         },
     )
+
+
+def _load_run_duration_seconds(
+    *,
+    run_dir: Path,
+    run_payload: dict[str, Any],
+    run_summary_payload: dict[str, Any],
+) -> float | None:
+    stats_payloads: list[dict[str, Any]] = []
+    for rel_path in ("diagnostics/run_stats.json", "run_stats.json"):
+        loaded = _load_optional_json(run_dir / rel_path)
+        if isinstance(loaded, dict) and loaded:
+            stats_payloads.append(loaded)
+    for payload in (*stats_payloads, run_summary_payload, run_payload):
+        if not isinstance(payload, dict):
+            continue
+        timings = payload.get("timings")
+        if isinstance(timings, dict):
+            total_ms = timings.get("total_ms")
+            if isinstance(total_ms, (int, float)) and not isinstance(total_ms, bool) and total_ms > 0:
+                return float(total_ms) / 1000.0
+        for key in ("duration_seconds", "runtime_seconds", "total_runtime_seconds"):
+            raw = payload.get(key)
+            if isinstance(raw, (int, float)) and not isinstance(raw, bool) and raw > 0:
+                return float(raw)
+        total_ms = payload.get("total_ms")
+        if isinstance(total_ms, (int, float)) and not isinstance(total_ms, bool) and total_ms > 0:
+            return float(total_ms) / 1000.0
+    return None
 
 
 def _validate_eval_mode_provenance(*, metadata: RunMetadata, run_dir: Path) -> None:
@@ -804,6 +853,8 @@ def _enrich_evidence_payload_with_source_text(
     pdf_id = _required_text(payload.get("pdf_id")) or proposal_pdf_id
     if pdf_id is None:
         return
+    if not _required_text(payload.get("pdf_id")):
+        payload["pdf_id"] = pdf_id
     page_entry = parsed_page_text_by_pdf.get(pdf_id, {}).get(page_number)
     if not page_entry:
         return

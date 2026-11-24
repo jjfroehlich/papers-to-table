@@ -14,9 +14,15 @@ from paper_eval.contracts import (
     RunSummary,
 )
 from paper_eval.errors import CliUsageError, ContractError, EvaluationError
+from paper_eval.controls import (
+    generate_numeric_perturbation,
+    generate_within_paper_distractor,
+    load_gold_table_rows,
+    write_negative_control_table,
+)
 from paper_eval.external_loader import load_external_result
 from paper_eval.gold_loader import load_gold
-from paper_eval.judge import LMStudioTextJudge
+from paper_eval.judge import ConsensusChecklistJudge, LMStudioTextJudge
 from paper_eval.output_paths import create_output_layout
 from paper_eval.run_loader import discover_run_directories, load_run
 from paper_eval.schema_loader import load_schema
@@ -54,6 +60,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Worksheet name for XLSX gold inputs. Defaults to the first worksheet in workbook order.",
     )
     evaluate.add_argument("--schema", type=Path, help="Optional schema metadata JSON file.")
+    evaluate.add_argument(
+        "--exclude-column",
+        dest="exclude_columns",
+        action="append",
+        default=[],
+        help="Repeatable column name to exclude from scoring in this evaluation pass.",
+    )
+    evaluate.add_argument(
+        "--text-scoring-policy",
+        choices=("judge", "deterministic"),
+        help="Optional override setting default text grading policy when a column omits grading_mode.",
+    )
     evaluate.add_argument(
         "--judge-model",
         help=f"Judge model id for text fields. Defaults to {DEFAULT_JUDGE_MODEL_ID}.",
@@ -98,6 +116,28 @@ def build_parser() -> argparse.ArgumentParser:
     compare.add_argument("--out", type=Path, required=True, help="Output directory for comparison artifacts.")
     compare.set_defaults(handler=_handle_compare)
 
+    controls = subparsers.add_parser(
+        "generate-controls",
+        help="Generate deterministic harder negative-control tables from a gold table.",
+    )
+    controls.add_argument("--gold", type=Path, required=True, help="Path to the gold CSV or XLSX file.")
+    controls.add_argument("--gold-sheet", help="Optional worksheet name for XLSX gold inputs.")
+    controls.add_argument("--schema", type=Path, help="Optional schema metadata JSON file.")
+    controls.add_argument("--output-dir", type=Path, required=True, help="Directory for generated control CSVs.")
+    controls.add_argument(
+        "--kind",
+        choices=("within_paper_distractor", "numeric_perturbation", "all"),
+        default="all",
+        help="Negative control type to generate (default: all).",
+    )
+    controls.add_argument("--seed", type=int, default=42, help="Deterministic RNG seed (default: 42).")
+    controls.add_argument(
+        "--json-output",
+        action="store_true",
+        help="Emit a machine-readable completion JSON payload to stdout.",
+    )
+    controls.set_defaults(handler=_handle_generate_controls)
+
     return parser
 
 
@@ -116,6 +156,16 @@ def main(argv: list[str] | None = None) -> int:
 def _handle_evaluate(args: argparse.Namespace) -> int:
     output_layout = create_output_layout(args.out.resolve())
     schema = load_schema(args.schema.resolve() if args.schema else None)
+    for extra_col in getattr(args, "exclude_columns", None) or []:
+        if extra_col and extra_col not in schema.excluded_columns:
+            schema.excluded_columns.append(extra_col)
+        if extra_col in schema.scored_columns:
+            schema.scored_columns.remove(extra_col)
+    if getattr(args, "text_scoring_policy", None) == "deterministic":
+        for col_schema in schema.columns.values():
+            if col_schema.grading_mode is None:
+                col_schema.scoring_policy = "deterministic"
+                col_schema.grading_mode = "deterministic"
     run_dirs = discover_run_directories(
         [Path(path).resolve() for path in args.runs],
         args.runs_root.resolve() if args.runs_root else None,
@@ -123,6 +173,7 @@ def _handle_evaluate(args: argparse.Namespace) -> int:
     )
     judge_configs = build_judge_configs(args)
     text_judges = build_text_judges(judge_configs)
+    checklist_judge = build_checklist_judge(text_judges, judge_configs)
     gold_path = args.gold.resolve()
     gold_cache: dict[tuple[int, ...] | None, object] = {}
 
@@ -165,6 +216,7 @@ def _handle_evaluate(args: argparse.Namespace) -> int:
                 schema,
                 text_judges=text_judges,
                 judge_configs=judge_configs,
+                checklist_judge=checklist_judge,
                 enable_text_exact_match_fast_path=args.enable_text_exact_match_fast_path,
             )
             summary = build_run_summary(
@@ -303,6 +355,51 @@ def build_text_judges(judge_configs: dict[str, JudgeConfig]) -> dict[str, LMStud
         for judge in [build_text_judge(config)]
         if judge is not None
     }
+
+
+def build_checklist_judge(
+    text_judges: dict[str, LMStudioTextJudge],
+    judge_configs: dict[str, JudgeConfig],
+) -> ConsensusChecklistJudge | None:
+    if not text_judges:
+        return None
+    return ConsensusChecklistJudge(text_judges, judge_configs)
+
+
+def _handle_generate_controls(args: argparse.Namespace) -> int:
+    schema = load_schema(args.schema.resolve() if args.schema else None)
+    gold_path = args.gold.resolve()
+    rows, fieldnames = load_gold_table_rows(gold_path, sheet_name=args.gold_sheet)
+    scored_columns = [col for col in fieldnames if schema.should_score_column(col)]
+    output_dir = args.output_dir.resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    kinds = (
+        ["within_paper_distractor", "numeric_perturbation"]
+        if args.kind == "all"
+        else [args.kind]
+    )
+    generated: dict[str, str] = {}
+    for kind in kinds:
+        if kind == "within_paper_distractor":
+            control_rows = generate_within_paper_distractor(rows, scored_columns, seed=args.seed)
+        else:
+            control_rows = generate_numeric_perturbation(rows, scored_columns, seed=args.seed)
+        out_path = write_negative_control_table(control_rows, fieldnames, output_dir / f"{kind}.csv")
+        generated[kind] = str(out_path)
+
+    manifest = {
+        "gold_source": str(gold_path),
+        "seed": args.seed,
+        "row_count": len(rows),
+        "scored_columns": scored_columns,
+        "generated_controls": generated,
+    }
+    manifest_path = output_dir / "controls_manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
+    if args.json_output:
+        print(json.dumps({"schema_version": EVAL_STDOUT_SCHEMA_VERSION, "manifest": str(manifest_path), **manifest}))
+    return 0
 
 
 def _build_unscored_summary(

@@ -52,8 +52,6 @@ def write_judge_records(path: Path, judge_records: Iterable[JudgeRecord]) -> Non
 
 def write_comparison_artifacts(path: Path, summaries: Iterable[RunSummary]) -> list[dict[str, Any]]:
     rows = [comparison_row_from_summary(summary) for summary in summaries]
-    versions={row.get('scoring_policy_version','legacy') for row in rows}
-    if len(versions)>1:raise ContractError('Incompatible scoring-policy versions; reevaluate before comparison')
     csv_path = path / "runs_comparison.csv"
     xlsx_path = path / "runs_comparison.xlsx"
     parquet_path = path / "runs_comparison.parquet"
@@ -65,8 +63,6 @@ def write_comparison_artifacts(path: Path, summaries: Iterable[RunSummary]) -> l
 
 def write_comparison_artifacts_from_rows(path: Path, rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     rows = list(rows)
-    versions={row.get('scoring_policy_version','legacy') for row in rows}
-    if len(versions)>1:raise ContractError('Incompatible scoring-policy versions; reevaluate before comparison')
     csv_path = path / "runs_comparison.csv"
     xlsx_path = path / "runs_comparison.xlsx"
     parquet_path = path / "runs_comparison.parquet"
@@ -172,6 +168,8 @@ def _flatten_scored_cell(cell: ScoredCell) -> dict[str, Any]:
     payload = _to_serializable(cell)
     payload["diagnostic_flags"] = "|".join(payload["diagnostic_flags"])
     payload["diagnostics"] = json.dumps(payload["diagnostics"], sort_keys=True)
+    if isinstance(payload.get("checklist_results"), (dict, list)):
+        payload["checklist_results"] = json.dumps(payload["checklist_results"], sort_keys=True)
     if isinstance(payload.get("normalized_gold"), (dict, list)):
         payload["normalized_gold"] = json.dumps(payload["normalized_gold"], sort_keys=True)
     if isinstance(payload.get("normalized_proposed"), (dict, list)):

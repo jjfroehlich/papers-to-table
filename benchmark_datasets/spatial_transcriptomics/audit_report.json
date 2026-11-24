@@ -1,0 +1,58 @@
+{
+  "dataset": "spatial_transcriptomics",
+  "errors": [],
+  "warnings": [],
+  "row_count": 5,
+  "explicit_scope_columns": [],
+  "target_columns": [
+    "Spatial platform or method",
+    "Species",
+    "Tissue or disease context",
+    "Illumina sequencing platform",
+    "Section thickness (micrometer)",
+    "Spatial resolution (micrometer)",
+    "Deposited GEO accession",
+    "Uses UMI",
+    "Main analysis output",
+    "Key spatial domain or cell-type finding",
+    "Number of UMAP plot panels in Figure 1"
+  ],
+  "eligible_cell_count": 55,
+  "pdf_count": 5,
+  "matched_rows": 5,
+  "total_target_cells": 55,
+  "not_found_cells": 5,
+  "not_found_rate": 0.0909,
+  "complexity_tier_counts": {
+    "L1": 10,
+    "L2": 25,
+    "L3": 10,
+    "L4b": 10
+  },
+  "grading_mode_counts": {
+    "deterministic": 45,
+    "atomic_checklist": 10
+  },
+  "low_match_cells": [],
+  "positive_gold_control": {
+    "content_correctness": 1.0,
+    "selective_precision": 1.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 55
+  },
+  "negative_control_within_paper_distractor": {
+    "content_correctness": 0.13333333333333333,
+    "selective_precision": 0.025,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 45
+  },
+  "negative_control_numeric_perturbation": {
+    "content_correctness": 0.6222222222222222,
+    "selective_precision": 0.575,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 45
+  }
+}

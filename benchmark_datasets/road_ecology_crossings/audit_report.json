@@ -1,0 +1,57 @@
+{
+  "dataset": "road_ecology_crossings",
+  "errors": [],
+  "warnings": [],
+  "row_count": 8,
+  "explicit_scope_columns": [],
+  "target_columns": [
+    "Country",
+    "Focal taxon",
+    "Camera-trap monitoring used",
+    "Camera trap brand",
+    "Monitored crossing structures (N)",
+    "Active infrared (AIR) trigger used",
+    "Monitored highway length (km)",
+    "Detected wildlife species (N)",
+    "Key crossing-use finding",
+    "Management recommendation"
+  ],
+  "eligible_cell_count": 80,
+  "pdf_count": 8,
+  "matched_rows": 8,
+  "total_target_cells": 80,
+  "not_found_cells": 20,
+  "not_found_rate": 0.25,
+  "complexity_tier_counts": {
+    "L1": 24,
+    "L2": 32,
+    "L3": 8,
+    "L4b": 16
+  },
+  "grading_mode_counts": {
+    "deterministic": 64,
+    "atomic_checklist": 16
+  },
+  "low_match_cells": [],
+  "positive_gold_control": {
+    "content_correctness": 1.0,
+    "selective_precision": 1.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 80
+  },
+  "negative_control_within_paper_distractor": {
+    "content_correctness": 0.328125,
+    "selective_precision": 0.022727272727272728,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 64
+  },
+  "negative_control_numeric_perturbation": {
+    "content_correctness": 0.78125,
+    "selective_precision": 0.6818181818181818,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 64
+  }
+}

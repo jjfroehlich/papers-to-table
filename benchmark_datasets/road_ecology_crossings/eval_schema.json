@@ -1,0 +1,221 @@
+{
+  "excluded_columns": [
+    "row_id",
+    "row_index",
+    "Title",
+    "Authors",
+    "Publication Year",
+    "DOI"
+  ],
+  "columns": {
+    "Country": {
+      "field_type": "categorical",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "Thailand",
+        "Mexico",
+        "USA",
+        "Australia",
+        "Kenya",
+        "China",
+        "Canada",
+        "Brazil",
+        "Spain"
+      ],
+      "aliases": {
+        "United States": "USA",
+        "United States of America": "USA",
+        "US": "USA",
+        "México": "Mexico",
+        "People's Republic of China": "China"
+      }
+    },
+    "Focal taxon": {
+      "field_type": "categorical",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "King Cobra",
+        "Jaguar",
+        "Ocelot",
+        "Multi-species mammals",
+        "Spotted hyena",
+        "Giant panda",
+        "Grizzly bear"
+      ],
+      "aliases": {
+        "Ophiophagus hannah": "King Cobra",
+        "King Cobras": "King Cobra",
+        "Panthera onca": "Jaguar",
+        "Jaguars": "Jaguar",
+        "Leopardus pardalis": "Ocelot",
+        "Texas ocelot": "Ocelot",
+        "Texas ocelots": "Ocelot",
+        "Mammals": "Multi-species mammals",
+        "Mammals and lace monitor": "Multi-species mammals",
+        "Macropods and monitor lizard": "Multi-species mammals",
+        "Crocuta crocuta": "Spotted hyena",
+        "Spotted hyenas": "Spotted hyena",
+        "Ailuropoda melanoleuca": "Giant panda",
+        "Giant pandas": "Giant panda",
+        "Ursus arctos": "Grizzly bear",
+        "Grizzly bears": "Grizzly bear"
+      }
+    },
+    "Camera-trap monitoring used": {
+      "field_type": "boolean",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic"
+    },
+    "Camera trap brand": {
+      "field_type": "categorical",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "Reconyx",
+        "Pantheracam",
+        "Bushnell",
+        "Browning",
+        "Cuddeback"
+      ],
+      "aliases": {
+        "Pantheracam V. 6": "Pantheracam",
+        "Pantheracam V6": "Pantheracam",
+        "Reconyx PC900 HyperFire": "Reconyx",
+        "Reconyx HyperFire": "Reconyx",
+        "Reconyx Hyperfire PC900": "Reconyx",
+        "Reconyx HC500": "Reconyx",
+        "Reconyx HC500 and KeepGuard KG680V": "Reconyx",
+        "Reconyx and Bushnell": "Reconyx"
+      }
+    },
+    "Monitored crossing structures (N)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.0,
+        "rel_tol": 0.0
+      }
+    },
+    "Active infrared (AIR) trigger used": {
+      "field_type": "boolean",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic"
+    },
+    "Monitored highway length (km)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.3,
+        "rel_tol": 0.0
+      }
+    },
+    "Detected wildlife species (N)": {
+      "field_type": "number",
+      "complexity_tier": "L3",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.0,
+        "rel_tol": 0.0
+      }
+    },
+    "Key crossing-use finding": {
+      "field_type": "text",
+      "complexity_tier": "L4b",
+      "grading_mode": "atomic_checklist",
+      "checklist_items": [
+        "Identifies the focal species or wildlife community studied in relation to highway, fence, or corridor crossings.",
+        "Correctly describes the primary empirical crossing pattern, barrier behavior, or corridor finding reported in the study.",
+        "Contains no fabricated quantitative claims contradicting the gold summary."
+      ],
+      "cell_checklists": {
+        "row_98195447152a": [
+          "States that radio-tracked King Cobras crossed Highway 304 in Thailand (despite the highway acting as a semi-permeable barrier or movement constraint).",
+          "Reports that King Cobras likely used existing unintentional crossing structures beneath the road (such as culverts or bridges) rather than only crossing over the open road surface.",
+          "Contains no fabricated camera-trap crossing counts or unsupported quantitative claims."
+        ],
+        "row_c2eea61b51ea": [
+          "States that jaguars exclusively used dedicated wildlife underpasses (and did not use box culverts or concrete pipes).",
+          "Reports multi-species mammal use across the highway crossing structures, noting high native mammal richness in the dedicated wildlife underpasses (or across the 28 structures overall).",
+          "Contains no fabricated claims contradicting the paper (treating 12 or 13 species in wildlife underpasses and 15 native or 18-19 total mammal taxa overall as consistent with the paper)."
+        ],
+        "row_226bb8bfddc8": [
+          "Identifies non-target wildlife (mammals/species other than ocelots) using or interacting with the five State Highway 100 crossing structures built for Texas ocelots.",
+          "Reports that crossing rates, structure use, or refusals varied across construction phases/periods and/or were influenced by structural characteristics (e.g., dimensions/openness) and environmental conditions (e.g., water presence/flooding or weather).",
+          "Contains no fabricated ocelot statistical findings (ocelot had only n = 1 detection and was excluded from statistical modeling)."
+        ],
+        "row_70bdec01557b": [
+          "Reports multi-species mammal detections (22 unique mammal species) across 18 wildlife crossing structures in South Texas (Cameron County).",
+          "States that mammal species assemblage or community composition at crossing structures was predicted by a combination of crossing-structure design dimensions and surrounding landscape, vegetation/canopy, or anthropogenic road/traffic features.",
+          "Contains no fabricated quantitative claims contradicting the study."
+        ],
+        "row_d24c3ab53235": [
+          "Reports frequent use of the 12 eastern Australian (NSW) highway underpasses by native mammals (such as macropods and/or bandicoots) and/or lace monitors across multi-year monitoring.",
+          "States that predator detection or temporal/spatial activity patterns provided no support for (or refuted) the prey-trap hypothesis inside the underpasses.",
+          "Contains no fabricated quantitative claims contradicting the study."
+        ],
+        "row_6e7dec4851f8": [
+          "Reports camera-trap monitoring of spotted hyenas at electric national park fence crossing sites in Kenya.",
+          "Describes fence boundaries as semi-permeable barriers where spotted hyena crossing behavior or visitation varied with seasonal prey/livestock dynamics, social rank/sex, time of day, or human disturbance risk.",
+          "Contains no fabricated quantitative claims contradicting the study."
+        ],
+        "row_e319812d19d6": [
+          "Describes habitat and least-cost corridor modeling across the ~16 km gap separating eastern and western giant panda populations along National Highway 108 in the Qinling Mountains.",
+          "Identifies the Xushui River Valley corridor bottleneck and/or shows that replacing a ~1 km surface highway segment with a tunnel (or restoring corridor habitat) reduces cumulative movement cost between reserves.",
+          "Contains no fabricated empirical crossing-monitoring detections (recognizing the tunnel and corridor scenarios were modeled)."
+        ],
+        "row_9ca2bd3a40db": [
+          "Describes non-invasive genetic (barbed-wire hair) sampling of grizzly bears in Banff National Park incorporating detections at 20 Trans-Canada Highway wildlife crossing structures alongside hair traps and bear rubs.",
+          "Compares demographic parameter estimates (survival, recruitment, abundance, or population growth rate) between spatial capture-recapture (SCR) and non-spatial capture-recapture open-population models.",
+          "Contains no fabricated claims contradicting the study."
+        ]
+      }
+    },
+    "Management recommendation": {
+      "field_type": "text",
+      "complexity_tier": "L4b",
+      "grading_mode": "atomic_checklist",
+      "checklist_items": [
+        "Proposes a concrete road-mitigation, crossing-structure, fencing, corridor, or monitoring recommendation aligned with the study.",
+        "Avoids unsupported or off-topic claims not grounded in the paper."
+      ],
+      "cell_checklists": {
+        "row_98195447152a": [
+          "Recommends pairing reptile-appropriate crossing structures (including existing culverts/bridges or dedicated crossings) with directional/exclusion barrier fencing and/or directly monitoring structure use (e.g., via camera traps or PIT-tag readers) to mitigate snake road mortality.",
+          "Avoids unsupported or off-topic management claims not grounded in the paper."
+        ],
+        "row_c2eea61b51ea": [
+          "Recommends prioritizing larger dedicated wildlife underpasses (over small drainage culverts/pipes) and/or maintaining vegetative cover, fencing, or landscape connectivity between Jaguar Conservation Units along highways.",
+          "Avoids unsupported or off-topic management claims not grounded in the paper."
+        ],
+        "row_226bb8bfddc8": [
+          "Recommends accounting for crossing-structure dimensions/openness, drainage to prevent standing water/flooding, exclusion fencing, or wildlife guards when designing and maintaining ocelot road-mitigation structures for multi-species use.",
+          "Avoids unsupported or off-topic management claims not grounded in the paper."
+        ],
+        "row_70bdec01557b": [
+          "Recommends using community-level predictive modeling of both structure dimensions and surrounding landscape/habitat features (such as woody canopy cover or road context) to guide siting and design of wildlife crossing structures for target communities.",
+          "Avoids unsupported or off-topic management claims not grounded in the paper."
+        ],
+        "row_d24c3ab53235": [
+          "Recommends multi-year underpass monitoring paired with adjacent forest reference sites (to evaluate use and predation risk) and/or installing and maintaining exclusion fencing connected to varied highway underpasses.",
+          "Avoids unsupported or off-topic management claims not grounded in the paper."
+        ],
+        "row_6e7dec4851f8": [
+          "Recommends incorporating seasonal movement patterns, fence permeability/maintenance, linear infrastructure planning, or human-carnivore conflict hotspots into conservation fencing and corridor management across shared landscapes.",
+          "Avoids unsupported or off-topic management claims not grounded in the paper."
+        ],
+        "row_e319812d19d6": [
+          "Recommends constructing the ~1 km highway tunnel (creating an overpass), restoring corridor forest habitat, and/or reducing human residence/road disturbance in the Xushui River Valley to reconnect giant panda reserves.",
+          "Avoids unsupported or off-topic management claims not grounded in the paper."
+        ],
+        "row_9ca2bd3a40db": [
+          "Recommends combining multiple non-invasive genetic sampling methods (such as hair traps, bear rubs, and wildlife crossing structures) with spatial capture-recapture (SCR) models to monitor carnivore demography and landscape connectivity.",
+          "Avoids unsupported or off-topic management claims not grounded in the paper."
+        ]
+      }
+    }
+  }
+}

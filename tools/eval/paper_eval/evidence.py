@@ -1,19 +1,38 @@
 from __future__ import annotations
 
 from collections import Counter
+from pathlib import Path, PureWindowsPath
 import re
 from typing import Iterable
 
+from paper_eval._security import contained
 from paper_eval.contracts import EvidenceItem, EvidenceValidationResult
 
 _WHITESPACE_RE = re.compile(r"\s+")
+_FIGURE_SOURCE_TYPES = {
+    "visual_interpretation_figure_evidence",
+    "caption_grounded_figure_evidence",
+}
+_PLACEHOLDER_FIGURE_QUOTES = {
+    "not applicable",
+    "n/a",
+    "na",
+    "none",
+    "null",
+    "-",
+    "--",
+    "not reported",
+    "not stated",
+}
 
 
 def validate_evidence_anchors(
     evidence_items: Iterable[EvidenceItem],
     *,
     page_text_by_page: dict[int, str] | None = None,
+    page_text_by_pdf: dict[str, dict[int, str]] | None = None,
     page_count: int | None = None,
+    run_dir: Path | None = None,
 ) -> EvidenceValidationResult:
     items = list(evidence_items)
     if not items:
@@ -37,6 +56,7 @@ def validate_evidence_anchors(
         )
 
     page_text_by_page = page_text_by_page or {}
+    page_text_by_pdf = page_text_by_pdf or {}
     item_diagnostics: list[dict[str, object]] = []
     saw_present_but_unvalidated = False
     saw_invalid_anchor = False
@@ -47,7 +67,9 @@ def validate_evidence_anchors(
         item_result = _validate_single_anchor(
             item,
             page_text_by_page=page_text_by_page,
+            page_text_by_pdf=page_text_by_pdf,
             page_count=page_count,
+            run_dir=run_dir,
         )
         item_diagnostics.append(item_result)
         outcome_counts[str(item_result["outcome"])] += 1
@@ -100,11 +122,92 @@ def _complete_outcome_counts(outcome_counts: Counter[str]) -> dict[str, int]:
     return {key: int(outcome_counts.get(key, 0)) for key in expected}
 
 
+def _is_figure_derived_item(item: EvidenceItem) -> bool:
+    raw = item.raw or {}
+    if raw.get("is_figure_derived") is True:
+        return True
+    source_type = str(raw.get("source_type") or "").strip().casefold()
+    return source_type in _FIGURE_SOURCE_TYPES
+
+
+def _is_placeholder_figure_quote(quote_text: str) -> bool:
+    cleaned = quote_text.strip().casefold().rstrip(".")
+    return not cleaned or cleaned in _PLACEHOLDER_FIGURE_QUOTES
+
+
+def _figure_asset_exists(run_dir: Path, raw: dict[str, object]) -> bool | None:
+    asset_candidates = [
+        str(raw.get(key)).strip()
+        for key in ("crop_path", "full_page_path")
+        if isinstance(raw.get(key), str) and str(raw.get(key)).strip()
+    ]
+    if not asset_candidates:
+        return None
+    for rel_path in asset_candidates:
+        posix_rel = PureWindowsPath(rel_path).as_posix()
+        try:
+            candidate = contained(run_dir, posix_rel)
+        except Exception:
+            continue
+        if candidate.exists():
+            return True
+    return False
+
+
+def _validate_figure_anchor(
+    item: EvidenceItem,
+    diagnostic: dict[str, object],
+    *,
+    page_count: int | None,
+    run_dir: Path | None,
+) -> dict[str, object]:
+    page = item.page
+    raw = item.raw or {}
+    quote_text = (item.quote_text or "").strip()
+    caption_text = str(raw.get("caption_text") or "").strip()
+
+    if page is None or page <= 0:
+        diagnostic["outcome"] = "anchor_invalid"
+        diagnostic["reason"] = "missing_or_invalid_page"
+        return diagnostic
+    if page_count is not None and page > page_count:
+        diagnostic["outcome"] = "anchor_invalid"
+        diagnostic["reason"] = "page_out_of_bounds"
+        return diagnostic
+
+    has_figure_ref = any(
+        isinstance(raw.get(key), str) and bool(str(raw.get(key)).strip())
+        for key in ("figure_ref", "crop_path", "full_page_path")
+    )
+    if not has_figure_ref:
+        diagnostic["outcome"] = "anchor_invalid"
+        diagnostic["reason"] = "missing_figure_reference"
+        return diagnostic
+
+    if _is_placeholder_figure_quote(quote_text) and not caption_text:
+        diagnostic["outcome"] = "anchor_invalid"
+        diagnostic["reason"] = "placeholder_figure_quote"
+        return diagnostic
+
+    if run_dir is not None:
+        asset_check = _figure_asset_exists(run_dir, raw)
+        if asset_check is False:
+            diagnostic["outcome"] = "evidence_present_but_unvalidated"
+            diagnostic["reason"] = "missing_figure_asset"
+            return diagnostic
+
+    diagnostic["outcome"] = "anchor_valid"
+    diagnostic["reason"] = "figure_provenance_located"
+    return diagnostic
+
+
 def _validate_single_anchor(
     item: EvidenceItem,
     *,
     page_text_by_page: dict[int, str],
+    page_text_by_pdf: dict[str, dict[int, str]],
     page_count: int | None,
+    run_dir: Path | None,
 ) -> dict[str, object]:
     page = item.page
     quote_text = (item.quote_text or "").strip()
@@ -115,6 +218,14 @@ def _validate_single_anchor(
         "outcome": "missing_evidence",
         "reason": None,
     }
+
+    if _is_figure_derived_item(item):
+        return _validate_figure_anchor(
+            item,
+            diagnostic,
+            page_count=page_count,
+            run_dir=run_dir,
+        )
 
     if page is None or page <= 0:
         diagnostic["outcome"] = "anchor_invalid"
@@ -129,7 +240,7 @@ def _validate_single_anchor(
         diagnostic["reason"] = "page_out_of_bounds"
         return diagnostic
 
-    source_text = _resolve_source_text(item, page_text_by_page)
+    source_text = _resolve_source_text(item, page_text_by_page, page_text_by_pdf)
     if source_text is None:
         diagnostic["outcome"] = "evidence_present_but_unvalidated"
         diagnostic["reason"] = "no_persisted_text_available"
@@ -151,7 +262,11 @@ def _validate_single_anchor(
     return diagnostic
 
 
-def _resolve_source_text(item: EvidenceItem, page_text_by_page: dict[int, str]) -> str | None:
+def _resolve_source_text(
+    item: EvidenceItem,
+    page_text_by_page: dict[int, str],
+    page_text_by_pdf: dict[str, dict[int, str]],
+) -> str | None:
     raw = item.raw
     for key in ("page_text", "page_content", "source_text", "text"):
         value = raw.get(key)
@@ -159,6 +274,13 @@ def _resolve_source_text(item: EvidenceItem, page_text_by_page: dict[int, str]) 
             return value
     if item.page is None:
         return None
+    pdf_id = raw.get("pdf_id")
+    if isinstance(pdf_id, str) and pdf_id.strip():
+        pdf_pages = page_text_by_pdf.get(pdf_id.strip())
+        if pdf_pages:
+            value = pdf_pages.get(item.page)
+            if isinstance(value, str) and value.strip():
+                return value
     value = page_text_by_page.get(item.page)
     if isinstance(value, str) and value.strip():
         return value

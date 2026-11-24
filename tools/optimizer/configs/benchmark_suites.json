@@ -1,0 +1,584 @@
+{
+  "schema_version": "1.0",
+  "experiment_id": "benchmark_suites",
+  "operator_todo": {
+    "notes": [
+      "Canonical 9-dataset, strictly disjoint DEV vs. HOLDOUT benchmark configuration (57 PDFs, 64 rows, 628 target cells across 7 scientific & engineering domains).",
+      "smoke_suite (50 deterministic cells incl. 10 visual cells across 5 PDFs, 0 judge calls): fast text+table+vision sanity & preflight check on genome_editing_tools_det.",
+      "dev_fast_suite (115 deterministic cells across 10 PDFs, 0 judge calls): fast high-headroom Stage-1 inner-loop screen combining multi_experiment_claims (60) and massively_parallel_reporter_assays_det (55).",
+      "dev_check_suite (345 deterministic cells, 0 judge calls across 31 PDFs): full deterministic Stage-2 promotion suite across all 5 DEV datasets.",
+      "dev_suite (355 cells across 31 PDFs): full 5-dataset DEV benchmark including L4b atomic-checklist cells.",
+      "holdout_suite (273 cells across 26 PDFs): strictly disjoint cross-domain generalization suite (road_ecology_crossings, electrochemical_energy_storage, spatial_transcriptomics, single_cell_transcriptomics).",
+      "full_suite (628 cells across all 9 canonical datasets / 57 PDFs): complete multi-domain benchmark."
+    ]
+  },
+  "baseline_candidate": {
+    "prompt_bundle_id": "default",
+    "text_model_id": "qwen/qwen3.8-27b",
+    "vision_model_id": "qwen/qwen3.8-27b",
+    "optimizer_knobs": {
+      "retrieval_mode": "hybrid_experimental",
+      "retrieval_top_k": 12,
+      "retrieval_max_neighbor_chunks": 4,
+      "recall_rescue_enabled": false,
+      "whole_document_mode": false,
+      "whole_document_max_chars": 20000,
+      "parser_allow_basic_fallback": true,
+      "style_profiles_enabled": true,
+      "style_profiles_generation_mode": "heuristic",
+      "style_profiles_max_examples": 3,
+      "figure_review_enabled": true,
+      "figure_review_skip_when_strong_text_evidence": true,
+      "extraction_rationale_mode": "all_proposals",
+      "extraction_concise_value_guard_enabled": true,
+      "text_temperature": 0.0,
+      "vision_temperature": 0.0
+    }
+  },
+  "compare_candidates": [
+    {
+      "prompt_bundle_id": "default",
+      "text_model_id": "google/gemma-4-e4b",
+      "vision_model_id": "google/gemma-4-e4b",
+      "optimizer_knobs": {
+        "retrieval_mode": "hybrid_experimental",
+        "retrieval_top_k": 12,
+        "retrieval_max_neighbor_chunks": 4,
+        "recall_rescue_enabled": false,
+        "whole_document_mode": false,
+        "whole_document_max_chars": 20000,
+        "parser_allow_basic_fallback": true,
+        "style_profiles_enabled": true,
+        "style_profiles_generation_mode": "heuristic",
+        "style_profiles_max_examples": 3,
+        "figure_review_enabled": true,
+        "figure_review_skip_when_strong_text_evidence": true,
+        "extraction_rationale_mode": "all_proposals",
+        "extraction_concise_value_guard_enabled": true,
+        "text_temperature": 0.0,
+        "vision_temperature": 0.0
+      }
+    },
+    {
+      "prompt_bundle_id": "default",
+      "text_model_id": "google/gemma-4-26b-a4b",
+      "vision_model_id": "google/gemma-4-26b-a4b",
+      "optimizer_knobs": {
+        "retrieval_mode": "hybrid_experimental",
+        "retrieval_top_k": 12,
+        "retrieval_max_neighbor_chunks": 4,
+        "recall_rescue_enabled": false,
+        "whole_document_mode": false,
+        "whole_document_max_chars": 20000,
+        "parser_allow_basic_fallback": true,
+        "style_profiles_enabled": true,
+        "style_profiles_generation_mode": "heuristic",
+        "style_profiles_max_examples": 3,
+        "figure_review_enabled": true,
+        "figure_review_skip_when_strong_text_evidence": true,
+        "extraction_rationale_mode": "all_proposals",
+        "extraction_concise_value_guard_enabled": true,
+        "text_temperature": 0.0,
+        "vision_temperature": 0.0
+      }
+    },
+    {
+      "prompt_bundle_id": "default",
+      "text_model_id": "qwen/qwen3.8-27b",
+      "vision_model_id": "qwen/qwen3.8-27b",
+      "optimizer_knobs": {
+        "retrieval_mode": "hybrid_experimental",
+        "retrieval_top_k": 12,
+        "retrieval_max_neighbor_chunks": 4,
+        "recall_rescue_enabled": false,
+        "whole_document_mode": false,
+        "whole_document_max_chars": 20000,
+        "parser_allow_basic_fallback": true,
+        "style_profiles_enabled": true,
+        "style_profiles_generation_mode": "heuristic",
+        "style_profiles_max_examples": 3,
+        "figure_review_enabled": true,
+        "figure_review_skip_when_strong_text_evidence": true,
+        "extraction_rationale_mode": "all_proposals",
+        "extraction_concise_value_guard_enabled": true,
+        "text_temperature": 0.0,
+        "vision_temperature": 0.0
+      }
+    }
+  ],
+  "search_space": {
+    "prompt_bundle_ids": [
+      "default"
+    ],
+    "text_model_ids": [
+      "google/gemma-4-e4b",
+      "google/gemma-4-12b",
+      "google/gemma-4-26b-a4b",
+      "qwen/qwen3.8-27b"
+    ],
+    "vision_model_ids": [
+      "google/gemma-4-e4b",
+      "google/gemma-4-12b",
+      "google/gemma-4-26b-a4b",
+      "qwen/qwen3.8-27b"
+    ],
+    "numeric_knobs": {
+      "retrieval_top_k": {
+        "values": [
+          8,
+          12
+        ]
+      },
+      "retrieval_max_neighbor_chunks": {
+        "values": [
+          1,
+          2,
+          4
+        ]
+      }
+    }
+  },
+  "benchmarks": {
+    "smoke": "genome_editing_tools_det",
+    "dev": "covid19_ct_cohorts",
+    "manifests": {
+      "covid19_ct_cohorts": {
+        "benchmark_kind": "dev_check_deterministic",
+        "benchmark_label": "COVID-19 CT & Biomarker Cohorts (80 deterministic cells)",
+        "expected_items": 8,
+        "table_path": "../../../benchmark_datasets/covid19_ct_cohorts/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/covid19_ct_cohorts/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/covid19_ct_cohorts/pdfs",
+        "gold_path": "../../../benchmark_datasets/covid19_ct_cohorts/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/covid19_ct_cohorts/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--text-scoring-policy",
+          "deterministic"
+        ],
+        "require_non_fixture_inputs": true
+      },
+      "multi_experiment_claims": {
+        "benchmark_kind": "dev_check_deterministic",
+        "benchmark_label": "Multi-Experiment Scoped Claims (60 deterministic cells)",
+        "expected_items": 10,
+        "table_path": "../../../benchmark_datasets/multi_experiment_claims/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/multi_experiment_claims/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/multi_experiment_claims/pdfs",
+        "gold_path": "../../../benchmark_datasets/multi_experiment_claims/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/multi_experiment_claims/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--text-scoring-policy",
+          "deterministic"
+        ],
+        "require_non_fixture_inputs": true
+      },
+      "materials_mechanical_alloys": {
+        "benchmark_kind": "dev_check_deterministic",
+        "benchmark_label": "Materials & Mechanical Alloys (100 deterministic cells)",
+        "expected_items": 10,
+        "table_path": "../../../benchmark_datasets/materials_mechanical_alloys/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/materials_mechanical_alloys/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/materials_mechanical_alloys/pdfs",
+        "gold_path": "../../../benchmark_datasets/materials_mechanical_alloys/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/materials_mechanical_alloys/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--text-scoring-policy",
+          "deterministic"
+        ],
+        "require_non_fixture_inputs": true
+      },
+      "genome_editing_tools_det": {
+        "benchmark_kind": "dev_check_deterministic",
+        "benchmark_label": "Genome Editing Tools \u2014 Deterministic & Visual Slice (50 cells)",
+        "expected_items": 5,
+        "table_path": "../../../benchmark_datasets/genome_editing_tools/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/genome_editing_tools/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/genome_editing_tools/pdfs",
+        "gold_path": "../../../benchmark_datasets/genome_editing_tools/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/genome_editing_tools/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--text-scoring-policy",
+          "deterministic",
+          "--exclude-column",
+          "Main improvement claim"
+        ],
+        "require_non_fixture_inputs": true
+      },
+      "genome_editing_tools": {
+        "benchmark_kind": "dev_benchmark",
+        "benchmark_label": "Genome Editing Tools (55 cells: 50 det + 5 checklist)",
+        "expected_items": 5,
+        "table_path": "../../../benchmark_datasets/genome_editing_tools/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/genome_editing_tools/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/genome_editing_tools/pdfs",
+        "gold_path": "../../../benchmark_datasets/genome_editing_tools/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/genome_editing_tools/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "required_judges": [
+          "judge_a",
+          "judge_b"
+        ],
+        "require_non_fixture_inputs": true
+      },
+      "massively_parallel_reporter_assays_det": {
+        "benchmark_kind": "dev_check_deterministic",
+        "benchmark_label": "Massively Parallel Reporter Assays \u2014 Deterministic Slice (55 cells)",
+        "expected_items": 5,
+        "table_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/massively_parallel_reporter_assays/pdfs",
+        "gold_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--text-scoring-policy",
+          "deterministic",
+          "--exclude-column",
+          "RNA library protocol"
+        ],
+        "require_non_fixture_inputs": true
+      },
+      "massively_parallel_reporter_assays": {
+        "benchmark_kind": "dev_benchmark",
+        "benchmark_label": "Massively Parallel Reporter Assays (60 cells: 55 det + 5 checklist)",
+        "expected_items": 5,
+        "table_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/massively_parallel_reporter_assays/pdfs",
+        "gold_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/massively_parallel_reporter_assays/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "required_judges": [
+          "judge_a",
+          "judge_b"
+        ],
+        "require_non_fixture_inputs": true
+      },
+      "road_ecology_crossings": {
+        "benchmark_kind": "holdout_cross_domain",
+        "benchmark_label": "Road Ecology Wildlife Crossings (80 holdout cells)",
+        "expected_items": 8,
+        "table_path": "../../../benchmark_datasets/road_ecology_crossings/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/road_ecology_crossings/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/road_ecology_crossings/pdfs",
+        "gold_path": "../../../benchmark_datasets/road_ecology_crossings/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/road_ecology_crossings/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "required_judges": [
+          "judge_a",
+          "judge_b"
+        ],
+        "require_non_fixture_inputs": true
+      },
+      "electrochemical_energy_storage": {
+        "benchmark_kind": "holdout_cross_domain",
+        "benchmark_label": "Electrochemical Energy Storage (88 holdout cells)",
+        "expected_items": 8,
+        "table_path": "../../../benchmark_datasets/electrochemical_energy_storage/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/electrochemical_energy_storage/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/electrochemical_energy_storage/pdfs",
+        "gold_path": "../../../benchmark_datasets/electrochemical_energy_storage/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/electrochemical_energy_storage/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "required_judges": [
+          "judge_a",
+          "judge_b"
+        ],
+        "require_non_fixture_inputs": true
+      },
+      "spatial_transcriptomics": {
+        "benchmark_kind": "holdout_cross_domain",
+        "benchmark_label": "Spatial Transcriptomics (55 holdout cells)",
+        "expected_items": 5,
+        "table_path": "../../../benchmark_datasets/spatial_transcriptomics/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/spatial_transcriptomics/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/spatial_transcriptomics/pdfs",
+        "gold_path": "../../../benchmark_datasets/spatial_transcriptomics/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/spatial_transcriptomics/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "required_judges": [
+          "judge_a",
+          "judge_b"
+        ],
+        "require_non_fixture_inputs": true
+      },
+      "single_cell_transcriptomics": {
+        "benchmark_kind": "holdout_cross_domain",
+        "benchmark_label": "Single-Cell Transcriptomics (50 holdout cells)",
+        "expected_items": 5,
+        "table_path": "../../../benchmark_datasets/single_cell_transcriptomics/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/single_cell_transcriptomics/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/single_cell_transcriptomics/pdfs",
+        "gold_path": "../../../benchmark_datasets/single_cell_transcriptomics/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/single_cell_transcriptomics/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "required_judges": [
+          "judge_a",
+          "judge_b"
+        ],
+        "require_non_fixture_inputs": true
+      }
+    }
+  },
+  "main_app": {
+    "repo_root": "../../../app",
+    "base_config_path": "../../../app/config.example.json",
+    "command_prefix": [
+      "python",
+      "-m",
+      "backend.app.automation"
+    ],
+    "optimizer_knob_map": {
+      "retrieval_top_k": "retrieval.top_k",
+      "retrieval_max_neighbor_chunks": "retrieval.max_neighbor_chunks",
+      "recall_rescue_enabled": "retrieval.recall_rescue_enabled",
+      "recall_rescue_max_cells_per_paper": "retrieval.recall_rescue_max_cells_per_paper",
+      "whole_document_mode": "retrieval.whole_document_mode",
+      "whole_document_max_chars": "retrieval.whole_document_max_chars",
+      "parser_allow_basic_fallback": "parser.allow_basic_fallback",
+      "style_profiles_enabled": "style_profiles.enabled",
+      "style_profiles_generation_mode": "style_profiles.generation_mode",
+      "style_profiles_max_examples": "style_profiles.max_examples",
+      "figure_review_enabled": "figure_review.enabled",
+      "figure_review_skip_when_strong_text_evidence": "figure_review.skip_when_strong_text_evidence",
+      "extraction_rationale_mode": "extraction.rationale_mode",
+      "extraction_concise_value_guard_enabled": "extraction.concise_value_guard_enabled",
+      "retrieval_mode": "retrieval.mode",
+      "text_temperature": "provider.text_model.temperature",
+      "text_reasoning_effort": "provider.text_model.reasoning_effort",
+      "text_max_tokens": "provider.text_model.max_tokens",
+      "text_top_p": "provider.text_model.top_p",
+      "text_top_k": "provider.text_model.top_k",
+      "text_min_p": "provider.text_model.min_p",
+      "text_presence_penalty": "provider.text_model.presence_penalty",
+      "text_repetition_penalty": "provider.text_model.repetition_penalty",
+      "text_extra_body": "provider.text_model.extra_body",
+      "text_chat_template_kwargs": "provider.text_model.chat_template_kwargs",
+      "vision_temperature": "provider.vision_model.temperature",
+      "vision_reasoning_effort": "provider.vision_model.reasoning_effort",
+      "vision_top_p": "provider.vision_model.top_p",
+      "vision_top_k": "provider.vision_model.top_k",
+      "vision_min_p": "provider.vision_model.min_p",
+      "vision_presence_penalty": "provider.vision_model.presence_penalty",
+      "vision_repetition_penalty": "provider.vision_model.repetition_penalty",
+      "vision_extra_body": "provider.vision_model.extra_body",
+      "vision_chat_template_kwargs": "provider.vision_model.chat_template_kwargs"
+    }
+  },
+  "eval_app": {
+    "repo_root": "../../eval",
+    "command_prefix": [
+      "python",
+      "-m",
+      "paper_eval"
+    ],
+    "metric_groups": {
+      "primary": {
+        "content_correctness": "content_correctness",
+        "selective_precision": "selective_precision",
+        "not_found_f1": "not_found_f1"
+      },
+      "guardrail": {
+        "evidence_quality": "evidence_grounding_precision",
+        "null_count": "missing_proposal_count",
+        "failure_count": "join_failure_count"
+      },
+      "diagnostic": {
+        "abstention_rate": "abstention_rate",
+        "false_answer_rate_on_not_found": "false_answer_rate_on_not_found",
+        "correct_grounded_cells_per_minute": "correct_grounded_cells_per_minute",
+        "checklist_score_mean": "checklist_score_mean",
+        "scored_cell_count": "scored_cell_count",
+        "contract_warning_count": "contract_warning_count"
+      }
+    }
+  },
+  "acceptance": {
+    "primary_metric": "content_correctness",
+    "min_improvement": 0.01,
+    "degraded_score_policy": "disallow",
+    "guardrails": {
+      "evidence_quality": {
+        "min": 0.85
+      },
+      "null_count": {
+        "max": 5,
+        "max_delta": 1
+      },
+      "failure_count": {
+        "max": 0
+      }
+    }
+  },
+  "compare": {
+    "require_structured_output_for_extraction": true,
+    "allow_degraded_candidates": false,
+    "suite_id": "dev_check_suite"
+  },
+  "benchmark_suites": {
+    "smoke_suite": {
+      "benchmark_ids": [
+        "genome_editing_tools_det"
+      ],
+      "aggregation": {
+        "method": "weighted_mean",
+        "primary_metric": "content_correctness",
+        "weights": {
+          "genome_editing_tools_det": 50.0
+        }
+      }
+    },
+    "dev_fast_suite": {
+      "benchmark_ids": [
+        "multi_experiment_claims",
+        "massively_parallel_reporter_assays_det"
+      ],
+      "aggregation": {
+        "method": "weighted_mean",
+        "primary_metric": "content_correctness",
+        "weights": {
+          "multi_experiment_claims": 60.0,
+          "massively_parallel_reporter_assays_det": 55.0
+        }
+      }
+    },
+    "dev_check_suite": {
+      "benchmark_ids": [
+        "covid19_ct_cohorts",
+        "multi_experiment_claims",
+        "materials_mechanical_alloys",
+        "genome_editing_tools_det",
+        "massively_parallel_reporter_assays_det"
+      ],
+      "aggregation": {
+        "method": "weighted_mean",
+        "primary_metric": "content_correctness",
+        "weights": {
+          "covid19_ct_cohorts": 80.0,
+          "multi_experiment_claims": 60.0,
+          "materials_mechanical_alloys": 100.0,
+          "genome_editing_tools_det": 50.0,
+          "massively_parallel_reporter_assays_det": 55.0
+        }
+      }
+    },
+    "dev_suite": {
+      "benchmark_ids": [
+        "covid19_ct_cohorts",
+        "multi_experiment_claims",
+        "materials_mechanical_alloys",
+        "genome_editing_tools",
+        "massively_parallel_reporter_assays"
+      ],
+      "aggregation": {
+        "method": "weighted_mean",
+        "primary_metric": "content_correctness",
+        "weights": {
+          "covid19_ct_cohorts": 80.0,
+          "multi_experiment_claims": 60.0,
+          "materials_mechanical_alloys": 100.0,
+          "genome_editing_tools": 55.0,
+          "massively_parallel_reporter_assays": 60.0
+        }
+      }
+    },
+    "holdout_suite": {
+      "benchmark_ids": [
+        "road_ecology_crossings",
+        "electrochemical_energy_storage",
+        "spatial_transcriptomics",
+        "single_cell_transcriptomics"
+      ],
+      "aggregation": {
+        "method": "weighted_mean",
+        "primary_metric": "content_correctness",
+        "weights": {
+          "road_ecology_crossings": 80.0,
+          "electrochemical_energy_storage": 88.0,
+          "spatial_transcriptomics": 55.0,
+          "single_cell_transcriptomics": 50.0
+        }
+      }
+    },
+    "full_suite": {
+      "benchmark_ids": [
+        "covid19_ct_cohorts",
+        "multi_experiment_claims",
+        "materials_mechanical_alloys",
+        "genome_editing_tools",
+        "massively_parallel_reporter_assays",
+        "road_ecology_crossings",
+        "electrochemical_energy_storage",
+        "spatial_transcriptomics",
+        "single_cell_transcriptomics"
+      ],
+      "aggregation": {
+        "method": "weighted_mean",
+        "primary_metric": "content_correctness",
+        "weights": {
+          "covid19_ct_cohorts": 80.0,
+          "multi_experiment_claims": 60.0,
+          "materials_mechanical_alloys": 100.0,
+          "genome_editing_tools": 55.0,
+          "massively_parallel_reporter_assays": 60.0,
+          "road_ecology_crossings": 80.0,
+          "electrochemical_energy_storage": 88.0,
+          "spatial_transcriptomics": 55.0,
+          "single_cell_transcriptomics": 50.0
+        }
+      }
+    }
+  }
+}

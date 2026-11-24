@@ -8,7 +8,7 @@ from typing import Any
 
 from paper_eval.contracts import LoadedRun, ProposalRecord, RunMetadata, EvaluatorSchema
 from paper_eval.errors import ContractError
-from paper_eval.normalize import is_empty_value
+from paper_eval.normalize import is_empty_value, is_not_found_sentinel
 
 
 _RESERVED_WIDE_COLUMNS = {"row_id", "row_index"}
@@ -107,6 +107,16 @@ def _rows_to_proposals(
     return _wide_rows_to_proposals(rows, fieldnames, run_id=run_id, schema=schema)
 
 
+def _is_external_abstention(value: Any, schema: EvaluatorSchema, column_name: str) -> bool:
+    if is_empty_value(value):
+        return True
+    if not is_not_found_sentinel(value):
+        return False
+    col = schema.column(column_name)
+    allowed_lower = {str(item).strip().casefold() for item in (col.allowed_values if col else []) if str(item).strip()}
+    return str(value).strip().casefold() not in allowed_lower
+
+
 def _long_rows_to_proposals(
     rows: list[dict[str, Any]],
     *,
@@ -118,7 +128,8 @@ def _long_rows_to_proposals(
         row_id = _required_text(row.get("row_id"), "row_id")
         column_name = _required_text(row.get("column_name"), "column_name")
         value = row.get("proposed_value")
-        if is_empty_value(value):
+        if _is_external_abstention(value, schema, column_name):
+            proposals.append(_abstained_proposal(run_id, row_id, column_name, row.get("row_index"), schema))
             continue
         proposals.append(_proposal_from_value(run_id, row_id, column_name, value, row.get("row_index"), schema))
     return proposals
@@ -147,10 +158,38 @@ def _wide_rows_to_proposals(
         row_index = row.get("row_index")
         for column_name in data_columns:
             value = row.get(column_name)
-            if is_empty_value(value):
+            if _is_external_abstention(value, schema, column_name):
+                proposals.append(_abstained_proposal(run_id, row_id, column_name, row_index, schema))
                 continue
             proposals.append(_proposal_from_value(run_id, row_id, column_name, value, row_index, schema))
     return proposals
+
+
+def _abstained_proposal(
+    run_id: str,
+    row_id: str,
+    column_name: str,
+    row_index: Any,
+    schema: EvaluatorSchema,
+) -> ProposalRecord:
+    column_schema = schema.column(column_name)
+    return ProposalRecord(
+        run_id=run_id,
+        row_id=row_id,
+        column_name=column_name,
+        cell_id=f"external::{row_id}::{column_name}",
+        proposed_value=None,
+        proposal_status="unresolved",
+        evidence_status="no_evidence",
+        review_bucket="attention",
+        reason_codes=["external_result_abstained"],
+        field_type=column_schema.field_type if column_schema else None,
+        allowed_values=list(column_schema.allowed_values) if column_schema else [],
+        scoring_policy=column_schema.scoring_policy if column_schema else None,
+        aliases=dict(column_schema.aliases) if column_schema else {},
+        row_index=_optional_int(row_index),
+        raw={"external_result": True, "abstained": True},
+    )
 
 
 def _proposal_from_value(

@@ -101,7 +101,7 @@
   },
   "main_app": {
     "repo_root": "../../../app",
-    "base_config_path": "../../../app/config.json",
+    "base_config_path": "../../../app/config.example.json",
     "command_prefix": [
       "python",
       "-m",

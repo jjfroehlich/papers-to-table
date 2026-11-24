@@ -1,0 +1,211 @@
+{
+  "excluded_columns": [
+    "row_id",
+    "row_index",
+    "Title",
+    "Authors",
+    "Publication Year",
+    "DOI",
+    "Target Electrode or Cell System",
+    "Target Claim"
+  ],
+  "columns": {
+    "Storage chemistry": {
+      "field_type": "categorical",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "Lithium-ion",
+        "Lithium-metal",
+        "Sodium-ion",
+        "Zinc-ion",
+        "Potassium-ion",
+        "Supercapacitor"
+      ],
+      "aliases": {
+        "LIB": "Lithium-ion",
+        "Li-ion": "Lithium-ion",
+        "Lithium-ion battery": "Lithium-ion",
+        "LMB": "Lithium-metal",
+        "AFLMB": "Lithium-metal",
+        "Anode-free lithium metal": "Lithium-metal",
+        "Lithium metal": "Lithium-metal",
+        "SIB": "Sodium-ion",
+        "Na-ion": "Sodium-ion",
+        "Sodium-ion battery": "Sodium-ion",
+        "AZIB": "Zinc-ion",
+        "RZIB": "Zinc-ion",
+        "Aqueous zinc-ion": "Zinc-ion"
+      }
+    },
+    "Featured component role": {
+      "field_type": "categorical",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "Anode",
+        "Cathode",
+        "Electrolyte",
+        "Artificial SEI or protective layer"
+      ],
+      "aliases": {
+        "Artificial SEI": "Artificial SEI or protective layer",
+        "Protective layer": "Artificial SEI or protective layer",
+        "Protective film": "Artificial SEI or protective layer",
+        "Interphase coating": "Artificial SEI or protective layer",
+        "Negative electrode": "Anode",
+        "Positive electrode": "Cathode",
+        "Liquid electrolyte": "Electrolyte"
+      }
+    },
+    "BET specific surface area (m2/g)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.5,
+        "rel_tol": 0.01
+      }
+    },
+    "Initial Coulombic efficiency (%)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.5,
+        "rel_tol": 0.0
+      }
+    },
+    "Reversible specific capacity (mAh/g)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 3.0,
+        "rel_tol": 0.01
+      }
+    },
+    "Long-term cycling cycle count (N)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.0,
+        "rel_tol": 0.0
+      }
+    },
+    "Capacity retention after long-term cycling (%)": {
+      "field_type": "number",
+      "complexity_tier": "L3",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 1.0,
+        "rel_tol": 0.0
+      }
+    },
+    "Long-term cycling figure": {
+      "field_type": "text",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "aliases": {
+        "Fig. 5(a)": "Fig. 5a",
+        "Figure 5(a)": "Fig. 5a",
+        "Fig. 4(a)": "Fig. 4a",
+        "Figure 4(a)": "Fig. 4a",
+        "Fig. 2(e)": "Fig. 2e",
+        "Figure 2(e)": "Fig. 2e",
+        "Fig. 4(b)": "Fig. 4b",
+        "Figure 4(b)": "Fig. 4b",
+        "Fig. 6(D)": "Fig. 6d",
+        "Figure 6(D)": "Fig. 6d",
+        "Fig. 6(d)": "Fig. 6d",
+        "Figure 6(d)": "Fig. 6d",
+        "Fig. 4(i)": "Fig. 4i",
+        "Figure 4(i)": "Fig. 4i",
+        "Fig. 3(e)": "Fig. 3e",
+        "Figure 3(e)": "Fig. 3e"
+      }
+    },
+    "Full-cell or pouch-cell prototype tested": {
+      "field_type": "boolean",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic"
+    },
+    "Target claim verdict": {
+      "field_type": "categorical",
+      "complexity_tier": "L4a",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "supported",
+        "partially_supported",
+        "contradicted",
+        "not_addressed"
+      ],
+      "aliases": {
+        "refuted": "contradicted",
+        "not supported": "contradicted",
+        "partial": "partially_supported",
+        "partially supported": "partially_supported",
+        "unsupported": "not_addressed",
+        "no evidence": "not_addressed",
+        "not_found": "not_addressed",
+        "not found": "not_addressed",
+        "not_reported": "not_addressed",
+        "not reported": "not_addressed",
+        "unaddressed": "not_addressed"
+      }
+    },
+    "Key electrochemical mechanism": {
+      "field_type": "text",
+      "complexity_tier": "L4b",
+      "grading_mode": "atomic_checklist",
+      "checklist_items": [
+        "Identifies the primary interfacial, structural, or solvation modification introduced in the study.",
+        "Accurately connects that modification to ion transport, SEI/CEI stability, or redox reversibility.",
+        "Contains no fabricated quantitative values or contradicted mechanistic claims."
+      ],
+      "cell_checklists": {
+        "row_87f8546ecd99": [
+          "States that fluorine (F) atoms in the FCOF film interact with Zn to lower the surface energy of the Zn (002) crystal plane relative to Zn (101), inducing horizontally aligned / planar (002)-oriented Zn platelet deposition.",
+          "Mentions that the hydrophobic fluorinated nanochannels promote hydrated Zn2+ desolvation and/or accelerate Zn2+ transport across the anode interface.",
+          "Mentions blocking aqueous electrolyte penetration to suppress Zn corrosion and parasitic water-related side reactions (HER or basic zinc sulfate by-products)."
+        ],
+        "row_9ec5e5db7879": [
+          "Explains that excess metallic Li left on Cu from the cathode's 1st-cycle intrinsic irreversible capacity keeps the anode-to-cathode (A/C) ratio > 1 initially, masking anode irreversible losses so 1st-cycle irr-CE reflects cathode/CEI contributions.",
+          "Identifies continuous dead-Li formation (alongside reductive electrolyte decomposition / SEI fracture) as the process that consumes the finite active Li inventory until the cell reaches a transition state where A/C drops below 1.",
+          "States that once A/C < 1 after the transition state, dead-Li formation on the Cu anode dominates irreversible Coulombic efficiency and drives rapid capacity fading."
+        ],
+        "row_6f9c23102d85": [
+          "Explains that introducing oxygen vacancies and reduced Mn (Mn3+) lowers the d-d Coulombic interaction/repulsion term U, improving overlap between the filled lower-Hubbard band (LHB) and the O 2p nonbonding band.",
+          "States that regulating U enhances reversible oxygen (anionic) redox chemistry while reducing irreversible O2 gas release.",
+          "Explains that lattice/crystal-structure softening enables reversible flexible TMO6 octahedral distortion, increasing the Mn migration barrier and suppressing irreversible transition-metal migration into Li+ layers (mitigating voltage decay)."
+        ],
+        "row_685fad12e897": [
+          "States that hydrothermal pretreatment removes hemicellulose and mineral/ash impurities from switchgrass prior to high-temperature carbonization.",
+          "Explains that reduced BET specific surface area and lower surface oxygen (C-O) content suppress excessive electrolyte decomposition and promote a protective NaF-rich SEI, improving ICE and cycling stability.",
+          "Describes Na+ storage enabled by higher carbon disorder (ID/IG) and 1-2 nm micropores (sloping-region defect/micropore adsorption and low-voltage plateau insertion into closed pores)."
+        ],
+        "row_1b71841d1939": [
+          "Explains that lignin fractionated via deep eutectic solvent (DES) undergoes partial graphitization at 1300 °C, forming mixed partially graphitic and amorphous domains with higher crystallinity than cellulose-derived CF-1300C.",
+          "Mentions the expanded ~0.43 nm (4.3 A) interlayer spacing that facilitates reversible Na+ insertion/extraction, extending the low-voltage (<0.1 V) plateau capacity.",
+          "States that the partially graphitized domains enhance electrical conductivity / lower charge-transfer resistance and reduce irreversible Na+ trapping compared to predominantly amorphous carbon."
+        ],
+        "row_502ec98e4379": [
+          "Identifies the Li+-exchanged sulfonated COF coating on Si nanoparticles as an artificial SEI layer that suppresses liquid electrolyte decomposition and continuous natural SEI growth.",
+          "Mentions enhanced Li+-ion transport kinetics through the lithium-conducting COF channels (higher Li+ diffusion coefficient in GITT and lower interfacial/charge-transfer resistance in EIS).",
+          "Mentions mechanical buffering of Si electrode volume/thickness expansion (~80% vs ~160% for bare Si after 100 cycles) during lithiation/delithiation."
+        ],
+        "row_93d5aadb2378": [
+          "Explains that steric hindrance from the bulkier ethoxy end groups on DEE weakens Li+-solvent coordination relative to DME, enriching FSI- anions (contact ion pairs / aggregates) in the inner Li+ solvation shell.",
+          "States that the anion-rich solvation shell promotes FSI--derived (F, O, S-rich) SEI formation on the Li metal anode, improving Li plating/stripping Coulombic efficiency.",
+          "Explains that weaker solvation suppresses Al(FSI)x dissolution and forms a thick F/Al(FSI)x-rich passivation layer on the Al current collector, preventing high-voltage Al corrosion."
+        ],
+        "row_e3f9b3b0e2c7": [
+          "Describes the two-step sodiation mechanism of layered MoSeTe: Na+ intercalation forming NaxMoSeTe followed by conversion into metallic Mo and Na4SeTe (accompanied by 1st-cycle SEI formation).",
+          "Attributes the rapid capacity fade over cycling to irreversible host-structure distortion/breaking from large in-plane stiffness during Na+ intercalation and/or active Na+ loss in traps.",
+          "Mentions sluggish Na+ diffusion (~10^-14 cm2/s) and/or the large increase in charge-transfer resistance (Rct) after 10 cycles due to surface instability and electrolyte deterioration."
+        ]
+      }
+    }
+  }
+}

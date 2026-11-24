@@ -1,0 +1,249 @@
+{
+  "excluded_columns": [
+    "row_id",
+    "row_index",
+    "Authors",
+    "Publication Year",
+    "Title",
+    "Journal",
+    "DOI"
+  ],
+  "columns": {
+    "Spatial platform or method": {
+      "field_type": "categorical",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "Open-ST",
+        "Slide-tags",
+        "HDST",
+        "Slide-seq",
+        "SpaceBar"
+      ],
+      "aliases": {
+        "High-definition spatial transcriptomics": "HDST"
+      }
+    },
+    "Species": {
+      "field_type": "text",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "multi_value": true,
+      "aliases": {
+        "Homo sapiens": "human",
+        "Mus musculus": "mouse"
+      }
+    },
+    "Tissue or disease context": {
+      "field_type": "text",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "multi_value": true,
+      "aliases": {
+        "mouse E13 head": "embryonic mouse head",
+        "E13 mouse head": "embryonic mouse head",
+        "embryonic E13 mouse head": "embryonic mouse head",
+        "mouse embryonic head": "embryonic mouse head",
+        "adult mouse hippocampus": "mouse hippocampus",
+        "hippocampus": "mouse hippocampus",
+        "HNSCC": "human HNSCC",
+        "primary HNSCC": "human HNSCC",
+        "human head-and-neck squamous cell carcinoma": "human HNSCC",
+        "human head and neck squamous cell carcinoma": "human HNSCC",
+        "head and neck squamous cell carcinoma": "human HNSCC",
+        "head-and-neck squamous cell carcinoma": "human HNSCC",
+        "metastatic lymph node": "human lymph node",
+        "cervical lymph node": "human lymph node",
+        "human metastatic lymph node": "human lymph node",
+        "healthy and metastatic lymph nodes": "human lymph node",
+        "lymph node": "human lymph node",
+        "MOB": "mouse olfactory bulb",
+        "main olfactory bulb": "mouse olfactory bulb",
+        "mouse main olfactory bulb": "mouse olfactory bulb",
+        "olfactory bulb": "mouse olfactory bulb",
+        "breast cancer": "human breast cancer",
+        "primary breast cancer": "human breast cancer",
+        "HER2+ breast cancer": "human breast cancer",
+        "human HER2+ breast cancer": "human breast cancer",
+        "human prefrontal cortex": "human cortex",
+        "prefrontal cortex": "human cortex",
+        "human cerebral cortex": "human cortex",
+        "cerebral cortex": "human cortex",
+        "tonsil": "human tonsil",
+        "human palatine tonsil": "human tonsil",
+        "human tonsil germinal centers": "human tonsil",
+        "tonsil germinal centers": "human tonsil",
+        "metastatic melanoma": "human melanoma",
+        "melanoma": "human melanoma",
+        "human metastatic melanoma": "human melanoma",
+        "melanoma lymph node metastasis": "human melanoma",
+        "mouse brain": "mouse hippocampus",
+        "adult mouse brain": "mouse hippocampus",
+        "TBI": "mouse traumatic brain injury",
+        "traumatic brain injury": "mouse traumatic brain injury",
+        "cortical injury": "mouse traumatic brain injury",
+        "cerebral cortical injury": "mouse traumatic brain injury",
+        "mouse cortical injury": "mouse traumatic brain injury",
+        "mouse melanoma xenograft tumor": "melanoma xenograft tumor",
+        "melanoma xenograft": "melanoma xenograft tumor",
+        "WM989 melanoma xenograft": "melanoma xenograft tumor",
+        "WM989 melanoma tumor xenograft": "melanoma xenograft tumor",
+        "melanoma tumor xenograft": "melanoma xenograft tumor",
+        "human melanoma xenograft": "melanoma xenograft tumor",
+        "human melanoma xenograft in mouse": "melanoma xenograft tumor",
+        "cerebellum": "mouse cerebellum",
+        "adult mouse cerebellum": "mouse cerebellum"
+      }
+    },
+    "Illumina sequencing platform": {
+      "field_type": "text",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "multi_value": true,
+      "aliases": {
+        "Illumina NovaSeq 6000": "NovaSeq 6000",
+        "NovaSeq6000": "NovaSeq 6000",
+        "NovaSeq 6000 S4": "NovaSeq 6000",
+        "Illumina NovaSeq 6000 S4": "NovaSeq 6000",
+        "Illumina NextSeq 2000": "NextSeq 2000",
+        "NextSeq2000": "NextSeq 2000",
+        "Illumina NextSeq 1000": "NextSeq 1000",
+        "NextSeq1000": "NextSeq 1000",
+        "Illumina NovaSeq": "NovaSeq",
+        "NovaSeq SP": "NovaSeq",
+        "NovaSeq S Prime": "NovaSeq",
+        "Illumina NovaSeq S Prime": "NovaSeq",
+        "Illumina NextSeq 500": "NextSeq 500",
+        "Nextseq 500": "NextSeq 500",
+        "NextSeq500": "NextSeq 500"
+      }
+    },
+    "Section thickness (micrometer)": {
+      "field_type": "text",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "multi_value": true,
+      "tolerance": {
+        "abs_tol": 0.5,
+        "rel_tol": 0.0
+      }
+    },
+    "Spatial resolution (micrometer)": {
+      "field_type": "categorical",
+      "complexity_tier": "L3",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "0.6",
+        "10",
+        "2",
+        "subcellular"
+      ],
+      "aliases": {
+        "0.6 um": "0.6",
+        "~0.6": "0.6",
+        "10 um": "10",
+        "<10": "10",
+        "10.0": "10",
+        "2 um": "2",
+        "2.0": "2",
+        "2.05": "2",
+        "sub-cellular": "subcellular",
+        "single-molecule": "subcellular",
+        "single molecule": "subcellular"
+      }
+    },
+    "Deposited GEO accession": {
+      "field_type": "text",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "multi_value": true
+    },
+    "Uses UMI": {
+      "field_type": "boolean",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic"
+    },
+    "Main analysis output": {
+      "field_type": "text",
+      "complexity_tier": "L4b",
+      "grading_mode": "atomic_checklist",
+      "checklist_items": [
+        "Identifies the primary spatial data product or map generated by the method.",
+        "Reflects the resolution/modality emphasis of the paper without fabricating unsupported outputs."
+      ],
+      "cell_checklists": {
+        "row_30ec69188019": [
+          "Describes cell-segmented or subcellular (~0.6 um) 2D/3D spatial transcriptomic maps or reconstructed 3D virtual tissue blocks.",
+          "Captures spatially resolved cell-type annotations, spatial gene-expression domains, or cell-cell communication/ligand-receptor hotspots across serial tissue sections.",
+          "Does not fabricate unsupported modalities (such as chromatin ATAC-seq, DNA methylation, or lineage lentiviral barcoding)."
+        ],
+        "row_879daa0869e0": [
+          "Describes spatially localized single-nucleus transcriptomic (snRNA-seq) maps assigning intact nuclei to 2D tissue coordinates.",
+          "Mentions multimodal single-nucleus spatial profiling (such as paired snATAC-seq chromatin accessibility, copy-number variation/clonal inference, or TCR sequences) or spatially resolved cell-type/receptor-ligand analyses.",
+          "Accurately frames the output at single-nucleus resolution rather than spot-averaged bulk or subcellular single-molecule FISH dots."
+        ],
+        "row_482ec82011d5": [
+          "Describes high-definition (2 um bead/well or bin-level) 2D spatial gene-expression maps across tissue sections.",
+          "Includes spatially mapped cell-type probability assignments (single-cell RNA-seq integration), morphological layer/bin enrichment, or nuclear/subcellular transcript localization.",
+          "Does not claim 3D serial-block reconstruction, chromatin accessibility, or exogenous lineage barcoding."
+        ],
+        "row_599ac1f595b9": [
+          "Describes genome-wide 10-um bead-array 2D (or serial-section 3D) spatial gene-expression maps on tissue sections.",
+          "Includes single-cell-deconvolved cell-type localization maps (e.g., NMFreg metagene/cell-type weights) or spatially variable/differentially expressed gene programs.",
+          "Does not fabricate unsupported multimodal assays (such as ATAC-seq, TCR-seq, or exogenous clone-tracing barcodes)."
+        ],
+        "row_996e4f59cad1": [
+          "Describes joint spatial mapping of clonal lineage identities (combinatorial SpaceBar lentiviral barcodes) and single-cell/subcellular endogenous gene expression in the same tissue section.",
+          "Captures spatial vs. clonal transcriptomic variation analysis (comparing spatial-neighborhood versus sister-clone gene-expression patterns in tumors).",
+          "Frames the readout as imaging-based (seqFISH / targeted panel + barcode readout) rather than untargeted sequencing-bead capture."
+        ]
+      }
+    },
+    "Key spatial domain or cell-type finding": {
+      "field_type": "text",
+      "complexity_tier": "L4b",
+      "grading_mode": "atomic_checklist",
+      "checklist_items": [
+        "Names the specific cell type, gene marker, or anatomical layer/boundary highlighted in the representative spatial result.",
+        "Describes the spatial localization or interaction pattern accurately.",
+        "Contains no fabricated biological claims."
+      ],
+      "cell_checklists": {
+        "row_30ec69188019": [
+          "Names at least one specific anatomical structure, tumor niche, or marker/cell population studied by Open-ST (e.g., 3D metastatic lymph node tumor-lymphoid boundary with LYZ+/CXCL9+/CXCL10+ macrophages or cholesterol-biosynthesis states, HNSCC niches, or E13 mouse head/hippocampal spatial domains).",
+          "Accurately describes the spatial organization (such as 3D boundary localization at the metastatic front, 3D continuity versus 2D fragmentation, primary-vs-metastatic niche remodeling, or laminar compartmentalization).",
+          "Contains no fabricated marker genes, inverted spatial gradients, or unsupported clinical claims."
+        ],
+        "row_879daa0869e0": [
+          "Names concrete cell types, markers, or disease/tissue compartments profiled by Slide-tags (e.g., human tonsil germinal-center light/dark zone TFH, B-cell, or FDC interactions; human melanoma clonal compartments A/B with mesenchymal transition and T-cell infiltration; or mouse hippocampal/human cortical layers).",
+          "Accurately states the spatial localization, zonation, or spatially restricted cell-state/epigenetic relationship reported in the paper.",
+          "Contains no fabricated cell types, false receptor-ligand pairs, or contradicted spatial relationships."
+        ],
+        "row_482ec82011d5": [
+          "Names specific anatomical layers, niches, or cell types/markers resolved by HDST (e.g., mouse main olfactory bulb layers such as GL, MCL, GCL, or SEZ and layer-enriched subtypes, or human HER2+ breast cancer stromal, immune, and ductal/luminal niches or nuclear Malat1 enrichment).",
+          "Accurately describes the fine-scale spatial enrichment, laminar assignment, or intratissue compartmentalization demonstrated at 2-um/binned HDST resolution.",
+          "Contains no fabricated anatomical layers, misassigned marker genes, or contradicted biological claims."
+        ],
+        "row_599ac1f595b9": [
+          "Names specific cell types, marker genes, or anatomical subdomains localized by Slide-seq (e.g., mouse cerebellar Purkinje/Bergmann/granule monolayers and Aldoc/Zebrin II+ vs Zebrin II- parasagittal subbands, single-cell-thick hippocampal layers, or mouse cortical traumatic brain injury concentric glial/immune scar zones).",
+          "Accurately describes the spatial patterning (such as monolayer resolution, parasagittal/lobular gene-expression banding, or temporal-spatial scarring/gene induction around the injury site).",
+          "Contains no fabricated gene names, inverted anatomical layers, or unsupported biological claims."
+        ],
+        "row_996e4f59cad1": [
+          "References specific gene-expression or clonal patterns in the WM989 melanoma xenograft tumor (e.g., MITF enrichment near the tumor edge versus VEGFA enrichment toward the tumor interior, SFRP1 clone-enriched expression, spatially segregated clone territories, or 46 spatially variable vs 5 clonally variable genes).",
+          "Accurately captures the contrast or relationship between spatial microenvironment position (edge vs interior / local neighborhood) and clonal identity.",
+          "Contains no inverted spatial gradients (must not claim VEGFA is edge-enriched or MITF is core-enriched) or fabricated genes."
+        ]
+      }
+    },
+    "Number of UMAP plot panels in Figure 1": {
+      "field_type": "number",
+      "complexity_tier": "L3",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.0,
+        "rel_tol": 0.0
+      }
+    }
+  }
+}

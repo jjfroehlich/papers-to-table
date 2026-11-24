@@ -12,17 +12,9 @@ from paper_optimizer.settings import ConfigError, load_config, validate_config
 from paper_optimizer.utils import EXTERNAL_CANDIDATE_ID_MAX_LENGTH, SAFE_IDENTIFIER_RE
 
 REQUIRED_COMPARE_MODELS = {
-    "openai/gpt-oss-20b",
-    "google/gemma-4-e4b",
-    "google/gemma-4-12b",
-    "google/gemma-4-12b-qat",
+    "qwen/qwen3.8-27b",
     "google/gemma-4-26b-a4b",
-    "mistralai/ministral-3-14b-reasoning",
-    "nvidia/nemotron-3-nano-omni",
-    "nuextract3",
-    "qwen/qwen3.6-27b",
-    "qwen3.6-27b-mtp",
-    "zai-org/glm-4.6v-flash",
+    "google/gemma-4-e4b",
 }
 
 MODEL_PROFILE_MANAGED_KNOBS = {
@@ -138,24 +130,41 @@ def test_compare_models_contract_smoke_is_tiny_and_fast_by_contract() -> None:
 
 def test_real_benchmark_configs_use_real_inputs_and_dual_judges() -> None:
     repo_root = Path(__file__).resolve().parents[1]
-    config_names = ["compare_models.json"]
+    config_names = [
+        "compare_models.json",
+        "compare_prompts.json",
+        "compare_retrieval_parameters.json",
+        "compare_extraction_features.json",
+    ]
+    expected_dev_ids = [
+        "bench_covid19_ct_cohorts",
+        "bench_multi_experiment_claims",
+        "bench_materials_mechanical_alloys",
+        "bench_genome_editing",
+        "bench_massively_parallel_reporter_assays",
+    ]
+    expected_holdout_ids = [
+        "bench_road_ecology_crossings",
+        "bench_electrochemical_energy_storage",
+        "bench_spatial_transcriptomics",
+        "bench_single_cell_transcriptomics",
+    ]
 
     for config_name in config_names:
         payload = json.loads((repo_root / "configs" / config_name).read_text(encoding="utf-8"))
         dev_ids = payload["benchmark_suites"]["dev_suite"]["benchmark_ids"]
-        assert dev_ids == [
-            "bench_massively_parallel_reporter_assays",
-            "bench_genome_editing",
-            "bench_spatial_transcriptomics",
-        ]
+        holdout_ids = payload["benchmark_suites"]["holdout_suite"]["benchmark_ids"]
+        assert dev_ids == expected_dev_ids
+        assert holdout_ids == expected_holdout_ids
+        assert set(dev_ids).isdisjoint(set(holdout_ids))
 
-        for benchmark_id in dev_ids:
+        for benchmark_id in dev_ids + holdout_ids:
             dev_manifest = payload["benchmarks"]["manifests"][benchmark_id]
             assert dev_manifest["require_non_fixture_inputs"] is True
             assert dev_manifest["benchmark_kind"].startswith("real_external")
             assert "app/tests/fixtures" not in dev_manifest["table_path"].replace("\\", "/")
             assert "benchmarks/smoke_fixture" not in dev_manifest["table_path"].replace("\\", "/")
-            assert dev_manifest["expected_items"] == 5
+            assert dev_manifest["expected_items"] >= 5
             assert {"judge_a", "judge_b"}.issubset(set(dev_manifest["required_judges"]))
             assert "--judge-model" in dev_manifest["eval_args"]
             assert "--judge-model-b" in dev_manifest["eval_args"]
@@ -181,12 +190,9 @@ def test_compare_models_external_results_use_path_safe_candidate_ids() -> None:
                 assert (config_path.parent / replicate["path"]).resolve().exists()
 
     assert ids_by_label == {
-        "codex_gpt_pro_5_5_extra_high": "ext_codex",
-        "codex_gpt_pro_5_5_extra_high_jjfroehlich_papers_to_table_agent_kit": "ext_agentkit",
-        "codex_gpt_pro_5_5_extra_high_jkitchin_scientific_data_extraction": "ext_kitchin",
-        "gold_cross_field_negative_control": "ext_gold_cross_field",
         "gold_positive_control": "ext_gold",
-        "gold_word_shuffle_negative_control": "ext_gold_word_shuffle",
+        "numeric_perturbation_negative_control": "ext_numeric_perturbation",
+        "within_paper_distractor_negative_control": "ext_within_paper_distractor",
     }
 
 
@@ -225,40 +231,35 @@ def test_compare_models_tracks_requested_model_set() -> None:
     assert all_models == REQUIRED_COMPARE_MODELS
     assert compared_models == REQUIRED_COMPARE_MODELS
     assert search_models == REQUIRED_COMPARE_MODELS
-    assert "nvidia/nemotron-3-nano-4b" not in all_models
-    assert "qwen/qwen3.5-9b" not in all_models
-    assert "unsloth/gemma-4-26b-a4b-it" not in all_models
-    assert "unsloth/qwen3.6-27b" not in all_models
-    assert "qwen/qwen3.6-35b-a3b" not in all_models
-    assert "unsloth/qwen3.6-35b-a3b" not in all_models
-    assert "qwen/qwen3.6-27b" in all_models
-    assert "google/gemma-4-12b" in all_models
-    assert "google/gemma-4-12b-qat" in all_models
-    assert "google/gemma-4-26b-a4b" in all_models
-    assert "nvidia/nemotron-3-nano-omni" in all_models
-    assert "nuextract3" in all_models
-    assert "qwen3.6-27b-mtp" in all_models
-    assert payload["baseline_candidate"]["text_model_id"] == "google/gemma-4-e4b"
-    assert payload["baseline_candidate"]["vision_model_id"] == "google/gemma-4-e4b"
+    assert payload["baseline_candidate"]["text_model_id"] == "qwen/qwen3.8-27b"
+    assert payload["baseline_candidate"]["vision_model_id"] == "qwen/qwen3.8-27b"
     for candidate in [payload["baseline_candidate"], *payload["compare_candidates"]]:
         knobs = candidate["optimizer_knobs"]
         assert knobs["retrieval_mode"] == "hybrid_experimental"
         assert knobs["retrieval_top_k"] == 12
+        assert knobs["retrieval_max_neighbor_chunks"] == 4
         assert knobs["recall_rescue_enabled"] is False
         assert knobs["whole_document_mode"] is False
+        assert knobs["style_profiles_generation_mode"] == "heuristic"
+        assert knobs["figure_review_skip_when_strong_text_evidence"] is True
+        assert knobs["extraction_rationale_mode"] == "all_proposals"
+        assert knobs["extraction_concise_value_guard_enabled"] is True
         assert MODEL_PROFILE_MANAGED_KNOBS.isdisjoint(knobs)
-
-        if candidate["text_model_id"] == "openai/gpt-oss-20b":
-            assert candidate["vision_model_id"] == "google/gemma-4-e4b"
-        else:
-            assert candidate["vision_model_id"] == candidate["text_model_id"]
+        assert candidate["vision_model_id"] == candidate["text_model_id"]
 
 
-def test_compare_models_config_runs_triplicate() -> None:
+def test_checked_in_configs_use_config_example_as_base_config() -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    for path in sorted((repo_root / "configs").glob("*.json")):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        assert payload["main_app"]["base_config_path"] == "../../../app/config.example.json", path.name
+
+
+def test_compare_models_config_runs_deterministic_single_pass() -> None:
     repo_root = Path(__file__).resolve().parents[1]
     payload = json.loads((repo_root / "configs" / "compare_models.json").read_text(encoding="utf-8"))
 
-    assert payload["replicates"]["count"] == 3
+    assert payload["replicates"]["count"] == 1
 
 
 def test_compare_prompts_tracks_bounded_prompt_bundles() -> None:
@@ -282,26 +283,28 @@ def test_compare_retrieval_parameters_tracks_bounded_retrieval_candidates() -> N
     assert payload["search_space"]["numeric_knobs"]["retrieval_top_k"]["values"] == [8, 12]
 
 
-def test_full_benchmark_compare_phases_run_triplicate_with_bounded_vision_cost() -> None:
+def test_full_benchmark_compare_phases_run_deterministic_single_pass_with_bounded_vision_cost() -> None:
     repo_root = Path(__file__).resolve().parents[1]
     model_payload = json.loads((repo_root / "configs" / "compare_models.json").read_text(encoding="utf-8"))
-    assert model_payload["replicates"]["count"] == 3
+    assert model_payload["replicates"]["count"] == 1
     for candidate in [model_payload["baseline_candidate"], *model_payload.get("compare_candidates", [])]:
         assert candidate["optimizer_knobs"]["figure_review_enabled"] is True
 
     for config_name in ["compare_prompts.json", "compare_retrieval_parameters.json"]:
         payload = json.loads((repo_root / "configs" / config_name).read_text(encoding="utf-8"))
-        assert payload["replicates"]["count"] == 3
+        assert payload["replicates"]["count"] == 1
+        assert payload["baseline_candidate"]["text_model_id"] == "qwen/qwen3.8-27b"
         for candidate in [payload["baseline_candidate"], *payload.get("compare_candidates", [])]:
             assert candidate["optimizer_knobs"]["figure_review_enabled"] is False
 
 
-def test_extraction_feature_config_runs_triplicate_bounded_feature_comparison() -> None:
+def test_extraction_feature_config_runs_single_pass_bounded_feature_comparison() -> None:
     repo_root = Path(__file__).resolve().parents[1]
     payload = json.loads((repo_root / "configs" / "compare_extraction_features.json").read_text(encoding="utf-8"))
 
     assert payload["experiment_id"] == "compare_extraction_features"
-    assert payload["replicates"]["count"] == 3
+    assert payload["replicates"]["count"] == 1
+    assert payload["baseline_candidate"]["text_model_id"] == "qwen/qwen3.8-27b"
     feature_sets = {
         (
             candidate["optimizer_knobs"]["recall_rescue_enabled"],
@@ -367,14 +370,30 @@ def test_wrapper_exposes_optimizer_dev_check_shortcut() -> None:
     docs = (repo_root.parents[1] / "docs" / "tools" / "optimizer.md").read_text(encoding="utf-8")
 
     assert 'optimizer_sub.add_parser(\n        "dev-check"' in wrapper
-    assert 'default="google/gemma-4-e4b"' in wrapper
-    assert 'default="bench_genome_editing"' in wrapper
+    assert 'default="qwen/qwen3.8-27b"' in wrapper
+    assert 'default="dev_fast_suite"' in wrapper
+    assert '"allow-holdout"' in wrapper or '"--allow-holdout"' in wrapper
+    assert 'optimizer_sub.add_parser(\n        "diff"' in wrapper
     assert '"aggregation": {' in wrapper
     assert '"primary_metric": "content_correctness"' in wrapper
     assert "_resolve_optimizer_config_paths(config, source_config=source_config)" in wrapper
     assert "_remove_external_results(config)" in wrapper
     assert "dev-check" in docs
-    assert "bench_genome_editing" in docs
+    assert "dev_fast_suite" in docs
+
+
+def test_benchmark_suites_defines_dev_fast_suite_without_holdout_leakage() -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    payload = json.loads((repo_root / "configs" / "benchmark_suites.json").read_text(encoding="utf-8"))
+    suites = payload["benchmark_suites"]
+    assert payload["baseline_candidate"]["text_model_id"] == "qwen/qwen3.8-27b"
+    assert "dev_fast_suite" in suites
+    fast_ids = set(suites["dev_fast_suite"]["benchmark_ids"])
+    dev_check_ids = set(suites["dev_check_suite"]["benchmark_ids"])
+    holdout_ids = set(suites["holdout_suite"]["benchmark_ids"])
+    assert fast_ids.issubset(dev_check_ids)
+    assert fast_ids.isdisjoint(holdout_ids)
+    assert sum(suites["dev_fast_suite"]["aggregation"]["weights"].values()) == 115.0
 
 
 def test_propose_candidates_covers_multi_knob_combinations() -> None:

@@ -1,0 +1,185 @@
+{
+  "excluded_columns": [
+    "row_id",
+    "row_index",
+    "Title",
+    "Authors",
+    "Publication Year",
+    "DOI",
+    "Target Claim"
+  ],
+  "columns": {
+    "Tissue or model system": {
+      "field_type": "categorical",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "Cortical organoids",
+        "Visceral adipose tissue",
+        "Bone marrow",
+        "Raphe nuclei",
+        "Brain organoids"
+      ],
+      "aliases": {
+        "Vascularized human cortical organoids": "Cortical organoids",
+        "Cerebral organoids": "Cortical organoids",
+        "Human cortical organoids": "Cortical organoids",
+        "Gonadal visceral white adipose tissue": "Visceral adipose tissue",
+        "Gonadal WAT": "Visceral adipose tissue",
+        "Visceral WAT": "Visceral adipose tissue",
+        "Endosteal bone marrow": "Bone marrow",
+        "Dorsal and median raphe nuclei": "Raphe nuclei",
+        "Brainstem raphe nuclei": "Raphe nuclei",
+        "Dorsal and median raphe": "Raphe nuclei",
+        "Vascularized brain organoids": "Brain organoids",
+        "Vessel and brain organoids": "Brain organoids",
+        "Vessel organoids": "Brain organoids",
+        "Human vessel organoids": "Brain organoids",
+        "Vascular organoids": "Brain organoids"
+      }
+    },
+    "Single-cell technology": {
+      "field_type": "categorical",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "10x Genomics",
+        "Smart-seq2",
+        "Drop-seq",
+        "inDrop"
+      ],
+      "aliases": {
+        "10X Genomics Chromium": "10x Genomics",
+        "10x Genomics Chromium": "10x Genomics",
+        "10xGenomic chromium": "10x Genomics",
+        "Chromium Single Cell 3'": "10x Genomics",
+        "SMART-seq2": "Smart-seq2"
+      }
+    },
+    "Reported transcriptome cells (N)": {
+      "field_type": "number",
+      "complexity_tier": "L3",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 100.0,
+        "rel_tol": 0.01
+      }
+    },
+    "Reported cell clusters or types (N)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.0,
+        "rel_tol": 0.0
+      }
+    },
+    "Mean or median genes per cell": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 50.0,
+        "rel_tol": 0.01
+      }
+    },
+    "Median UMI count per cell": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 50.0,
+        "rel_tol": 0.01
+      }
+    },
+    "Data accession ID": {
+      "field_type": "text",
+      "complexity_tier": "L1",
+      "grading_mode": "deterministic",
+      "aliases": {
+        "GEO: GSE131094": "GSE131094",
+        "GEO: GSE111588": "GSE111588",
+        "GEO: GSE145477": "GSE145477",
+        "GEO: GSE135132": "GSE135132",
+        "SRA: SRP338043": "SRP338043"
+      }
+    },
+    "Primary embedding figure": {
+      "field_type": "text",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "aliases": {
+        "Fig 2A": "Fig. 2A",
+        "Figure 2A": "Fig. 2A",
+        "Fig. 2a": "Fig. 2A",
+        "Figure 2a": "Fig. 2A",
+        "Fig 1B": "Fig. 1B",
+        "Figure 1B": "Fig. 1B",
+        "Fig. 1b": "Fig. 1B",
+        "Figure 1b": "Fig. 1B",
+        "Fig.1B": "Fig. 1B"
+      }
+    },
+    "Target methodological claim verdict": {
+      "field_type": "categorical",
+      "complexity_tier": "L4a",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "supported",
+        "partially_supported",
+        "contradicted",
+        "not_addressed"
+      ],
+      "aliases": {
+        "refuted": "contradicted",
+        "not supported": "contradicted",
+        "partial": "partially_supported",
+        "partially supported": "partially_supported",
+        "unsupported": "not_addressed",
+        "no evidence": "not_addressed",
+        "not_found": "not_addressed",
+        "not found": "not_addressed",
+        "not_reported": "not_addressed",
+        "not reported": "not_addressed",
+        "unaddressed": "not_addressed"
+      }
+    },
+    "Key biological or technical finding": {
+      "field_type": "text",
+      "complexity_tier": "L4b",
+      "grading_mode": "atomic_checklist",
+      "checklist_items": [
+        "Identifies the biological tissue, organoid model, or cell lineage profiled by scRNA-seq.",
+        "Accurately captures the main cellular heterogeneity, subpopulation discovery, or functional insight reported in the paper.",
+        "Contains no fabricated cell counts or contradicted biological claims."
+      ],
+      "cell_checklists": {
+        "row_7d1978509e6c": [
+          "Identifies HUVEC-cocultured vascularized human cortical/cerebral organoids (vOrganoids) profiled by scRNA-seq alongside control organoids (57,180 cells or 11 major clusters across days 65 and 100).",
+          "States that vOrganoid vascularization reduced hypoxia/cell death or accelerated cortical neurogenesis and neuronal/electrophysiological maturation (or closely modeled human fetal telencephalon).",
+          "Contains no fabricated cell counts, wrong co-culture source (must not claim mesoderm-organoid fusion instead of HUVECs), or contradicted findings."
+        ],
+        "row_cffd53bc865d": [
+          "Identifies scRNA-seq profiling of Pdgfrb+ perivascular/mural stromal cells in adult mouse gonadal visceral white adipose tissue (1,045 cells / 4 clusters or 3 main populations).",
+          "Distinguishes LY6C- CD9- committed adipocyte precursor cells (APCs) from LY6C+ fibro-inflammatory progenitors (FIPs) (and/or CD9+ mesothelial-like cells).",
+          "Describes their opposing functional roles: FIPs lack adipogenic capacity and exert pro-inflammatory, fibrogenic/collagen-producing, and anti-adipogenic effects, whereas APCs differentiate into adipocytes."
+        ],
+        "row_c64689039b54": [
+          "Identifies scRNA-seq profiling of Col2-Cre (Td+) mesenchymal lineage cells from mouse endosteal bone marrow (7,585 mesenchymal cells / 9 clusters across young and/or aging mice).",
+          "Highlights the discovery of non-lipid-laden Adipoq-expressing marrow adipogenic lineage precursors (MALPs) downstream of early/late mesenchymal progenitors (EMPs/LMPs).",
+          "Describes MALPs' functional roles as a 3D stromal/pericyte-like network that maintains marrow sinusoidal blood vessels and suppresses osteogenic differentiation/trabecular bone formation."
+        ],
+        "row_fb08173bbd48": [
+          "Identifies full-length Smart-seq2 scRNA-seq profiling of mouse serotonin (Tph2+ / Sert-Cre) neurons across the dorsal and median raphe nuclei (999 cells: 709 MR/pDR/cDR + 290 pDR).",
+          "Reports 11 anatomically organized transcriptomic serotonin neuron clusters (6 in principal DR, 1 in caudal DR, and 4 in MR; with minimal cluster-level sex segregation).",
+          "Links transcriptomic subtypes (such as Vglut3+ versus Trh+ dorsal raphe subpopulations) to distinct whole-brain axonal projection patterns and physiological properties."
+        ],
+        "row_45a0a93251f1": [
+          "Identifies scRNA-seq characterization of human mesoderm-derived vessel organoids (VOrs, ~7,000 cells resolving 9 vascular/stromal/immune cell types) and their fusion with cerebral/brain organoids to form vascularized brain organoids (fVBOrs).",
+          "Highlights the emergence of brain-like endothelial/blood-brain-barrier (BBB) properties and/or mesoderm-derived IBA1+ microglia-like immune cells within fused organoids.",
+          "Describes functional neurovascular or neuroimmune outcomes in fVBOrs (such as microglial inflammatory cytokine response to LPS, synaptic pruning/engulfment, or increased neural progenitor proliferation and reduced apoptosis)."
+        ]
+      }
+    }
+  }
+}

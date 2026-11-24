@@ -8,6 +8,8 @@ from typing import Any
 
 STRUCTURED_FIELD_TYPES = {"boolean", "categorical", "numeric"}
 FIELD_TYPES = {*STRUCTURED_FIELD_TYPES, "text"}
+COMPLEXITY_TIERS = ("L1", "L2", "L3", "L4a", "L4b")
+GRADING_MODES = ("deterministic", "atomic_checklist", "judge")
 FIELD_TYPE_ALIASES = {
     "bool": "boolean",
     "category": "categorical",
@@ -60,6 +62,12 @@ class ColumnSchema:
     aliases: dict[str, str] = field(default_factory=dict)
     scoring_policy: str | None = None
     numeric_tolerance: NumericTolerance | None = None
+    complexity_tier: str | None = None
+    grading_mode: str | None = None
+    checklist_items: tuple[str, ...] = ()
+    multi_value: bool = False
+    cell_checklists: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    unit: str | None = None
 
 
 @dataclass
@@ -127,6 +135,7 @@ class RunMetadata:
     parser_cache_enabled: bool | None = None
     parse_cache_hit_count: int | None = None
     parse_cache_miss_count: int | None = None
+    run_duration_seconds: float | None = None
     extras: dict[str, Any] = field(default_factory=dict)
 
     def flat_metadata(self) -> dict[str, Any]:
@@ -175,6 +184,7 @@ class RunMetadata:
             "parser_cache_enabled": self.parser_cache_enabled,
             "parse_cache_hit_count": self.parse_cache_hit_count,
             "parse_cache_miss_count": self.parse_cache_miss_count,
+            "run_duration_seconds": self.run_duration_seconds,
         }
         row.update(_flatten_scalar_mapping(self.extras))
         return row
@@ -218,6 +228,7 @@ class LoadedRun:
     proposals: list[ProposalRecord]
     matched_row_indices: set[int] | None = None
     page_text_by_page: dict[int, str] = field(default_factory=dict)
+    page_text_by_pdf: dict[str, dict[int, str]] = field(default_factory=dict)
     contract_warnings: list[str] = field(default_factory=list)
 
 
@@ -280,6 +291,12 @@ class ResolvedFieldConfig:
     allowed_values: list[str] = field(default_factory=list)
     aliases: dict[str, str] = field(default_factory=dict)
     numeric_tolerance: NumericTolerance = field(default_factory=NumericTolerance)
+    complexity_tier: str | None = None
+    grading_mode: str | None = None
+    checklist_items: tuple[str, ...] = ()
+    multi_value: bool = False
+    cell_checklists: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    unit: str | None = None
 
 
 @dataclass
@@ -334,6 +351,17 @@ class ScoredCell:
     failure_attribution: str | None = None
     deterministic_failure_kind: str | None = None
     adjudication_eligible: bool = False
+    complexity_tier: str | None = None
+    grading_mode: str | None = None
+    is_gold_not_found: bool = False
+    is_proposed_abstained: bool = False
+    checklist_score: float | None = None
+    checklist_results: list[dict[str, Any]] = field(default_factory=list)
+    cell_score: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.cell_score is None and self.was_scored and self.is_correct is not None:
+            self.cell_score = 1.0 if self.is_correct else 0.0
 
 
 @dataclass

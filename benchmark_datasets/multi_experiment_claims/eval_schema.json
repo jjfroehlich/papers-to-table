@@ -1,0 +1,96 @@
+{
+  "excluded_columns": [
+    "row_id",
+    "row_index",
+    "Title",
+    "Authors",
+    "Publication Year",
+    "DOI",
+    "Target Experiment",
+    "Target Claim"
+  ],
+  "columns": {
+    "Analyzed participants (N)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.0,
+        "rel_tol": 0.0
+      }
+    },
+    "Between-subject groups (N)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.0,
+        "rel_tol": 0.0
+      }
+    },
+    "Mean participant age (years)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.2,
+        "rel_tol": 0.0
+      }
+    },
+    "Female participants (N)": {
+      "field_type": "number",
+      "complexity_tier": "L2",
+      "grading_mode": "deterministic",
+      "tolerance": {
+        "abs_tol": 0.0,
+        "rel_tol": 0.0
+      }
+    },
+    "Primary cue or task modality": {
+      "field_type": "categorical",
+      "complexity_tier": "L3",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "Visual",
+        "Auditory",
+        "Visuotactile",
+        "Self-paced reading",
+        "Reinforcement learning"
+      ],
+      "aliases": {
+        "visual cue": "Visual",
+        "visual orientation reproduction": "Visual",
+        "orientation reproduction": "Visual",
+        "auditory cue": "Auditory",
+        "self-paced moving window": "Self-paced reading",
+        "visual-tactile": "Visuotactile",
+        "two-step reinforcement learning": "Reinforcement learning",
+        "model-based reinforcement learning": "Reinforcement learning"
+      }
+    },
+    "Target claim verdict": {
+      "field_type": "categorical",
+      "complexity_tier": "L4a",
+      "grading_mode": "deterministic",
+      "allowed_values": [
+        "supported",
+        "partially_supported",
+        "contradicted",
+        "not_addressed"
+      ],
+      "aliases": {
+        "refuted": "contradicted",
+        "not supported": "contradicted",
+        "partial": "partially_supported",
+        "partially supported": "partially_supported",
+        "unsupported": "not_addressed",
+        "no evidence": "not_addressed",
+        "not_found": "not_addressed",
+        "not found": "not_addressed",
+        "not_reported": "not_addressed",
+        "not reported": "not_addressed",
+        "unaddressed": "not_addressed"
+      }
+    }
+  }
+}

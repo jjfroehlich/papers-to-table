@@ -46,7 +46,7 @@ def _candidate_result(candidate_id: str, score: float, runtime_seconds: float, *
         decision_reason="test",
         main_app_run_ref={},
         eval_output_ref={},
-        metadata={"eval_summary":{"metrics":{"scoring_policy_version":"two-distinct-judges-v2","unresolved_judge_cell_count":0}},"deterministic_gate": {"passed": passed, "failures": [] if passed else ["missing provenance"]}},
+        metadata={"eval_summary": {"metrics": {"unresolved_judge_cell_count": 0}}, "deterministic_gate": {"passed": passed, "failures": [] if passed else ["missing provenance"]}},
     )
 
 
@@ -250,12 +250,14 @@ print(json.dumps({
 
 
 
-def test_promotion_requires_complete_current_consensus_accounting():
+def test_promotion_requires_complete_judge_resolution_accounting():
     from types import SimpleNamespace
     from paper_optimizer.acceptance import scoring_gate
-    def result(metrics):return SimpleNamespace(metadata={'eval_summary':{'metrics':metrics}})
-    policy={'scoring_policy_version':'two-distinct-judges-v2'}
-    assert not scoring_gate(result(policy))[0]
-    assert not scoring_gate(result({**policy,'unresolved_judge_cell_count':1}))[0]
-    assert not scoring_gate(result({'scoring_policy_version':'legacy','unresolved_judge_cell_count':0}))[0]
-    assert scoring_gate(result({**policy,'unresolved_judge_cell_count':0}))[0]
+
+    def result(metrics):
+        return SimpleNamespace(metadata={"eval_summary": {"metrics": metrics}})
+
+    assert not scoring_gate(result({}))[0]
+    assert not scoring_gate(result({"unresolved_judge_cell_count": 1}))[0]
+    assert not scoring_gate(result({"unresolved_judge_cell_count": -1}))[0]
+    assert scoring_gate(result({"unresolved_judge_cell_count": 0}))[0]

@@ -1,0 +1,60 @@
+{
+  "dataset": "single_cell_transcriptomics",
+  "errors": [],
+  "warnings": [],
+  "row_count": 5,
+  "explicit_scope_columns": [
+    "Target Claim"
+  ],
+  "target_columns": [
+    "Tissue or model system",
+    "Single-cell technology",
+    "Reported transcriptome cells (N)",
+    "Reported cell clusters or types (N)",
+    "Mean or median genes per cell",
+    "Median UMI count per cell",
+    "Data accession ID",
+    "Primary embedding figure",
+    "Target methodological claim verdict",
+    "Key biological or technical finding"
+  ],
+  "eligible_cell_count": 50,
+  "pdf_count": 5,
+  "matched_rows": 5,
+  "total_target_cells": 50,
+  "not_found_cells": 4,
+  "not_found_rate": 0.08,
+  "complexity_tier_counts": {
+    "L1": 10,
+    "L2": 25,
+    "L3": 5,
+    "L4a": 5,
+    "L4b": 5
+  },
+  "grading_mode_counts": {
+    "deterministic": 45,
+    "atomic_checklist": 5
+  },
+  "low_match_cells": [],
+  "positive_gold_control": {
+    "content_correctness": 1.0,
+    "selective_precision": 1.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 50
+  },
+  "negative_control_within_paper_distractor": {
+    "content_correctness": 0.08888888888888889,
+    "selective_precision": 0.0,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 45
+  },
+  "negative_control_numeric_perturbation": {
+    "content_correctness": 0.4444444444444444,
+    "selective_precision": 0.3902439024390244,
+    "not_found_f1": 1.0,
+    "false_answer_rate_on_not_found": 0.0,
+    "scored_cells": 45
+  }
+}
