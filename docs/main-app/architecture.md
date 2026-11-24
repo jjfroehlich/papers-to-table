@@ -9,11 +9,11 @@ Browser and headless runs use the same backend executor.
 
 1. Resolve paths and verify input, parser, provider, and output readiness.
 2. Create `{output_dir}/{run_id}` and write initial metadata.
-3. Parse PDFs into normalized documents, page images, figures, and diagnostics.
+3. Parse PDFs into normalized documents, figures, and diagnostics (with `parser.lazy_page_rendering=True` by default so full-page PNGs render on demand only when requested by figure review or the browser PDF viewer).
 4. Match extracted paper metadata to table rows. Explicit DOI fields and DOI-shaped Link/URL values are normalized first; exact and near-complete titles then use both token overlap and shorter-title containment, with ambiguity checks still applied. A DOI whose candidate row sharply contradicts the extracted title keeps weighted evidence but not the automatic identifier-match floor, so an unrelated front-matter DOI cannot override a near-exact title.
 5. Stage a new row for each unmatched PDF, using available title, author, year, and DOI metadata. Matching artifacts keep that case counted as unmatched and staged-new rather than relabeling it as an existing-row match; extraction is nevertheless unblocked against the staged row index.
-6. Build or load a prepared index for each paper.
-7. Retrieve relevant text, table, caption, and figure chunks for each eligible cell.
+6. Build or load a prepared index for each paper, splitting large Markdown tables into 8-row header-bound subtables and propagating 2-level hierarchical section breadcrumbs (e.g. `Experiment 2 > Participants`).
+7. Retrieve relevant text, table, caption, and figure chunks for each eligible cell (incorporating `is_row_scope` context when multiple rows map to the same PDF).
 8. Build one style profile per column when enabled. Filled cells guide a model-generated profile; otherwise the app uses heuristic or schema-only guidance.
 9. Build and send each cell prompt through the configured provider adapter.
 10. If evidence is weak or missing, optionally run one recall-rescue pass. It may use bounded whole-document context when configured.
@@ -39,7 +39,7 @@ Figure review is a selective per-cell check, not a required pass for every figur
 
 - **Eligibility:** `figure_review.enabled` is on, a vision model and figures are available, and the cell has a visual request or weak, missing, or conflicting text evidence. Strong non-visual answers are not sent to vision only for confirmation.
 - **Planning:** A text-only planner may skip vision, select figures, or request full-page images. The default cap is one planner call, two selected figures, and two vision calls per cell.
-- **Images:** Valid figure crops are preferred. Layout-sensitive checks may use a planner-requested full page (`full_page_preferred`); missing or suspicious crops use a fallback page (`full_page_fallback`). Retrieval remains figure-level, not panel-level.
+- **Images & Caching:** Valid figure crops are preferred. Layout-sensitive checks may use a planner-requested full page (`full_page_preferred`); missing or suspicious crops use a fallback page (`full_page_fallback`), rendering full-page PNGs lazily when `parser.lazy_page_rendering=True`. Per-run vision calls are cached by `(pdf_id, figure_id, image_source, column_name, column_description)` so repeated checks across rows/columns reuse results without duplicate inference. Retrieval remains figure-level, not panel-level.
 - **Evidence:** Usable vision results are stored with the proposal. Conflicts remain competing evidence for optional candidate selection.
 - **Prompt-only mode:** Structured prompt-only vision is allowed by default. Set `figure_review.skip_when_prompt_only_degraded` to skip it.
 

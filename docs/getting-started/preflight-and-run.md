@@ -1,43 +1,30 @@
 # Preflight And Run Commands
 
-Use this page after installation and configuration.
+Once the app is installed, LM Studio is running, and `app/config.json` is ready, you can verify your setup and start extracting.
 
-Prerequisites:
+## Check Readiness First
 
-- the repo is installed
-- LM Studio is running
-- `app/config.json` exists
-
-## Preflight From Terminal
-
-Run preflight to confirm the config and provider are ready.
+Run preflight from the repository root to verify your config, inputs, and LM Studio connection before starting a long job:
 
 ```bash
 python scripts/papers_to_table.py preflight --config app/config.json
 ```
 
-Preflight checks:
+This checks the config file, table/schema/PDF paths, output directory, provider settings, and whether the configured model is reachable in LM Studio.
 
-- config path
-- table, schema, and PDF directory
-- output directory
-- provider token and base URL
-- configured model id
-- provider/model readiness
+## Start the Browser App
 
-## Start The Browser App
-
-Use browser review when you want to inspect extracted values and review them in the UI.
+For interactive review with highlighted PDF evidence (the recommended workflow):
 
 ```bash
 python scripts/papers_to_table.py review
 ```
 
-Then open the complete session URL printed by the launcher, including its fragment. A new server launch requires its new URL.
+Open the complete session URL printed in the terminal, including its `#` fragment. Each restart prints a fresh URL.
 
-## Headless Extraction
+## Run Headless
 
-Use headless mode when you want unattended extraction and export.
+For scripted or unattended runs without the browser UI:
 
 ```bash
 python scripts/papers_to_table.py headless \
@@ -46,4 +33,4 @@ python scripts/papers_to_table.py headless \
   --export
 ```
 
-`--accept-all` means extracted values are auto-accepted without human review.
+`--accept-all` explicitly opts into auto-accepting proposals without human review.

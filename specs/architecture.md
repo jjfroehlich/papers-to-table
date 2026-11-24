@@ -17,12 +17,13 @@ This file owns the repository layout, runtime boundaries, and cross-tool integra
   terms.
 - `.readthedocs.yaml`: hosted MkDocs build configuration for Read the Docs.
 - `AGENTS.md`: repo-wide operating rules for coding agents.
-- `app/backend/src/backend/app/`: FastAPI backend, config resolution, preflight, pipeline execution, provider adapters, review/export APIs, and run-bundle writing.
+- `app/backend/src/backend/app/`: FastAPI backend modularized across `api/`, `config/`, `provider/`, `extraction/`, `runner/`, plus parsing, matching, retrieval, review, and export services.
 - `app/frontend/`: React browser UI for run setup, status, proposal review, diagnostics, and export.
-- `benchmark_datasets/`: checked-in benchmark inputs and external-result comparison data. Current active benchmark datasets are `massively_parallel_reporter_assays`, `genome_editing_tools`, and `spatial_transcriptomics`; historical/external result tables live under `benchmark_datasets/data/`.
+- `benchmark_datasets/`: canonical 9-dataset benchmark corpus (`57` PDFs, `64` rows, `628` target cells across `7` scientific and engineering domains, split into disjoint `DEV` [`covid19_ct_cohorts`, `multi_experiment_claims`, `materials_mechanical_alloys`, `genome_editing_tools`, `massively_parallel_reporter_assays` — `355` cells] and `HOLDOUT` [`road_ecology_crossings`, `electrochemical_energy_storage`, `spatial_transcriptomics`, `single_cell_transcriptomics` — `273` cells] suites), each carrying `table_template.csv`, `table_gold.csv`, `schema.csv`, `eval_schema.json`, `SOURCES.md`, `audit_report.json`, `controls/`, and `pdfs/`; historical/external result tables live under `benchmark_datasets/data/`.
 - `docs/`: MkDocs manual for operators, agents, and developers.
+- `research/`: curation notes for future literature showcases and Benchmark v2 candidate datasets (`research/benchmark-candidates.md`).
 - `skills/`: reusable external agent workflows. The current skill directories are `skills/papers-to-table-agent-kit/` and `skills/papers-to-table-local-app/`; there is no alternate active skill-root directory. `papers-to-table-agent-kit` is a portable extraction and optional-review handoff. Agents author `RUN_DIR/extraction/review_input.json` with path references to PDFs and optional table/schema inputs; scripts generate a filled CSV in `exports/`, extraction provenance, and, after opt-in, local review and accepted-only reviewed outputs without running the main app backend or extraction pipeline.
-- `specs/`: canonical active spec set plus historical archive.
+- `specs/`: canonical active spec set, active experiment ledgers, and machine-readable JSON schemas.
 - `tools/eval/`: file-driven evaluator companion tool.
 - `tools/optimizer/`: orchestration-only optimizer companion tool.
 - `tools/docs/`: MkDocs configuration and pinned docs-only requirements used by

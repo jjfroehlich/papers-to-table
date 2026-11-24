@@ -12,14 +12,20 @@ Use this if you want to:
 
 Eval tool will:
 
-- compare the values with the correct values, and use LLMs as judges to determine if the proposed values are correct.
-- evaluate per-cell correctness and evidence quality
-- quantify judge disagreement and degraded behavior
+- compare proposed values against human-verified gold tables using deterministic normalizers across `L1`–`L4a` (`92.2%` of canonical benchmark cells) and decomposed `atomic_checklist` / LLM-judge scoring on `L4b` synthesis cells (`7.8%`)
+- score explicit `NOT_FOUND` abstentions deterministically (`0` judge calls) separately from `L4a` `"not_addressed"` claim verdicts
+- evaluate per-cell correctness and modality-aware, PDF-scoped evidence grounding (`quote_located` / `figure_provenance_located`)
+- quantify judge disagreement, abstention calibration, throughput (`correct_grounded_cells_per_minute`), and degraded behavior
 - inspect deterministic structured false-negative risk through normal eval diagnostics
+- generate harder deterministic negative-control tables (`paper-eval generate-controls`)
 
 ## Interpreting scores
 
-For fields scored by LLM judges, configure both `--judge-model` and `--judge-model-b` with distinct models. A result is correct or incorrect only when both agree; disagreement, unclear responses and errors remain unresolved. Unresolved cells still count in the overall denominator. A single judge provides diagnostics only. Fields with deterministic scoring retain their own rules.
+Canonical benchmark schemas declare a `complexity_tier` (`L1`–`L4b`) and `grading_mode` (`deterministic`, `atomic_checklist`, or `judge`) per column:
+
+- **`deterministic` (`L1`–`L4a`, `0` judge calls):** covers numeric values (with unit/percent/scale-word/dispersion stripping, optional per-column `unit` stripping, and `{abs_tol, rel_tol}` windows), booleans, categoricals + aliases, deterministic text + `Figure X` ↔ `Fig. X` normalization, order-insensitive `multi_value` sets (with contiguous numeric interval coalescing), and explicit `NOT_FOUND` abstentions.
+- **`atomic_checklist` (`L4b` synthesis cells):** decomposes synthesis fields into 2–4 paper-specific binary `YES`/`NO` `cell_checklists` items and contributes continuous fractional `cell_score` credit in `[0.0, 1.0]` to `content_correctness`. Exact gold matches and abstentions resolve deterministically without judge calls.
+- **`judge` (free-text LLM judge):** for fields scored by LLM judges, configure both `--judge-model` and `--judge-model-b` with distinct model families (current defaults: `google/gemma-4-26b-a4b` and `openai/gpt-oss-20b`). A judged cell resolves as correct or incorrect only when both judges unanimously agree without errors or truncation; otherwise it remains `unresolved` and stays in the denominator.
 
 Judge agreement does not prove correctness. Compare runs using compatible scoring policies. Keep exported spreadsheets with their [`.raw.json` companions](../main-app/outputs-and-artifacts.md#spreadsheet-files), which retain the original values used for scoring.
 
@@ -91,8 +97,20 @@ cd tools/eval
 python -m paper_eval evaluate \
   --external-result /abs/external_filled_table.csv \
   --gold /abs/table_gold.csv \
+  --schema /abs/eval_schema.json \
   --out /abs/eval_out
 ```
+
+Generate deterministic negative controls (`within_paper_distractor` and `numeric_perturbation`):
+
+```bash
+python scripts/papers_to_table.py exec python -m paper_eval generate-controls \
+  --gold /abs/table_gold.csv \
+  --schema /abs/eval_schema.json \
+  --out-dir /abs/controls
+```
+
+Repeatable `--exclude-column <col>` and `--text-scoring-policy {judge,deterministic}` allow scoring deterministic slices (such as `dev_check_suite`) without duplicating schema files.
 
 ## Test command
 ```bash
@@ -162,10 +180,15 @@ Start with `content_correctness`. It is the main score for target content cells 
 
 | Metric | Meaning |
 | --- | --- |
-| `content_correctness` | Correctness for target content cells. Structured fields are deterministic; text fields normally use one or two LLM judges. |
+| `content_correctness` | Primary correctness across target content cells (binary `0`/`1` on deterministic `L1`–`L4a` cells; continuous `[0.0, 1.0]` fractional credit on `L4b` `atomic_checklist` cells). |
+| `selective_precision` | Accuracy over non-abstained proposals (how trustworthy filled values are when the app chooses to answer). |
+| `not_found_f1` & `false_answer_rate_on_not_found` | Precision/recall balance on gold `NOT_FOUND` cells and hallucination rate when the paper omits a value. |
+| `abstention_rate` | Share of target cells where the model abstained (`unclear` / `unresolved`). |
+| `evidence_grounding_precision` & `anchor_valid_rate` | Share of answered/evidenced cells whose quotes locate verbatim in `(pdf_id, page)` parsed text or pass figure-provenance validation. |
+| `correct_grounded_cells_per_minute` | Reviewer-oriented throughput combining accuracy, evidence grounding, and wall-clock run duration. |
+| `checklist_score_mean` | Mean fractional score across `L4b` `atomic_checklist` synthesis cells. |
 | `overall_correctness` | Broader correctness that may include metadata fields. |
-| `anchor_valid_rate` and `evidence_grounded_correctness` | Whether evidence exists, has valid anchors, and supports correct content. |
-| `judge_disagreement_rate` | Share of dual-judged text cells where the judges disagree. High values weaken confidence. |
+| `judge_disagreement_rate` | Share of dual-judged cells where the judges disagree. High values weaken confidence. |
 | `missing_proposal_count` | Gold target cells without a proposal. |
 | `join_failure_count` | Missing, duplicate, mismatched, or unmatched target-cell records. Excluded columns are counted separately in `excluded_proposal_count`. |
 | `structured_deterministic_failure_count` | Incorrect structured cells scored without an LLM. |

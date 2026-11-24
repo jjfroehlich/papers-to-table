@@ -1,8 +1,8 @@
 # Browser Review
 
-Browser review is the primary workflow where the user can inspect evidence, and accept or edit proposals. 
+Browser review is the main way to use papers-to-table: you launch runs, inspect every proposed value alongside its highlighted PDF passage, and export only what you accept.
 
-## Start The App
+## Start the App
 
 From the repository root:
 
@@ -10,68 +10,64 @@ From the repository root:
 python scripts/papers_to_table.py review
 ```
 
-Open the complete URL printed by the launcher and keep it private. After restarting the server, open the newly printed URL.
+Open the complete URL printed in your terminal (including the `#` fragment) and keep it private. Each server restart prints a fresh URL.
 
-To open the app with another existing runs directory selected for this launch:
+To browse existing runs in another folder without copying them into the repo:
 
 ```bash
-python scripts/papers_to_table.py review \
-  --runs-dir "C:/path/to/project/runs"
+python scripts/papers_to_table.py review --runs-dir "C:/path/to/project/runs"
 ```
 
 ## Before You Start
 
-1. Confirm LM Studio is running with the configured model loaded or available.
-2. Prepare a table and schema.
-3. Keep `app/config.json` for provider, parser, retrieval, prompt, diagnostics, and figure-review settings.
-4. Leave `table_path`, `schema_path`, `pdf_dir`, and `output_dir` blank if you prefer to select them in the browser.
+1. Make sure LM Studio is running with your chosen model available.
+2. Have your table and schema ready.
+3. Keep `app/config.json` for model, parser, retrieval, and figure-review settings (you can leave the input/output paths blank if you prefer choosing them in the browser).
+
+Optional sanity check:
 
 ```bash
 python scripts/papers_to_table.py preflight --config app/config.json
 ```
 
-## Run Setup
+## Setting Up a Run
 
 ![Run setup screenshot](../screenshots/run-setup.png)
 
-- Start from the Run tab. Choose inputs, click **Check inputs**, approve the selected files, then resolve any blocking errors before **Start run**. The preview shows table-wide counts; PDF matching happens during parsing.
-- Select the table, schema, PDF files, and output directory in the interface, or type backend-readable paths.
-- Approve access when prompted. The app copies selected inputs into the new run, leaving the originals unchanged.
-- If those paths are already present in `app/config.json`, they are used as defaults and can still be overridden for a single run.
-- The **Runs directory** above the run list controls which existing run bundles are shown. Type a backend-readable path and press Enter or leave the field, or click **Browse...** for the native folder chooser on Windows or macOS. If a graphical chooser is unavailable, enter the path manually. The last successfully used directory is remembered; **Reset to default** returns to `app/runs/`.
-- The Runs directory does not change the separate **Output directory** in Create Run. Existing bundles are read in place and are never copied into the repository.
-- Use the selected-run detail pane to confirm labeled runtime details such as run mode, provider mode, provider, models, and resolved input locators without relying on ambiguous chips.
-- Completed and completed-with-warnings runs expose **Start human review** in the selected-run header as a direct route to the existing Review workspace.
+- On the **Run** tab, pick your table, schema, PDFs, and output folder (or keep defaults from `app/config.json`).
+- Click **Check inputs** to preview your table/schema and catch blocking issues before starting. Approve folder/file access when prompted—inputs are copied into the new run so your originals stay untouched.
+- Use **Runs directory** above the run list to switch which existing run bundles you're browsing (**Browse...** opens the native folder picker on Windows/macOS; **Reset to default** returns to `app/runs/`). This is independent of the **Output directory** for new runs.
+- Click any run to inspect its runtime details (models, mode, inputs). Once a run finishes, click **Start human review** to jump straight into the review workspace.
 
 ![Run screen screenshot](../screenshots/run-screen-cleanup.png)
 
-## Review Workspace
+## Reviewing Proposals
 
 ![Review workspace screenshot](../screenshots/review-workspace.png)
 
-- **Left:** browse proposals as a table or group them by paper or column.
-- **Middle:** inspect the proposed value, rationale and evidence. Open **Details** for field and paper information, or **Diagnostics** for warnings.
-- **Right:** read the source PDF at the cited passage.
-- Accept, edit or reject the selected proposal using the controls below it. Edits start from the current value, and unsaved drafts stay with their own cells for this browser session. Use Ctrl/Command+Enter to save a multiline edit.
-- **Undo last action** restores the previous decisions for the latest individual or bulk action from this session. If another action changed the review, reload before continuing.
-- Search papers, fields or values to narrow the current filter. Bulk actions use the visible filtered selection.
-- Use **Fit width**, **Fit page**, or **Focus evidence** to read the PDF. Resize handles also accept arrow keys when focused.
+The workspace has three panes (drag the dividers or use arrow keys when focused):
 
-Select several proposals with Ctrl/Command-click, Shift-click, or a drag across table cells. The selection bar can accept, reject or mark them as No data. Already reviewed cells are skipped unless you check **Replace the existing decision**.
+- **Left:** browse proposals as a table, or group them by paper or column. Search filters the visible list.
+- **Middle:** read the proposed value, rationale, and evidence. Expand **Details** for field/paper info or **Diagnostics** for warnings.
+- **Right:** view the source PDF jumped straight to the cited passage, with **Fit width**, **Fit page**, and **Focus evidence** controls.
 
-Keyboard shortcuts: `A`/left and `D`/right move between proposals, `W`/up accepts, `S`/down rejects, Ctrl/Command plus left/right switches evidence, and `E` focuses editing. Shortcuts are disabled while typing.
+Below the proposal, accept, edit, reject, or mark it as **No data**. Unsaved drafts stay attached to their own cells during the session, and `Ctrl/Cmd+Enter` saves multiline edits. **Undo last action** reverses the most recent single or bulk decision.
 
-## Evidence Semantics
+**Bulk actions:** select multiple proposals with `Ctrl/Cmd`-click, `Shift`-click, or dragging across table cells, then accept, reject, or mark them as No data from the selection bar. Already-reviewed cells are skipped unless you check **Replace the existing decision**.
 
-- `"Exact text match"`: the quoted text was located in the PDF. This is not a probability that the extracted answer is correct.
-- `"Approximate highlight"`: region-level fallback when exact quote alignment fails.
-- `"Quote plus page"`: text fallback with page reference when highlight geometry is unavailable.
-- `"Inferred reasoning or calculation"`: reviewer-visible evidence statuses that stay distinct from direct quotes.
-- `"Figure evidence"`, when present, is labeled separately from text evidence.
+**Keyboard shortcuts:** `A`/Left and `D`/Right move between proposals, `W`/Up accepts, `S`/Down rejects, `Ctrl/Cmd` + Left/Right cycles evidence items, and `E` focuses the editor (shortcuts pause while typing).
+
+## Reading Evidence Labels
+
+- **Exact text match:** the quote was found verbatim in the PDF (note: this verifies quote grounding, not scientific truth).
+- **Approximate highlight:** region-level highlight when exact quote alignment wasn't possible.
+- **Quote plus page:** quote text and page number when highlight coordinates aren't available.
+- **Inferred reasoning or calculation:** shown distinctly from direct quotes.
+- **Figure evidence:** labeled separately whenever a vision pass contributed evidence.
 
 ## Diagnostics Drawer
 
-Run warnings appear only in Diagnostics, with their count, category, and message alongside the matching, proposal, review, and runtime summaries.
+Run warnings live in **Diagnostics**, grouped with matching, proposal, review, and runtime summaries.
 
 ![Diagnostics screenshot](../screenshots/review-diagnostics-open.png)
 
@@ -83,15 +79,14 @@ Run warnings appear only in Diagnostics, with their count, category, and message
 
 ## Linked Reruns
 
-Select pending or rejected proposals and choose **Rerun selected cells**. The app creates a new run containing the original rows and accepted values, then extracts only the selected cells using their established PDF mappings. Accepted and confirmed-no-data cells are excluded. The parent run remains unchanged. You can choose another JSON configuration for processing settings; the source table, schema and selected PDFs remain inherited.
+Want to retry specific cells? Select pending or rejected proposals and click **Rerun selected cells**. The app creates a new linked run carrying over your accepted values and frozen PDF mappings, and re-extracts only the selected cells (optionally with a different JSON config). Your parent run is never overwritten.
 
-## Explicit Export
+## Exporting Your Table
 
 ![Export and diagnostics screenshot](../screenshots/export-diagnostics.png)
 
-1. Review proposals in the browser.
-2. Accept only the values you want recorded.
-3. Click **Export reviewed workbook**, inspect the before/after preview, and confirm export. A changed review requires a refreshed preview.
-4. Download the workbook and JSON artifacts, or open them directly from `{output_dir}/{run_id}/exports/`.
+1. Accept only the values you want in your final table.
+2. Click **Export reviewed workbook**, check the before/after preview, and confirm.
+3. Download the workbook and audit JSON, or grab them from `{output_dir}/{run_id}/exports/`.
 
-Only explicitly accepted values are exported. Rejected, unreviewed, and confirmed-no-data outcomes are excluded.
+Only explicitly accepted values are written to the export—rejected, pending, and no-data cells are left out.

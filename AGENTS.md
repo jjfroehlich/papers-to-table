@@ -16,7 +16,7 @@ The main product is a local-first paper-to-table review app that ingests PDFs pl
 - Silent fallback to demo, stub, disabled, or misleadingly "successful" behavior is not acceptable.
 - Update docs, specs, tests, and screenshots in the same pass when repo truth changes.
 - Resolve disagreements across code, specs, docs, tests, config examples, screenshots, and run artifacts that are caused by or necessary to the requested change. Report unrelated drift separately.
-- Keep archive material historical only; current behavior must be justified by current owning files.
+- Keep specs and docs focused on current behavior; rely on Git history for superseded specs and old ledgers.
 
 ## Spec-driven development invariant
 
@@ -143,9 +143,9 @@ Apply each item to the affected scope; do not use the checklist to expand a loca
 
 ## Documentation and spec rules
 
-- Current source of truth: `specs/README.md` for the spec-system guide, `specs/spec.md` for integrated current product/system truth, `specs/architecture.md` for layout/integration boundaries, `specs/contracts.md` for human-readable shared contracts, `specs/ui-review-workflow.md` for browser review workflow, `specs/eval-and-optimizer.md` for companion-tool behavior, `specs/decisions.md` for durable decisions, `specs/improvement-ideas.md` for active improvement ideas, `specs/experiment-results.md` for tested improvement evidence and decisions, `specs/plan.md` for current direction, `specs/tasks.md` for living status/backlog, `specs/contracts/schemas/*.json` for machine-readable contracts, and this file for repo-level operating rules.
+- Current source of truth: `specs/README.md` for the spec-system guide, `specs/spec.md` for integrated current product/system truth, `specs/architecture.md` for layout/integration boundaries, `specs/contracts.md` for human-readable shared contracts, `specs/ui-review-workflow.md` for browser review workflow, `specs/eval-and-optimizer.md` for companion-tool behavior, `specs/decisions.md` for durable decisions, `specs/improvement-ideas.md` for active improvement ideas, `specs/experiment-results.md` for tested improvement evidence and decisions, `specs/improvement-loop-agent-prompt.md` for the reusable experiment-loop prompt, `specs/plan.md` for current direction, `specs/tasks.md` for living status/backlog, `specs/contracts/schemas/*.json` for machine-readable contracts, and this file for repo-level operating rules.
 - Use the Evidence-first workflow to route spec reading. Consult `specs/decisions.md` for relevant durable choices, the improvement/results ledgers for experiment work, and `specs/plan.md`/`specs/tasks.md` when direction or status matters.
-- Historical compatibility references and old ledgers under `specs/archive/` are non-normative. Do not use archive material to justify current behavior unless the needed truth has been promoted into the active owning spec.
+- Do not maintain a `specs/archive/` directory; Git history preserves superseded specs, rationale, and old ledgers.
 - When working inside `specs/`, follow `specs/AGENTS.md` for the spec-specific workflow.
 - `README.md` is the short repo entry point. `docs/` is the MkDocs manual for operators, agents, and developers. `specs/` is canonical implementation truth. 
 - Update only the docs whose truth changed, but do it in the same pass as the behavior change.
@@ -156,9 +156,9 @@ Apply each item to the affected scope; do not use the checklist to expand a loca
 - Preserve the existing canonical section structure when editing `README.md`, `AGENTS.md`, and files under `specs/`.
 - Prefer editing the correct existing section over appending ad hoc notes.
 - If `skills/` procedures change, update the corresponding manual page under `/docs/tools/` and keep skill references aligned with current CLI/config/artifact truth.
-- Do not solve drift by copying the same truth into multiple files. Promote durable truth into the owning canonical spec, replace stale references, and archive obsolete duplicates.
+- Do not solve drift by copying the same truth into multiple files. Promote durable truth into the owning canonical spec, replace stale references, and delete obsolete duplicates.
 - Do not add active normative spec files without updating `specs/README.md`, `specs/AGENTS.md`, root `AGENTS.md`, relevant docs, and drift checks in the same pass.
-- `specs/tasks.md` is a living current tracker, not a historical ledger. Move old task history to `specs/archive/` only when it is useful.
+- `specs/tasks.md` is a living current tracker, not a historical ledger; drop completed items once no longer needed (Git history preserves older status).
 - `specs/plan.md` is current direction only, not a completed phase-plan archive.
 - `specs/improvement-ideas.md` and `specs/experiment-results.md` are active supporting ledgers for experiments; durable behavior from them still must be promoted into the owning specs.
 

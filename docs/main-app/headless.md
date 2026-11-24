@@ -1,8 +1,8 @@
 # Headless And Accept-All
 
-Use headless mode when a terminal workflow or coding agent needs to run the app. This is without reviewing the extracted values and browser UI. 
+Use headless mode when you want to run extraction from the terminal, a script, or an AI agent without opening the browser UI.
 
-## Recommended Command
+## Basic Command
 
 ```bash
 python scripts/papers_to_table.py headless \
@@ -11,7 +11,7 @@ python scripts/papers_to_table.py headless \
   --export
 ```
 
-## Optional Path Overrides
+You can also override paths on the command line instead of editing `app/config.json`:
 
 ```bash
 python scripts/papers_to_table.py headless \
@@ -23,51 +23,20 @@ python scripts/papers_to_table.py headless \
   --export
 ```
 
-## Required Inputs
+## How `--accept-all` Works
 
-- table file
-- schema file
-- PDF directory
-- main-app JSON config
-- output directory from the config
+- `--export` refuses to export unreviewed proposals unless you explicitly pass `--accept-all`.
+- Auto-accepted values are **not** human-reviewed—the run artifacts record them as `automation_accept_all` so nothing looks falsely verified.
 
-You can keep paths in the config or override them on the command line.
+## Output & What to Check
 
-## Accept-All
+The command prints a JSON summary with your resolved config, preflight status, run ID, artifact paths, reviewer summary, and export paths.
 
-- `--accept-all` is just to make it explicit that review is bypassed. Auto-accepted proposals are obviously not human-reviewed.
-- `--export` without explicit review or `--accept-all` is rejected when reviewable proposals are still pending.
-- The output artifacts will record that extracted information was auto-accepted.
+Before trusting exported values downstream, inspect:
+- `summaries/run_summary.json` and `summaries/reviewer_summary.json` for warnings or degraded-mode flags.
+- `review/decisions.jsonl`, `exports/audit_log_*.json`, and `exports/diagnostics_*.json` for the full audit trail.
 
-## Machine-Readable Result
-
-The command prints JSON that includes:
-
-- resolved config and inputs
-- preflight summary
-- run id and status
-- artifact paths
-- reviewer summary
-- export paths when `--export` is used
-- auto-accepted proposal count when `--accept-all` is used
-
-## Audit Files To Inspect
-
-- `run.json`
-- `summaries/run_summary.json`
-- `summaries/reviewer_summary.json`
-- `review/decisions.jsonl`
-- `exports/audit_log_*.json`
-- `exports/diagnostics_*.json`
-
-## Avoiding Over-Trust
-
-- Inspect `reviewer_summary.json` and `run_summary.json` for degraded-mode or warning truth.
-- Inspect `review/decisions.jsonl` and `exports/audit_log_*.json` before using exported values downstream.
-- Inspect evidence and matching diagnostics inside the run bundle when values matter.
-
-## Decision Sources
-
-- `human_individual`: manually reviewed proposal decisions.
-- `human_bulk_accept`: UI bulk-accept decisions across multiple pending proposals.
-- `automation_accept_all`: headless or agent `--accept-all` decisions without individual human review.
+### Decision Sources
+- `human_individual`: individually reviewed in the browser UI.
+- `human_bulk_accept`: bulk-accepted in the browser UI.
+- `automation_accept_all`: auto-accepted via headless or agent `--accept-all`.

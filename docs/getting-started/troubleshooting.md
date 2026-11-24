@@ -1,130 +1,73 @@
 # Troubleshooting
 
-## First diagnostic step
+## Start With Preflight
 
-Run terminal preflight:
+When something isn't working, run terminal preflight first:
 
 ```bash
 python scripts/papers_to_table.py preflight --config app/config.json
 ```
 
-This is the fastest way to confirm resolved inputs, PDF scope, and provider readiness.
+It quickly checks your config, input paths, PDF scope, and LM Studio connection.
 
-## Common issues
+## Common Issues
 
-### LM Studio not reachable
+### LM Studio Not Reachable
+- Make sure LM Studio's local server is running.
+- Check that `provider.token` is `"lm_studio"` and `provider.base_url` points to your local endpoint (`http://localhost:1234` by default).
+- Confirm the configured model IDs exist in LM Studio.
 
-Symptoms:
+### Model Unavailable or Degraded Output
+- Check `run.json`, `summaries/reviewer_summary.json`, and `diagnostics/provider_model_management.json` for details.
+- Verify the model is downloaded/loaded in LM Studio and supports structured output, then rerun preflight.
 
-- preflight readiness fails
-- run exits early with provider readiness errors
+### Parser Issues
+- Check `parsed/{pdf_id}/diagnostics.json`, `matching/`, and `diagnostics/run_stats.json`.
+- Confirm parser dependencies are installed (`python scripts/papers_to_table.py doctor`).
 
-Checks:
+### Headless Export Refused (`review_required`)
+`--export` won't export unreviewed proposals unless you explicitly pass `--accept-all`. Either review the run in the browser or rerun with `--accept-all --export` if auto-acceptance is what you want.
 
-- LM Studio is running locally
-- the config uses `provider.token = "lm_studio"`
-- `provider.base_url` points at the local OpenAI-compatible LM Studio endpoint
-- the configured model ids are available in LM Studio
-- if required test deps are missing, install with `python scripts/papers_to_table.py install`
+### Eval & Optimizer Notes
+- **Eval** only scores existing run bundles or tables—it never runs extraction. Use two distinct judge models for real benchmarks.
+- **Optimizer** orchestrates main-app + eval runs. Smoke configs are only for contract checks, not real benchmark numbers.
 
-### Model unavailable or structured-output mismatch
+## Installation Problems
 
-Symptoms:
+Run `python scripts/papers_to_table.py doctor` to inspect your local Python/Node setup (it runs offline).
 
-- readiness fails with model errors
-- run artifacts show degraded or prompt-only behavior
-
-Checks:
-
-- inspect `run.json` and `summaries/reviewer_summary.json`
-- inspect `diagnostics/provider_model_management.json`
-- verify the configured model supports the expected structured-output path
-- load/download the configured model in LM Studio, then rerun preflight
-
-### Parser issues
-
-Symptoms:
-
-- preflight or run warnings mention parser availability
-- PDFs parse poorly or fail early
-
-Checks:
-
-- inspect `parsed/{pdf_id}/diagnostics.json`
-- inspect `matching/` and `diagnostics/run_stats.json`
-- confirm parser dependencies are installed in the active environment
-
-### Headless export refused
-
-Symptoms:
-
-- headless run ends with `review_required`
-
-Cause:
-
-- you asked for `--export` while reviewable proposals were still pending and `--accept-all` was not provided
-
-Fix:
-
-- use browser review, or
-- rerun with `--accept-all --export` if unattended export is intentionally acceptable
-
-### Eval confusion
-
-Remember:
-
-- eval scores run bundles; it does not run extraction
-- missing or weak judge settings can change text-field scoring behavior
-- comparison outputs are written under the eval `--out` directory
-
-### Optimizer confusion
-
-Remember:
-
-- optimizer orchestrates main app + eval; it is not another extraction runtime
-- smoke configs are only for contract checks
-- real benchmark configs should not silently use fixture inputs
-## Installation problems
-
-Run `python scripts/papers_to_table.py doctor` to inspect installed runtimes and dependency readiness. It does not check whether a newer runtime has been released.
-
-- **Unsupported Python dependency:** use a Python version supported by the reported dependency. An incompatible existing `.venv` is preserved; close running processes, move it aside and rerun installation with the compatible Python.
-- **Download, checksum or package-audit failure:** resolve the reported error and rerun `install`. Do not bypass verification or run automatic `npm audit fix`; dependency corrections should come from a tested repository update.
-- **Interrupted update:** the previous Node runtime is retained, but dependency installation may be incomplete. Rerun `install` after fixing the error.
-- **Installer already running:** wait for it to finish. Remove `.runtime/install.lock` only after confirming no installer remains running.
+- **Unsupported Python version:** if a dependency doesn't support your Python version yet, stop running processes, move `.venv` aside, and rerun `install` with a supported Python version.
+- **Download, checksum, or audit failure:** fix the reported issue and rerun `install`. Don't bypass checks or run `npm audit fix` manually.
+- **Interrupted update:** your previous Node runtime stays intact, but dependencies may be half-installed—just rerun `install`.
+- **Installer already running:** wait for it to finish. Only delete `.runtime/install.lock` once you're sure no installer process is still running.
 
 ## Review and export problems
 
 ### Review link no longer works
-
-Restart with `python scripts/papers_to_table.py review` and open the complete newly printed URL. A link from an earlier server session will not work. For Agent Kit review, ask the agent to relaunch the workspace. Keep session URLs private.
+Every server restart generates a new session token. Relaunch with `python scripts/papers_to_table.py review` (or ask your agent to relaunch Agent Kit review) and open the full new URL. Keep session URLs private.
 
 ### Save conflict or changed run
-
-If another tab has changed decisions, download the unsaved request offered by the interface before reloading. In Agent Kit review, select **Refresh review**, then check the affected cells again. The downloaded request is a recovery aid, not an accepted review result. Changed inputs or proposals may require re-review.
+If another tab modified decisions, download the unsaved recovery file offered by the UI before reloading. In Agent Kit review, click **Refresh review** and re-check the affected cells.
 
 ### Incomplete or changed spreadsheet export
-
-Keep the spreadsheet and its `.raw.json` companion together. If validation reports a missing or changed companion, preserve the files and regenerate the export from the original run data. See [Spreadsheet files](../main-app/outputs-and-artifacts.md#spreadsheet-files).
+Always keep an exported spreadsheet together with its `.raw.json` companion file. If either is missing or edited, preserve them and re-export from the run bundle. See [Spreadsheet files](../main-app/outputs-and-artifacts.md#spreadsheet-files).
 
 ### Processing limit reached
-
-A `resource_limit_exceeded` message identifies the limit and observed size. Use smaller inputs or adjust the relevant [processing limit](configuration.md#processing-limits) for a trusted workload. If reparsing is required, use a new run; cache refresh does not delete an existing parsed destination.
+A `resource_limit_exceeded` error tells you which bound was hit and how large the input was. Either shrink the input or raise the relevant [processing limit](configuration.md#processing-limits) for a trusted workload.
 
 ### Legacy runs
+You only need to migrate an old run if the current app can't open it. Migration writes a brand-new folder and leaves the original untouched (old decisions are kept as history and need fresh review).
 
-Migration is only needed when an older run cannot be opened under the current format. It creates a new directory and leaves the original unchanged. Existing decisions remain as history and must be reviewed again.
-
-For a main-app run, from the repository root:
+Main-app run (from the repository root):
 
 ```bash
 python scripts/migrate_main_run.py --run OLD_RUN --destination NEW_RUN --input table_path=TABLE_PATH --input pdf:PDF_ID=PDF_PATH
 ```
 
-For an Agent Kit run, use its installed scripts (repository example):
+Agent Kit run:
 
 ```bash
 python skills/papers-to-table-agent-kit/scripts/migrate_run.py --run OLD_RUN --destination NEW_RUN --input source_table_path=TABLE_PATH --input pdf:PDF_ID=PDF_PATH
 ```
 
-Replace placeholders with actual paths and PDF identifiers. The destination must be new and outside the source. Repeat `--input RESOURCE_ID=PATH` for resources requested by the migration error. Agent Kit resources also include `schema_path` and `baseline_manifest_path`. For invalid legacy identifiers, repeat `--id OLD_ID=NEW_ID` as needed. If migration is interrupted, keep the original and use a different new destination for the retry.
+Repeat `--input RESOURCE_ID=PATH` for any external files requested by the error (and `--id OLD_ID=NEW_ID` for invalid legacy IDs). If migration fails partway, leave the original alone and retry with a fresh destination path.

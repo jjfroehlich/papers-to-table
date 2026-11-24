@@ -29,7 +29,7 @@ Eval consumes:
 
 - one or more main-app run bundles, or an external filled table
 - a gold CSV or XLSX table
-- optional eval schema JSON for field typing, aliases, tolerances, and text-scoring overrides
+- optional eval schema JSON for field typing, aliases, tolerances, optional per-column `unit` (stripped dynamically during numeric normalization alongside general scientific units), and text-scoring overrides
 - optional judge model/provider arguments
 
 Eval writes:
@@ -71,16 +71,36 @@ Structured fields remain deterministic-only in the current implementation. Numer
 
 Join diagnostics distinguish target-cell failures from intentionally excluded metadata proposals. `join_failure_count` includes missing proposals, duplicate proposals, cell-id mismatches, and true non-excluded unmatched proposals. Proposals for excluded or otherwise unscored columns use `join_status=excluded_proposal`, contribute to `excluded_proposal_count`, and are listed in `excluded_proposal_diagnostics`; they must not increment `join_failure_count` or true `unmatched_proposal_count`.
 
+Evidence-anchor validation is modality-aware and PDF-scoped: text/table quotes are verified as normalized substrings against `(pdf_id, page)` parsed page text (falling back to single-PDF `page_text_by_page` only when `pdf_id` is absent), whereas figure-derived evidence (`is_figure_derived=true` or figure `source_type`) is validated by visual provenance—requiring an in-bounds page number, a concrete figure reference or existing `crop_path`/`full_page_path` asset within the run bundle, and non-placeholder quote or caption text (`figure_provenance_located`).
+
 ## Judge Policy
 
-Scoring policy `two-distinct-judges-v2` requires two distinct model identities with the same decisive verdict for judge-based correctness. Two correct results mean correct; two incorrect results mean incorrect. Disagreement, unclear, error, missing identity/response or truncated input means unresolved. One judge is diagnostic only. Per-judge results remain visible, and unresolved cells stay in the overall denominator. Deterministic field contracts and explicit text-fast-path scope remain unchanged.
+Eval uses an unversioned canonical consensus policy for judge-backed text cells:
 
-The prompt treats proposal/evidence values as untrusted data that cannot change the rubric. Consensus reduces risk but does not prove prompt-injection immunity. Optimizer promotion and winner eligibility require current-policy results with no unresolved required judge cells. Legacy-policy results require reevaluation; diagnostic comparisons remain available.
+- **Single-judge mode (fast local dev)**: when 1 judge is configured and returns a clean `"correct"` or `"incorrect"` verdict without errors or input truncation, that verdict resolves the cell directly.
+- **Multi-judge panel mode (final/holdout benchmarks)**: when 2+ judges are configured, all judges must have **distinct** model identities (`resolved_model_id` / `configured_model_id`), no errors or input truncation, and unanimous agreement on `"correct"` or `"incorrect"`; otherwise the cell remains `"unresolved"`.
 
-LM Studio is the default local-first judge path. Real benchmark evaluation should use two judges by default when available:
+Per-judge outputs remain diagnostic and visible, and unresolved cells stay in the overall denominator. The prompt treats proposal/evidence values as untrusted data that cannot change the rubric. Optimizer promotion and winner eligibility require `unresolved_judge_cell_count == 0`.
+
+Schema columns in `eval_schema.json` may declare:
+
+- `complexity_tier`: `L1`, `L2`, `L3`, `L4a`, or `L4b`.
+- `grading_mode`: `deterministic` (0 judge calls), `atomic_checklist` (L4b binary `YES`/`NO` rubric evaluation over 2–4 `checklist_items` or per-row `cell_checklists` via `LMStudioTextJudge.evaluate_checklist()` and `ConsensusChecklistJudge`, contributing continuous fractional `cell_score` in `[0.0, 1.0]` to `content_correctness` with `is_correct` threshold `2/3` for 3+ item rubrics, and resolving exact gold matches or abstentions deterministically), or `judge` (standard text judge).
+- `multi_value`: optional boolean enabling order-insensitive set comparison across comma/semicolon/pipe/`and`-separated items for `categorical`, `text`, or `numeric` sets, including contiguous numeric interval coalescing (`40-80; 81-82` → `40-82`) (`multi_value` columns use `field_type="text"` in `schema.csv` and `eval_schema.json` so main-app review validation allows multi-item strings).
+- `cell_checklists`: optional `row_id` → list of 2–4 paper-specific factual checklist items overriding column-level `checklist_items` on `atomic_checklist` columns.
+- `tolerance` / `numeric_tolerance`: optional `{abs_tol, rel_tol}` numeric window (`normalize_numeric()` strips `%`, common scientific units, scale words, `point ± spread`, and labeled `(IQR/SD/range)` parentheticals; `normalize_deterministic_text()` preserves Unicode scientific letters and symbol-only tokens, applies `aliases`, and canonicalizes `Figure X` ↔ `Fig. X`).
+- Explicit gold `NOT_FOUND` sentinels (`is_gold_not_found=true`), scored deterministically (`comparison_kind="not_found_abstention"`, 0 judge calls) by checking whether the proposal abstained (`is_proposed_abstained`) or matched a configured `not_found` alias. `L4a` claim-verdict columns use `"not_addressed"` rather than `"not_found"`, and `not_found_abstention` never fires on declared categorical `allowed_values` members. External CSV/XLSX inputs emit abstained proposals for blank or `NOT_FOUND` target cells.
+
+`paper-eval evaluate` also supports repeatable `--exclude-column <col>` (appending to `excluded_columns` so deterministic slices can exclude synthesis columns without duplicating schema files) and `--text-scoring-policy {judge,deterministic}`.
+
+Run summaries ingest optional run duration from `diagnostics/run_stats.json` (`timings.total_ms` / `duration_seconds`) and report reviewer-oriented metrics: `selective_precision`, `abstention_rate`, `evidence_grounding_precision`, `not_found_cell_count`/`precision`/`recall`/`f1`, `false_answer_rate_on_not_found`, `correct_grounded_cells_per_minute`, `accuracy_by_complexity_tier`, and `checklist_score_mean`.
+
+`paper-eval generate-controls` generates deterministic harder negative-control tables (`within_paper_distractor` and `numeric_perturbation`) from a gold table and optional schema.
+
+LM Studio is the default local-first judge path. Real benchmark evaluation should use two distinct-family judges when available:
 
 - `judge_a=google/gemma-4-26b-a4b`
-- `judge_b=openai/gpt-oss-20b`
+- `judge_b=openai/gpt-oss-20b` (or `qwen/qwen3.8-27b`)
 
 Dual-judge scoring must preserve per-judge records and expose disagreement metrics. Judge failures on one cell must not abort an otherwise valid evaluation run; they become explicit unscored or failure diagnostics.
 
@@ -90,19 +110,27 @@ Structured judge adjudication is intentionally deferred. It must not be added as
 
 ## Benchmark Dataset Policy
 
-The current curated benchmark corpus lives at repository root under `benchmark_datasets/`.
+The canonical curated benchmark corpus lives at repository root under `benchmark_datasets/` (`9` datasets, `57` PDFs, `64` rows, `628` target cells across `7` scientific and engineering domains: `579` deterministic `L1`–`L4a` cells [`92.2%`] + `49` `L4b` `atomic_checklist` cells [`7.8%`], with `92` [`14.6%`] genuine `NOT_FOUND` cells and explicit mixed-outcome closed-world absence / distractor / omitted-Methods edge cases, audited via `scripts/audit_benchmarks.py`), organized into strictly disjoint `DEV` (`355` cells across `31` PDFs) and `HOLDOUT` (`273` cells across `26` PDFs) suites in `tools/optimizer/configs/benchmark_suites.json` and the `compare_*.json` study presets:
 
-Active benchmark datasets:
-
-- `massively_parallel_reporter_assays`
-- `genome_editing_tools`
-- `spatial_transcriptomics`
+- `covid19_ct_cohorts` (`dev_check_suite`, `dev_suite`, & `full_suite` — 8 OA clinical COVID-19 CT & biomarker PDFs × 10 columns = 80 deterministic cells)
+- `multi_experiment_claims` (`dev_check_suite`, `dev_suite`, & `full_suite` — 5 OA behavioral/cognitive PDFs × 2 scoped rows = 10 rows × 6 columns = 60 deterministic cells exercising `is_row_scope=true` and `L4a` claim verdicts incl. `not_addressed`)
+- `materials_mechanical_alloys` (`dev_check_suite`, `dev_suite`, & `full_suite` — 8 OA metallurgy / additive-manufacturing PDFs across 10 scoped rows × 10 columns = 100 deterministic cells exercising multi-row alloy-state table lookup, row-scoped closed-world annealing absence vs. open-world temperature `NOT_FOUND`, `GPa → MPa` unit conversion, derived `UTS/YS` ratios, and visual stress–strain figure panels)
+- `genome_editing_tools` (`smoke_suite` & `dev_check_suite` [10 deterministic/visual columns = 50 cells via `--exclude-column "Main improvement claim"`], `dev_suite` & `full_suite` [all 11 columns = 55 cells] — 5 genome-editing PDFs including 10 visual cells, NCBI BioProject accessions, commercial gDNA kits, and off-target assay vs. citation-distractor closed-world inference)
+- `massively_parallel_reporter_assays` (`dev_check_suite` [11 deterministic columns = 55 cells via `--exclude-column "RNA library protocol"`], `dev_suite` & `full_suite` [all 12 columns = 60 cells] — 5 MPRA PDFs including closed-world `Uses UMI` and `Genomic integration vector` protocol-absence inference)
+- `road_ecology_crossings` (`holdout_suite` & `full_suite` — 8 OA wildlife-crossing & corridor PDFs × 10 columns = 80 cells: 64 deterministic + 16 `L4b` checklist cells)
+- `electrochemical_energy_storage` (`holdout_suite` & `full_suite` — 8 OA battery / electrochemistry PDFs × 11 columns = 88 cells: 80 deterministic `L1`–`L4a` including 8 visual cycling-figure cells, full-cell/pouch-cell closed-world prototype verification, and `L4a` claim verdicts + 8 `L4b` checklist cells)
+- `spatial_transcriptomics` (`holdout_suite` & `full_suite` — 5 spatial-transcriptomics PDFs × 11 columns = 55 cells: 45 deterministic including 5 visual figure-panel cells, Illumina sequencing platforms, deposited GEO accessions, and three-state `Uses UMI` [`yes` / protocol-present `no` / omitted-Methods `NOT_FOUND`] + 10 `L4b` checklist cells)
+- `single_cell_transcriptomics` (`holdout_suite` & `full_suite` — 5 OA scRNA-seq PDFs adapted from Svensson et al. × 10 columns = 50 cells: 45 deterministic `L1`–`L4a` including 5 visual figure-panel cells + 5 `L4b` checklist cells)
 
 Each active dataset contains:
 
 - `table_template.csv`
 - `schema.csv`
 - `table_gold.csv`
+- `eval_schema.json`
+- `SOURCES.md`
+- `audit_report.json`
+- `controls/` (`table_gold_within_paper_distractor.csv` and `table_gold_numeric_perturbation.csv`)
 - `pdfs/`
 
 Correctness scores measure agreement under the current Eval rubric with the human-curated gold data; they are not literal percentages of objectively true and false values. The current suite mixes objectively recoverable fields with interpretive fields, such as a paper's main finding, for which multiple reasonable answers may exist. Consequently, realistic systems may face an effective ceiling below 100% even though the gold positive control reaches 100% by construction. Reports must qualify absolute score interpretation and preserve per-cell diagnostics and judge disagreement. Comparative rankings remain informative when all candidates use the same scoring path. Future benchmark revisions should prefer objectively verifiable tasks and use tighter rubrics or explicit acceptable-answer sets wherever interpretation cannot be removed.
@@ -122,13 +150,7 @@ The negative-control generator infers target columns as columns that are entirel
 
 Completed external tables and all controls use the same Eval path and remain visible in comparison artifacts. They are excluded from optimizer winner selection and recommendations. External workflow attempts that fail to produce a complete filled table may be documented as failures, but must not be assigned a correctness score or registered as an `external_result`.
 
-Optimizer benchmark ids for the active datasets are:
-
-- `bench_massively_parallel_reporter_assays`
-- `bench_genome_editing`
-- `bench_spatial_transcriptomics`
-
-`bench_smoke` is a fixture/contract-check manifest, not benchmark evidence.
+Optimizer benchmark ids in `compare_*.json` map the 5 `DEV` datasets (`bench_covid19_ct_cohorts`, `bench_multi_experiment_claims`, `bench_materials_mechanical_alloys`, `bench_genome_editing`, `bench_massively_parallel_reporter_assays`) to `dev_suite` and the 4 `HOLDOUT` datasets (`bench_road_ecology_crossings`, `bench_electrochemical_energy_storage`, `bench_spatial_transcriptomics`, `bench_single_cell_transcriptomics`) to `holdout_suite`. `bench_smoke` is a fixture/contract-check manifest, not benchmark evidence.
 
 ## Optimizer Role
 
@@ -150,11 +172,14 @@ Primary wrapper workflows:
 
 - `python scripts/papers_to_table.py optimizer compare-models`
 - `python scripts/papers_to_table.py optimizer dev-check`
+- `python scripts/papers_to_table.py optimizer diff --baseline BASELINE_DIR --candidate CANDIDATE_DIR`
 - `python scripts/papers_to_table.py optimizer full-benchmark`
 
-`compare-models` ranks a fixed model list on the current three-dataset dev suite in triplicate and includes external baselines and the gold positive control when configured. The current shortlist includes both `google/gemma-4-e4b` and `google/gemma-4-12b` alongside the other configured local candidates.
+`compare-models` ranks a fixed model list across the 5-dataset `DEV` suite (`355` cells) while keeping `holdout_suite` (`273` cells) strictly isolated, and includes external baselines and gold/negative calibration controls when configured.
 
-`dev-check` is the fast development signal. It materializes a run-local config from `compare_models.json`, removes external-result scoring, runs one model, one benchmark, and one replicate, and defaults to `google/gemma-4-e4b` on `bench_genome_editing`.
+`dev-check` is the fast development signal. It materializes a run-local config from `tools/optimizer/configs/benchmark_suites.json`, removes external-result scoring, runs one model in a deterministic single pass (`replicates.count = 1`, `temperature = 0.0`), defaults to `qwen/qwen3.8-27b` on `dev_fast_suite` (`115` deterministic high-headroom cells across `multi_experiment_claims` + `massively_parallel_reporter_assays_det`, `0` judge calls), accepts `--suite` (`smoke_suite`, `dev_fast_suite`, `dev_check_suite`, `dev_suite`) or single-dataset `--benchmark-id` overrides, and blocks holdout suites/benchmarks unless `--allow-holdout` is explicitly set.
+
+`diff` (`paper-optimizer diff`, backed by `tools/optimizer/paper_optimizer/diff.py`) compares a baseline and candidate experiment (or eval output directory) cell-by-cell on the exact overlapping `(canonical_benchmark, row_id, column_name)` target cells—normalizing `_det` / `bench_` benchmark ID variants—computing `wins`, `losses`, `ties`, `net_wins`, exact two-sided binomial sign-test `p`-value, per-benchmark score deltas, runtime delta, and guardrail violations (`evidence_grounding_precision`, `not_found_f1`, `false_answer_rate_on_not_found`, `join_failure_count`, `missing_proposal_count`) to emit a machine-readable `keep` / `tie` / `reject` decision plus Markdown/JSON summaries.
 
 `full-benchmark` runs phased model, prompt, retrieval-parameter, and extraction-feature studies. Runtime scales by candidate count x benchmark count x replicate count x model speed.
 
@@ -168,9 +193,9 @@ candidate x suite x benchmark x replicate
 
 A one-benchmark run is represented as a one-benchmark suite with `replicates.count = 1`.
 
-`smoke`, `dev`, and `holdout` may remain convenience aliases in configs, but runtime execution resolves them into explicit suites such as `smoke_suite`, `dev_suite`, and `holdout_suite`.
+`smoke`, `dev`, and `holdout` may remain convenience aliases in configs, but runtime execution resolves them into explicit suites such as `smoke_suite`, `dev_fast_suite`, `dev_check_suite`, `dev_suite`, and `holdout_suite`.
 
-Replicate rows must preserve candidate id, benchmark id, suite id, replicate index, score status, candidate status, metrics, runtime, trust diagnostics, and nested artifact references.
+Local `temperature: 0.0` evaluations are empirically deterministic (`Δ = 0.0000` across repeated `DEV` checks on `qwen/qwen3.8-27b`), so iterative local development and ablations run a single pass across multi-domain suites (`replicates.count = 1`) rather than repeating identical deterministic runs; multi-replicate execution is reserved for stochastic external/commercial agents or explicit non-zero-temperature stability checks. Replicate rows must preserve candidate id, benchmark id, suite id, replicate index, score status, candidate status, metrics, runtime, trust diagnostics, and nested artifact references.
 
 Failed, unscored, and degraded replicates remain visible and must not be averaged away silently. A single replicate is valid but reports `n=1` or equivalent low-replicate caveats.
 
@@ -201,15 +226,16 @@ Optimizer reports must make these questions answerable:
 
 Reports and plots must distinguish raw winner from recommended default when trust caveats differ. Candidate-level, benchmark-level, suite-level, replicate-level, and run-level artifacts are all relevant when present.
 
-The suite replicate score-distribution boxplot shows individual replicate observations alongside its summary marks. Each box has a direct numeric mean label above its highest plotted replicate; native optimizer plots use two decimal places, and the plot expands its upper limit when needed so the labels are not clipped. When the primary metric is bounded `content_correctness` or its `correctness` alias, the y-axis lower bound is zero and the upper bound remains automatic. Other primary metrics retain normal autoscaling. Published percentage-scale derivatives may use one decimal percentage-point precision while preserving the same persisted replicate values.
+The suite replicate score-distribution boxplot shows individual replicate observations alongside its summary marks. Each box has a direct numeric mean label above its highest plotted replicate; native optimizer plots use two decimal places, and the plot expands its upper limit when needed so the labels are not clipped. When the primary metric is bounded `content_correctness` or its `correctness` alias, the y-axis lower bound is zero and the upper bound remains automatic. Other primary metrics retain normal autoscaling. Published percentage-scale derivatives may use one decimal percentage-point precision while preserving the same persisted replicate values. Both report charts (`plotting.py`) and the dedicated documentation plot pack (`paper-optimizer docs-plots`, backed by `publication_plots.py`) share the minimalist steel-blue (`#3a7eb0` / `#78add0`) and neutral-gray (`#d1d5db`) spineless visual theme; `docs-plots` exports dual raster (`PNG`/`JPG`) and editable vector (`SVG`) assets including grouped score boxplots (with optional solid hero bar underlay and failed-agent slots), collision-avoiding direct-labeled score-vs-runtime scatters, and multi-domain benchmark breakdowns, and accepts an optional JSON `--spec` for combining local experiments with external commercial/local-agent baselines.
 
 Capability-use reporting should include text and vision calls, canonical typed retrieval scoring metadata, evidence-aware rerank profile/time/changed-top-k counts, prepared retrieval index source counts, figure planner attempts/success/skips/fallbacks, planner skip reasons/confidence, figure-review attempts/success/failure/suppression, successful vision calls without usable hits, dropped/no-hit reasons, accepted figure hits, figure-derived evidence count, candidate-selection attempts/value changes, recall-rescue eligibility/use/skips, and whole-document eligibility/use/skips when run stats expose them.
 
 ## Canonical Presets
 
-Current canonical optimizer presets:
+Current canonical optimizer presets (all using `app/config.example.json` as `base_config_path`, `qwen/qwen3.8-27b` baseline, and `replicates.count = 1` deterministic single-pass execution):
 
-- `tools/optimizer/configs/compare_models.json`
+- `tools/optimizer/configs/benchmark_suites.json` (canonical 9-dataset, 6-suite partition: `smoke_suite` [`50` det cells], `dev_fast_suite` [`115` high-headroom det cells, `0` judge calls], `dev_check_suite` [`345` det cells, `0` judge calls], `dev_suite` [`355` cells], `holdout_suite` [`273` cells], and `full_suite` [`628` cells]; `acceptance.min_improvement = 0.01`)
+- `tools/optimizer/configs/compare_models.json` (3 active Pareto-frontier local models: `qwen/qwen3.8-27b`, `google/gemma-4-26b-a4b`, `google/gemma-4-e4b`, plus positive/negative calibration controls)
 - `tools/optimizer/configs/compare_prompts.json`
 - `tools/optimizer/configs/compare_retrieval_parameters.json`
 - `tools/optimizer/configs/compare_extraction_features.json`

@@ -12,19 +12,18 @@ This directory is the canonical rebuild-grade specification set for papers-to-ta
 - `decisions.md`: compact durable architectural and product decisions.
 - `improvement-ideas.md`: prioritized untested or unresolved improvement ideas for extraction quality, runtime, eval, and optimizer work.
 - `experiment-results.md`: tested evidence and decisions for implemented, benchmarked, rejected, superseded, or partly kept improvement ideas.
+- `improvement-loop-agent-prompt.md`: reusable agent prompt template for running isolated experiment loops against `improvement-ideas.md` and `experiment-results.md`.
 - `plan.md`: current technical direction and near-term roadmap only.
 - `tasks.md`: living current backlog and recently verified status only.
 - `AGENTS.md`: spec-editing rules for agents working in this directory.
 
-Machine-readable artifact contracts live under `contracts/schemas/*.json`. They are current, canonical validation inputs and are not archive material.
+Machine-readable artifact contracts live under `contracts/schemas/*.json`. They are current, canonical validation inputs.
 
-`improvement-ideas.md` and `experiment-results.md` are active supporting files, not product-behavior specs. They guide experiments and preserve evidence for tuning decisions. Durable behavior that results from an experiment still must be promoted into `spec.md` and the focused owning spec.
+`improvement-ideas.md`, `experiment-results.md`, and `improvement-loop-agent-prompt.md` are active supporting files, not product-behavior specs. Literature benchmark and showcase candidates are tracked in `../research/benchmark-candidates.md`. Durable behavior that results from an experiment still must be promoted into `spec.md` and the focused owning spec.
 
-## Archive Boundary
+## Historical Material
 
-Files under `archive/` are historical only. They may preserve old wording, detailed compatibility references, old task ledgers, or superseded rationale, but current behavior must be understandable without reading archive files.
-
-Do not cite archive files as current authority. If an archived statement is needed for current behavior, promote the durable truth into the active owning spec first.
+`specs/archive/` was retired in favor of Git history. Current behavior must always be understandable from the active canonical spec set above; do not recreate an archive directory under `specs/`.
 
 ## Spec Reading
 
@@ -41,5 +40,5 @@ Verification follows the affected scope under `AGENTS.md`: localized changes use
 - Add a new active normative spec only when the truth cannot fit cleanly into an existing owner.
 - Update this file in the same pass as any active spec add, remove, or rename.
 - Update root `AGENTS.md`, `specs/AGENTS.md`, docs, tests, and drift checks when their references change.
-- Archive or remove obsolete duplicates rather than leaving parallel active files.
-- Do not solve drift by copying the same truth into several files. Put durable truth in the owning active spec, replace stale references, and archive historical copies.
+- Remove obsolete duplicates rather than leaving parallel active files.
+- Do not solve drift by copying the same truth into several files. Put durable truth in the owning active spec, replace stale references, and delete obsolete copies.

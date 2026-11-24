@@ -1,48 +1,33 @@
 # Papers-To-Table Agent Kit
 
-The **Agent Kit** turns a capable general-purpose agent such as Codex or Claude into an evidence-first paper-to-table assistant. It is standalone: you do not need to install the papers-to-table app, run LM Studio, or configure a local model.
+The **Agent Kit** turns a general-purpose AI agent (like Codex or Claude) into an evidence-first paper-to-table assistant. It is completely standalone—you don't need to install the papers-to-table app, LM Studio, or any local model.
 
-Give the agent your PDFs, table, and field descriptions. It returns a filled CSV with source-linked evidence and can launch a browser workspace where you inspect each proposed value beside the relevant PDF passage before exporting reviewed results.
+Hand the agent your PDFs, table, and column descriptions. It returns a filled CSV with page-level evidence and can open a local browser workspace so you can verify every value against its source PDF before exporting.
 
 ![Two agent skills, with the portable agent kit highlighted](../diagrams/refined_svg/04_agent_skills_agent_kit_refined.svg)
 
-The portable skill includes its review interface; installing the full app is unnecessary.
-
 ## Why Use It
 
-- **Start with the agent you already use.** The skill works through the agent's own document-reading and reasoning capabilities.
-- **Get a table, not a chat summary.** Results follow your rows and fields and are delivered as a reusable CSV.
-- **Keep every value inspectable.** Proposals carry page-level evidence and a concise extraction rationale.
-- **Review visually when it matters.** The optional browser interface keeps the proposed field, value, evidence, and source PDF together.
-- **Stay portable.** The output package can travel with the project and does not depend on a running papers-to-table backend.
-- **Preserve existing work.** Existing values are kept, and the agent asks you to resolve conflicting source tables before proceeding.
-
-It is especially useful for one-off literature tables, benchmark datasets, collaborative evidence gathering, and projects where a strong hosted agent is available but the local app is not installed.
+- **Use the agent you already have:** relies on the agent's own reading and reasoning—no local app setup required.
+- **Structured tables, not chat summaries:** fills your exact rows and columns and outputs a clean CSV.
+- **Inspectable by default:** every proposed value carries supporting passages, page references, and a brief rationale.
+- **Visual review when it counts:** the bundled browser UI shows each proposed value side by side with the PDF.
+- **Safe with existing data:** pre-filled cells are preserved unless you explicitly ask the agent to check them.
 
 ## What Your Agent Will Do
 
-1. Read your table and field descriptions, clarifying ambiguous requirements.
+1. Read your table and schema, asking you to clarify anything ambiguous.
 2. Match PDFs to table rows and flag uncertain matches.
-3. Fill missing values and record supporting passages, page references and explanations.
-4. Check the results and deliver a CSV labeled as agent-extracted.
-5. If requested, open browser review and export a separate CSV of accepted results.
+3. Extract missing values along with supporting quotes, page numbers, and explanations.
+4. Deliver an agent-extracted CSV—and, if you ask for review, open the browser workspace and export a separate reviewed CSV of accepted cells.
 
-Existing values are preserved by default. If you ask the agent to check them, it proposes corrections for review rather than silently replacing them. It also checks with you before changing what a field means, such as its units or allowed categories.
-
-Browser review requires supporting evidence. You can request CSV-only output, but that omits the evidence package needed for review. Automatic acceptance requires your authorization, and automatically accepted values are not human-reviewed.
-
-You do not need to prepare internal JSON files or run the helper scripts yourself.
+You don't need to edit internal JSON files or run helper scripts yourself. (You can ask for CSV-only output, though skipping the evidence package means browser review won't be available.)
 
 ## Browser Review
 
-Review supports proposal-scoped drafts, typed editors, search, PDF fit/focus controls and **Undo last action**, including bulk actions. Export opens a before/after preview. Offline review still downloads decisions for explicit application; served review writes the reviewed CSV. Undo preserves the audit history and cannot overwrite a newer review revision.
-
-
-Compare each proposed value with its supporting passage and source PDF, then accept, edit or reject it. Export creates a separate reviewed CSV; the original table remains unchanged.
-
-Use Ctrl/Command-click or Shift-click to select several proposals, or drag across table cells. Bulk actions skip already reviewed cells unless you explicitly choose to replace their decisions.
-
 ![Agent Kit browser review workspace](../screenshots/agent-kit-review-workspace.png)
+
+Compare each proposed value against its quoted passage and source PDF, then accept, edit, or reject it. The workspace supports search, per-cell drafts, typed editors, PDF fit/focus controls, bulk selection (`Ctrl/Cmd`-click, `Shift`-click, or drag), **Undo last action**, and a before/after export preview. Exporting writes a new reviewed CSV without touching your original table.
 
 ## Installation
 
@@ -52,30 +37,28 @@ Tell your agent:
 Install the papers-to-table Agent Kit from https://github.com/jjfroehlich/papers-to-table/tree/main/skills/papers-to-table-agent-kit/
 ```
 
-Alternatively, copy the complete `skills/papers-to-table-agent-kit/` directory into your agent system's skill directory. Keep its `assets/`, `references/`, `scripts/`, and `templates/` directories together.
+Or copy the full `skills/papers-to-table-agent-kit/` folder (keeping `assets/`, `references/`, `scripts/`, and `templates/` together) into your agent's skills directory.
 
-Then ask naturally, for example:
+Then prompt naturally:
 
 ```text
 Use the papers-to-table Agent Kit to fill this literature table from these PDFs. Preserve evidence for every proposed value.
 ```
 
-## When To Choose The Local App Instead
+## When to Use the Local App Instead
 
-Choose the [Local App skill](papers-to-table-local-app.md) when you want the agent to operate an installed papers-to-table pipeline, keep model inference local through LM Studio, process repeatable batches with one configuration, or produce the main app's full diagnostic run bundle.
+Choose the [Local App skill](papers-to-table-local-app.md) if you want inference to stay local via LM Studio, need repeatable batch runs from a single config, or want the main app's full diagnostic run bundle.
 
-## Trust Boundary
+## Trust & Benchmarks
 
-The kit makes extraction auditable; it does not make every extracted value correct or prove that a paper's claim is scientifically sound. Review important results, especially inferred values and fields without direct quotations. A reviewed CSV contains accepted decisions; an agent-extracted CSV does not imply human validation.
+Evidence makes extraction auditable, not infallible—still review important values, especially inferred ones without direct quotes.
 
-## Benchmark Note
-
-Codex with GPT-5.5 xhigh produced similar content-correctness score distributions with its default workflow and with the Agent Kit. So the enforced structured workflow of the skill does not seem to reduce extraction quality compared to the native agent.
+In our 2026-06-15 benchmark (`20260615_004637_compare_models`, 3 replicates × 15 papers × 31 columns), Codex with GPT-5.5 xhigh achieved similar accuracy with and without the Agent Kit—meaning the structured evidence workflow didn't hurt extraction quality.
 
 ![Codex benchmark score distributions with and without the Agent Kit](../plots/20260615_004637_compare_models_plots_v2/20260615_004637_compare_models_plots_v2_agent_kit.jpg)
 
-*Three replicates across 15 papers and 31 target columns in optimizer run `20260615_004637_compare_models`; see [Benchmark Datasets](benchmark-datasets.md) for interpretation limits.*
+*See [Benchmark Datasets](benchmark-datasets.md) for how to interpret these scores.*
 
 ## Help with review and exports
 
-Use the complete review URL supplied by the agent. For older runs or save conflicts, see [Troubleshooting](../getting-started/troubleshooting.md#review-and-export-problems). For offline review and spreadsheet companion files, see [Outputs and Artifacts](../main-app/outputs-and-artifacts.md#agent-kit-exports-and-offline-review).
+Open the full review URL printed by the agent. For save conflicts or legacy runs, see [Troubleshooting](../getting-started/troubleshooting.md#review-and-export-problems). For offline HTML review and `.raw.json` companions, see [Outputs and Artifacts](../main-app/outputs-and-artifacts.md#agent-kit-exports-and-offline-review).

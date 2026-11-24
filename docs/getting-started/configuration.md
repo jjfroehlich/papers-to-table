@@ -1,11 +1,9 @@
 # Configuration
 
-The main app uses JSON for configs.
+The main app is configured via a JSON file:
 
-## Configuration Files
-
-- `app/config.example.json`: template config.
-- `app/config.json`: config for real runs.
+- `app/config.example.json`: checked-in template with recommended defaults.
+- `app/config.json`: your local config for real runs.
 
 ## Minimal Example
 
@@ -19,78 +17,69 @@ The main app uses JSON for configs.
     "token": "lm_studio",
     "base_url": "http://localhost:1234",
     "text_model": {
-      "model_id": "google/gemma-4-e4b"
+      "model_id": "qwen/qwen3.8-27b"
     }
   }
 }
 ```
-Default model provider path is LM Studio at the moment (`provider.token = "lm_studio"`).
-The `model_id` must match the model id in LM Studio.
+
+Currently the default provider is LM Studio (`provider.token = "lm_studio"`), and `model_id` must match the exact model ID shown in LM Studio.
 
 ## Current Defaults
 
-- provider token: `lm_studio`
-- default vision model: `google/gemma-4-e4b`
-- retrieval mode: `hybrid_experimental`
-- retrieval top-k: `12`
-- recall rescue: disabled
-- whole-document mode: disabled
-- figure review: disabled (code default); enabled in the example config
-- prompt-only vision review: enabled by default when figure review is enabled
-- candidate selection: enabled, max one selector call per cell
-- default text model: `google/gemma-4-e4b`
+- **Provider:** `lm_studio` (`http://localhost:1234`)
+- **Text & vision model:** `qwen/qwen3.8-27b` (`load_context_length: 16384`; use `google/gemma-4-e4b` on low-VRAM `<16 GB` machines or `google/gemma-4-26b-a4b` for faster 24 GB dev checks)
+- **Retrieval:** `hybrid_experimental`, `top_k: 12` (recall rescue and whole-document mode off)
+- **Figure review:** off in code defaults, enabled in `config.example.json` (prompt-only vision fallback allowed)
+- **Candidate selection:** enabled, max 1 selector call per cell
 
-## Most Important Parameters
+## Key Parameters
 
-**Input / output**
+### Inputs & Outputs
+*(Can also be picked directly in the browser UI.)*
 
-Can also be configured in the browser interface. 
+- `table_path`: spreadsheet you want to fill or verify.
+- `schema_path`: CSV defining what each target column means.
+- `pdf_dir`: folder containing your PDFs.
+- `output_dir`: where run bundles and exported workbooks are saved.
 
-- `table_path`: the workbook or table you want to fill.
-- `schema_path`: the schema that tells the app what each column means.
-- `pdf_dir`: the folder containing the source PDFs.
-- `output_dir`: where run bundles and exported results are written.
+### Provider
+- `provider.base_url`: local provider URL (usually `http://localhost:1234`).
+- `provider.text_model.model_id` / `provider.vision_model.model_id`: models used for text extraction and figure review.
+- `provider.text_model.temperature` / `provider.vision_model.temperature`: deterministic extraction default `0.0`.
+- `provider.text_model.reasoning_effort` / `provider.vision_model.reasoning_effort`: defaults to `"none"` for fast, deterministic structured extraction.
+- `provider.text_model.working_context_budget`: character budget for assembled prompt context (checked-in default is `14000` for a `16384`-token window).
+- `provider.text_model.load_context_length`: context window requested when loading the model (checked-in default `16384`; `null` derives from `working_context_budget`; if set, must be ≥ `working_context_budget`).
 
-**Provider**
+### Parser, Matching & Retrieval
+- `parser.lazy_page_rendering`: renders PDF page PNGs on demand (only when a figure crop/full-page review or browser PDF viewer requests a specific page) rather than pre-rendering every page during parsing (default `true`).
+- `matching.ambiguity_threshold`: controls how strict PDF-to-row matching is before flagging ambiguity (lower like `0.1` is stricter; higher like `0.9` is looser).
+- `matching.row_scope_columns`: optional list of pre-filled table columns (e.g. `["Target Experiment"]` or `["Cohort", "Arm"]`) used to disambiguate multiple rows belonging to the same PDF and scope retrieval/extraction prompts. You can also mark scoping columns directly in the schema with `is_row_scope=true`.
+- `retrieval.mode`: `hybrid_experimental` (default, 0.7 BM25 + 0.3 query-term recall) or `lexical` (BM25 only).
+- `retrieval.top_k`: number of retrieved chunks sent to the model (default `12`).
+- `retrieval.max_neighbor_chunks`: caps rank-ordered neighbor chunk expansion per cell (default `4`).
+- `retrieval.recall_rescue_enabled` / `retrieval.recall_rescue_max_cells_per_paper` / `retrieval.whole_document_mode`: optional fallback passes when initial evidence is weak (both fallback passes off by default; when enabled, recall rescue caps at `recall_rescue_max_cells_per_paper` = `2` cells/paper using prepared-index `top_k=18` while skipping verbatim-anchored `inferred_strong` cells; whole-document context caps at `whole_document_max_chars`, default `20000`).
+- `style_profiles.enabled`: uses existing filled cells as formatting examples in prompts (default `true`; `style_profiles.generation_mode` defaults to `"heuristic"` for zero extra LLM calls, with `"llm"` optional).
 
-- `provider.base_url`: the local provider endpoint, usually LM Studio (`http://localhost:1234`).
-- `provider.text_model.model_id`: the text model used for extraction. 
-- `provider.vision_model.model_id`: the vision model used for figure review. 
-
-**Matching**
-
-- `matching.ambiguity_threshold`: how strictly the metadata (title, authors, journal) extracted from a .pdf must match a row before the app flags the match as ambiguous. Lower values (e.g. `0.1`) stricter; higher values (e.g. `0.9`) more permissive.
-
-**Retrieval**
-
-- `retrieval.mode`: how the app builds context for extraction. Two modes are supported: `hybrid_experimental` (default) blends BM25 frequency scoring with a query-term recall component (what fraction of the query's distinct terms appear in a chunk) — weighted 0.7 BM25 + 0.3 recall; `lexical` uses BM25 scoring only. 
-- `retrieval.top_k`: how many chunks to include in the extraction context. Default is `12`. 
-- `retrieval.recall_rescue_enabled`: whether to do an extra retrieval pass when the initial context looks weak. Disabled by default. 
-- `retrieval.whole_document_mode`: whether to fall back to feeding the whole document when retrieval confidence is low. Disabled by default. 
-- `retrieval.whole_document_max_chars`: maximum characters to include when `whole_document_mode` is active or triggered by recall rescue. Default is `40000`. 
-- `provider.text_model.working_context_budget`: total character budget reserved for the assembled extraction context (retrieved chunks + style examples). The example config uses `25000` for a 32k context window. 
-- `provider.text_model.load_context_length`: the context window size to request when loading the text model. Defaults to `null` (derived from `working_context_budget`). When set explicitly, must be ≥ `working_context_budget`. 
-- `style_profiles.enabled`: create style examples from existing values in a column, to improve the extraction prompts. Enabled by default. 
-- `figure_review.enabled`: vision-model pass over targeted figures. Enabled in the example config, disabled by the code default.
-- `figure_review.skip_when_prompt_only_degraded`: when `false`, a vision-capable model may still run with prompt-only JSON if structured vision JSON schema is unavailable. Default is `false`.
-- `figure_review.planner_enabled`: when `true`, run one generic text-only planner before figure review to decide whether vision is needed and which figure images to inspect. Default is `true`.
-- `figure_review.max_planner_calls_per_cell`: hard cap on planner calls per cell. Default is `1`.
-- `figure_review.max_figures_per_cell`: maximum shortlisted figures inspected for one cell. Default is `2`.
-- `figure_review.max_calls_per_cell`: hard cap on actual vision calls per cell. Default is `2`.
-- `figure_review.max_retries_per_cell`: intended cap for figure-review structured-output retries. Prompt-only schema issues that can be repaired locally are not retried; malformed JSON gets at most one retry. Default is `1`.
-- `extraction.candidate_selection_enabled`: when `true`, the app can run one generic selector call if collected candidates conflict or evidence is weak. Default is `true`.
-- `extraction.max_candidate_selection_calls_per_cell`: hard cap on selector calls per cell. Default is `1`.
-- `diagnostics.verbose_provider_logging`: record detailed provider request/response logs in the run bundle. Useful for debugging and development.
+### Figure Review, Selection & Diagnostics
+- `figure_review.enabled`: enables targeted vision checks on relevant figures.
+- `figure_review.skip_when_strong_text_evidence`: skips figure review when first-pass text already has a confident, verbatim-anchored answer on a non-visual column (default `true`).
+- `figure_review.planner_enabled`: runs a text-only planner first to decide if vision is needed and which figures to inspect (default `true`, max `1` planner call, `2` figures, `2` vision calls, `1` retry per cell).
+- `figure_review.skip_when_prompt_only_degraded`: set `true` to skip vision when structured JSON schema mode isn't available (default `false`).
+- `extraction.candidate_selection_enabled`: runs at most `1` selector call when collected candidates conflict or look weak (default `true`).
+- `extraction.rationale_mode`: controls model-authored rationales (`"all_proposals"` default, `"weak_only"`, or `"disabled"`).
+- `extraction.concise_value_guard_enabled`: normalizes explicit abstention phrases (`"Not reported"`, `"Not stated"`, etc.) to `unclear` and flags sentence-style prose leakage on short fields (default `true`).
+- `diagnostics.verbose_provider_logging`: saves detailed provider request/response logs for debugging.
 
 ## Processing limits
 
-Defaults suit ordinary literature tables. If a trusted workload exceeds them, change only the relevant bound. Headless configuration accepts `resource_limits`; for browser launches, supply a JSON file:
+The default limits cover typical literature reviews. If a trusted workload needs higher bounds, raise only what you need—either via `resource_limits` in headless config or by passing a JSON file to `review`:
 
 ```bash
 python scripts/papers_to_table.py review --resource-limits limits.json
 ```
 
-For example, `{"file_bytes": 209715200}` allows a 200 MiB file. Browser-selected configuration and imported runs cannot raise launch limits.
+For example, `{"file_bytes": 209715200}` raises the per-file cap to 200 MiB. Browser-selected configs and imported runs can't override launch limits.
 
 | Resource | Default limit |
 | --- | --- |
@@ -106,4 +95,4 @@ For example, `{"file_bytes": 209715200}` allows a 200 MiB file. Browser-selected
 | Native parser worker | 8 GiB / 10 minutes per document, one worker at a time |
 | Run artifacts | 20 GiB |
 
-The [resource-limit schema](https://github.com/jjfroehlich/papers-to-table/blob/main/specs/contracts/schemas/resource_limits.schema.json) lists the available fields. Errors report the limit exceeded; see [Troubleshooting](troubleshooting.md#processing-limit-reached).
+See the [resource-limit schema](https://github.com/jjfroehlich/papers-to-table/blob/main/specs/contracts/schemas/resource_limits.schema.json) for all field names, and [Troubleshooting](troubleshooting.md#processing-limit-reached) if you hit a cap.

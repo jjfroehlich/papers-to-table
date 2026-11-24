@@ -5,6 +5,7 @@ This file is the durable evidence and decision record for tested app-improvement
 ## Outline
 
 - [Purpose And Rules](#purpose-and-rules)
+- [Measurement-Regime Caveat (Pre-November 2026)](#measurement-regime-caveat-pre-november-2026)
 - [Decision Entry Format](#decision-entry-format)
 - [Dev-Check Runs](#dev-check-runs)
 - [Full-Benchmark Idea Evaluations](#full-benchmark-idea-evaluations)
@@ -20,16 +21,30 @@ This file owns tested evidence and decisions for app, harness, architecture, pro
 - Record ideas and decisions, not long chronological run narratives.
 - Add a decision entry once an idea has been benchmarked, dev-checked, rejected, superseded, kept, or partly kept.
 - Use the run tables for comparability, then keep detailed implementation constraints and interpretation in the linked decision entry.
-- A dev-check run is the default first evaluation for an implemented idea.
+- A dev-check run is the default first evaluation for an implemented idea (`dev_fast_suite` [`115` det cells] for fast Stage-1 screening, promoted to `dev_check_suite` [`345` det cells] before adopting defaults).
 - The dev-check table is a compact comparison table: `Model` is only the model id, `Benchmark Dataset` is only the dataset name, and `Runtime Total` is only total runtime.
 - The dev-check table should end with a current-main comparison row. If the current-main reference cannot be scored, keep an explicit unscored row with the readiness reason rather than hiding the gap.
-- The full-benchmark table is only for default-model app-idea evaluations over the three benchmark datasets in triplicate. Model-comparison studies do not belong in that table.
+- The full-benchmark table is for historical spring-2026 three-benchmark triplicate evaluations and current default-model full-DEV / holdout evaluations. Model-comparison studies do not belong in that table.
 - The full-benchmark table should end with a current-main comparison row. If no current-main full-benchmark exists, keep an explicit missing-reference row until one is run.
 - Model-comparison runs can inform ideas and default-model reports, but model choice alone is not an app-improvement idea for this ledger.
 - If an idea is rejected, remove the rejected implementation from `improvement-ideas.md` and add a clear retest boundary here.
 - If a broader idea remains worth testing after a rejected implementation, keep or reprioritize it in `improvement-ideas.md` with a concise `Evidence so far` line.
 
 Normal decision entries should be 120-250 words. Larger multi-benchmark decisions may be 300-600 words, but must start with the conclusion in the `Decision` or `Result` row. Run table rows stay one line each.
+
+## Measurement-Regime Caveat (Pre-November 2026)
+
+All May–June 2026 dev-checks and rejections below were collected under an older, heavily confounded measurement regime that differs fundamentally from the post-November-2026 deterministic setup (`qwen/qwen3.8-27b`, `temperature: 0.0`, `reasoning_effort: "none"`, `0` judge calls on `dev_fast_suite` / `dev_check_suite`, and Batch-1 modality-aware evidence grounding):
+
+1. **High `e4b` sampling variance:** On identical `main` code, `google/gemma-4-e4b` swung from `0.48` to `0.62` (`14 pp`) across single-replicate 50-cell genome-editing dev-checks — larger than most genuine incremental feature effects.
+2. **Pre-Batch-1 evidence-quality artifact bug:** Before Batch 1 fixed `(pdf_id, page)` scoping, modality-aware figure provenance validation, and worktree persisted-text resolution, `evidence_quality` falsely collapsed to `0.00` or `0.16` on valid branches (`C2`, `D3`, `E2`) even while raw accuracy rose.
+3. **Legacy LLM-judge instability:** Pre-modernization text judging suffered `221–301` judge request failures on negative controls and high disagreement across free-text fields.
+4. **4B vs. 27B instruction-following ceiling:** Structured prompt and selector formats that caused high JSON-repair churn on 4B `e4b` (`20` repairs on `E2`, `5` retries on selector guardrails v2) run with `0` structured-output errors on `qwen/qwen3.8-27b`.
+
+**Rule for future humans and auto-optimization loops:** Do **not** treat pre-November-2026 rejections as permanent exclusions when they failed under those confounds:
+
+- **Confounded — re-evaluable under post-November-2026 deterministic regime:** `D3` (Vision Value Acceptance Gate: scored `0.60` vs. `0.48`, rejected only for pre-Batch-1 `0.00` evidence bug), `E2` (Scoped Max/Best Prompt Guidance: scored `0.52` vs. `0.48`, rejected for pre-Batch-1 `0.16` evidence bug + `e4b` JSON repairs), `C2` (Targeted Prepared-Index Recovery: redesigned as capped closed-world-safe Batch 4b-3), `Schema-Semantic Candidate Selection Guardrails`, and `Retrieval Score-Shape Prompt Gating` (both tested only inside `e4b`'s 50-cell noise band).
+- **Structurally sound — keep rejected as primary architectures:** `A3` (line-based table splitting, superseded by Batch 4b-1 header-bound subtables), `B1` (blind first-pass advisory candidate injection, superseded by conditional verifier-gated `B1b`), and authoritative `Field-Group Deterministic` / `Paper-Batch` / `LLM-Primary Column Planning` (tested across 3 benchmarks × 3 replicates, losing both accuracy and runtime; revisit only as non-blocking advisory metadata or Batch-Then-Verify).
 
 ## Decision Entry Format
 
@@ -97,7 +112,7 @@ The suspicious `main_next_batch_baseline_e4b_20260617` score of 0.48 is not trea
 
 ## Full-Benchmark Idea Evaluations
 
-This table contains only default-model app-idea evaluations over genome editing, MPRA, and spatial transcriptomics in triplicate. Model-comparison studies are intentionally excluded.
+This table holds historical spring-2026 default-model app-idea evaluations (genome editing, MPRA, and spatial transcriptomics in triplicate) alongside current default-model multi-domain idea evaluations. Model-comparison studies are intentionally excluded.
 
 | Date | Run folder | Idea entry | Model | Benchmark Datasets | Replicates | Score | Runtime Total | Decision |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -109,6 +124,32 @@ This table contains only default-model app-idea evaluations over genome editing,
 ## Model-Comparison Decisions
 
 This section records model-comparison conclusions that affect future experiment defaults. These runs are not app-improvement ideas, so they remain outside the full-benchmark idea table.
+
+### 2026-11-23–24 Batch 3b-2 Full 2-Stage RTX 3090 Model Re-Baselining & L4b Calibration
+
+| Field | Details |
+| --- | --- |
+| Status | Completed (`Stage A` + `Stage B` + `dev_suite` 355-cell 2-judge `L4b` calibration + winner stability replicate). `holdout_suite` (`273` cells) remains strictly untouched. |
+| Tested idea | 2-stage RTX 3090 24 GB model re-baselining after Batches 1, 2, 3a, 4a, and 3b-0 (`temperature: 0.0`, `reasoning_effort: "none"`, `load_context_length: 16384`, `retrieval.max_neighbor_chunks: 4`, `style_profiles.generation_mode: "heuristic"`, `figure_review.skip_when_strong_text_evidence: true`). |
+| What was tested | **Stage A** (`tools/optimizer/runs/b3b2_stage_a`, `smoke_suite` 50 det+visual cells, 5 downloaded vision models: `google/gemma-4-e4b`, `google/gemma-4-12b`, `google/gemma-4-12b-qat`, `google/gemma-4-26b-a4b`, `qwen/qwen3.8-27b`). **Stage B** (`tools/optimizer/runs/b3b2_stage_b_dev_check`, `dev_check_suite` 345 det cells across all 5 DEV datasets / 31 PDFs, 3 Pareto-frontier finalists). **Full `dev_suite` + Replicate 2 + 2-Judge `L4b`** (`tools/optimizer/runs/b3b2_dev_suite_qwen38_rep2` + `l4b_rescore_v2`, 355/355 cells with `qwen/qwen3.8-27b` and 2-judge `google/gemma-4-26b-a4b` + `openai/gpt-oss-20b`). |
+| Why tested | Establish clean post-modernization RTX 3090 baselines across all 5 DEV domains, verify replicate stability at `temperature=0.0`, and calibrate 2-judge `L4b` checklist scoring before Batch 3b-3 and Batch 4b. |
+| Evidence | `tools/optimizer/runs/b3b2_stage_a/compare_summary.json`, `tools/optimizer/runs/b3b2_stage_b_dev_check/`, and `tools/optimizer/runs/b3b2_dev_suite_qwen38_rep2/` (`l4b_rescore_v2/`). Infrastructure fixes validated during execution: Windows `MAX_PATH` (`WinError 206`) parse-cache guard in `runner/cache.py`, `load_context_length: 16384` in `app/config.json`, Docling venue/footnote title filters in `metadata.py` (restoring `ALLOY06` and `MPRA05` to 100% Docling matching), stale `table_gold.csv` `row_id` sync + guard in `scripts/audit_benchmarks.py`, and `ChecklistJudge` `max_tokens >= 2048` + `reasoning_effort` settings in `tools/eval/paper_eval/judge.py` (restoring `10/10` `DEV` `L4b` judging with `0` failures). |
+| Result | **Stage A (`50` cells):** `qwen/qwen3.8-27b` won (`0.920`, `0.978` grounding, `0.000` FAR, `692.8s`); `google/gemma-4-26b-a4b` was fastest (`414.5s`, `0.780`, `0.000` FAR); `gemma-4-12b` (`0.780`, `688.6s`) and `gemma-4-12b-qat` (`0.760`, `611.8s`) were Pareto-dominated and dropped. **Stage B (`345` det cells, fixed `row_id`s):** `qwen/qwen3.8-27b` led at **`0.8338`** (`covid19` `0.9125`, `multi_exp` `0.7000`, `materials` `0.8667`, `genome_ed` `0.9200`, `mpra` `0.7273`; `sel_prec` `0.730–1.000`, `FAR` `0.000–0.063`, `ev_qual` `0.890–1.000`, `0` structured errors) vs. `google/gemma-4-26b-a4b` at **`0.7857`** (`ev_qual` `0.733–0.811`) vs. `google/gemma-4-e4b` at **`0.6955`** (`FAR` `0.313–0.714`). **Full `dev_suite` rep 2 (`355/355` cells, `qwen/qwen3.8-27b`):** **`0.8328`** (`covid19` `0.9125` [Δ `0.0000`], `multi_exp` `0.7000` [Δ `0.0000`], `materials` `100/100` `0.8700`, `genome_ed` `55/55` `0.8909` [`L4b` mean `0.600`], `mpra` `60/60` `0.7444` [`L4b` mean `0.667`]; `0` provider trace errors across all `355` cells). |
+| Decision | Lock **`qwen/qwen3.8-27b`** as the primary RTX 3090 quality/development reference (`+13.8 pp` over `gemma-4-e4b`, near-zero hallucination on `NOT_FOUND`, deterministic `0.0000` replicate delta at `temp=0.0`) and **`google/gemma-4-26b-a4b`** as the fast MoE tier (`+9.0 pp` over `gemma-4-e4b`). Primary remaining extraction headroom is on `multi_experiment_claims` (`0.7000`, `sel_prec=1.000` — over-conservative abstention), `mpra` (`0.7444`), and `L4b` synthesis (`0.600–0.667`). |
+| Retest boundary | Do not run another broad model sweep until Batch 4b completes or a substantially stronger 24 GB local model releases. |
+
+### 2026-11-24 Batch 3b-3 Rationale-Mode Ablation (`all_proposals` vs. `weak_only` vs. `disabled`)
+
+| Field | Details |
+| --- | --- |
+| Status | Rejected `weak_only` and `disabled` as defaults; **Kept `extraction.rationale_mode="all_proposals"`**. |
+| Tested idea | Reduce output token overhead by suppressing extraction rationales on strong-evidence proposals (`weak_only`) or all proposals (`disabled`). |
+| What was tested | Single-factor ablation on `dev_check_suite` (`345` det cells across all 5 DEV datasets, `0` judge calls, `qwen/qwen3.8-27b`, `temperature=0.0`) under `tools/optimizer/runs/b3b3_rationale_ablation/` (`weak_only` and `disabled`) compared against `all_proposals` (`b3b2_dev_suite_qwen38_rep2` det slice). |
+| Why tested | Measure whether omitting per-cell rationales speeds up local extraction without hurting correctness or verbatim quote anchoring. |
+| Evidence | `tools/optimizer/runs/b3b3_rationale_ablation/weak_only` and `tools/optimizer/runs/b3b3_rationale_ablation/disabled` vs. `tools/optimizer/runs/b3b2_dev_suite_qwen38_rep2`. |
+| Result | `all_proposals`: **`0.8338`** (`anchor_valid_rate` `0.833–1.000`, ~70m, `0` trace errors). `weak_only`: **`0.7971`** (**-3.7 pp**, `anchor_valid_rate` `0.767–0.946`, ~66m / ~7% faster, `0` trace errors). `disabled`: **`0.8000`** (**-3.4 pp**, `anchor_valid_rate` collapsed to `0.600–0.891`, `materials` `FAR` rose `0.000 -> 0.200`, ~63m / ~12% faster, `0` trace errors). |
+| Decision | Keep `extraction.rationale_mode="all_proposals"` as the canonical default; brief rationales act as lightweight grounded chain-of-thought that preserves verbatim quote anchoring and abstention calibration. |
+| Retest boundary | Only revisit if a future prompt/schema design separates quote selection from value generation without losing anchor validity. |
 
 ### 2026-06-15 Compare Models Default
 
@@ -171,6 +212,8 @@ Figure-review counters show that the dominant issue is not simply "use more visi
 | 2026-06 | `82fcd28`, main current | Evidence-Aware Reranking (A4) | Kept as canonical retrieval ordering support, not as a new config flag. The standalone branch was neutral at 0.58 versus the matched wave-2 baseline 0.58, with evidence quality 0.82 versus 0.78. After the A2b recheck passed, main ported only the deterministic reranking layer: numeric queries boost answer-like numbers and table chunks, visual queries boost captions/figures, identifier queries boost acronym/hyphen/digit identifiers, and abstract/section chunks receive a small demotion. Post-port run `main_a4_canonical_rerank_e4b_20260617 / run_20260617_211549_pr23bo` scored 0.56 in 10.16 min with evidence quality 0.82 and `rerank_changed_count=201`. Treat this as useful canonical retrieval hygiene, but still single-replicate evidence rather than a proven broad quality win. |
 | 2026-06 | `681e998`, main `4ef46b1` | Typed Retrieval Scoring (A2b) | Kept as canonical retrieval scoring behavior after user decision. This narrow ablation excludes page-number tokens, keeps reviewer-visible display text unchanged, and adds only chunk-type/section/figure/table markers to retrieval scoring text. The original e4b dev-check scored 0.62 versus matched current-main wave-2 baseline 0.58. The later suspicious 0.48 baseline was investigated with two current-main rechecks at 0.54 and 0.50 versus two detached pre-A2b controls at 0.56 and 0.52; balanced per-cell flips and invalid detached-control evidence artifacts do not prove an A2b regression. Main applies this behavior directly; it is not an operator config flag. |
 | 2026-06 | `a94d9de`, main current | Excluded-Column Join Diagnostics (F) | Kept as eval/reporting cleanup, not an extraction-quality change. Eval now splits intentionally unscored metadata proposals into `excluded_proposal_count` and `excluded_proposal_diagnostics`, while preserving true non-excluded unmatched proposals as join failures. Dev-check `exp_f_excluded_join_diagnostics_e4b_20260617 / run_20260617_182008_hxoxzz` moved 25 metadata proposal diagnostics out of `join_failure_count`; post-port run `main_a4_canonical_rerank_e4b_20260617 / run_20260617_211549_pr23bo` kept `excluded_proposal_count=25`, `unmatched_proposal_count=0`, and `join_failure_count=0`. |
+| 2026-11 | main current | Provenance, Low-Temperature Sampling & Hygiene Baseline (Batches 1–2) | Kept as canonical deterministic infrastructure after offline artifact replay and unit verification: modality-aware figure provenance validation + `(pdf_id, page)` scoping in `paper_eval` (`main_a4` replay raised `anchor_valid` `0.82 -> 0.90`, `quote_not_locatable` `16 -> 1`), `resolve_quote_page_number()` backfill, `temperature: 0.0` + `reasoning_effort: "none"` extraction defaults, `figure_review.skip_when_strong_text_evidence=True`, neighbor cap `max_neighbor_chunks=4` with primary-first context ordering (`12/12` primary chunks preserved vs. `~18.7` neighbor bloat), KV-cacheable user-prompt prefix ordering, `style_profiles.generation_mode="heuristic"` default, page 1–2 `abstract` reclassification, and `json_repair.py` control-char/array hardening. Follow-up `extraction.rationale_mode` ablation completed in Batch 3b-3 (kept `all_proposals`). |
+| 2026-11 | main current | Row Scoping, `AnswerMode`, Closed-World Grounding & 628-Cell Canonical Suite (Batches 3a, 4a & Modernization) | Kept as the unversioned (`D015`) canonical measurement and schema-contract foundation: `is_row_scope` + `MatchResult.matched_row_indices` multi-row-per-PDF matching, `AnswerMode` (`concise` \| `synthesis` \| `narrative`), `apply_concise_value_guard()`, open-world (`unclear`) vs. closed-world absence (`inferred` + anchored governing quote) prompt rules, continuous `cell_score` on `atomic_checklist` (`L4b`) columns, and the 9-dataset / `57`-PDF / `628`-cell ceiling-free suite (`DEV` `355` cells vs. strictly disjoint `HOLDOUT` `273` cells; `1.000` positive gold control, `96.4%–97.8%` 3-extractor Oracle Union on audited legacy datasets). Subsequent Batch 3b-2 model re-baselining and 2-judge `L4b` calibration completed above (`qwen/qwen3.8-27b` promoted to default). |
 
 ## Rejected Or Superseded Ideas
 

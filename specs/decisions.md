@@ -1,6 +1,6 @@
 # Decisions
 
-This file records compact durable decisions. It is not a historical ledger; archive detailed old rationale under `archive/` when needed.
+This file records compact durable decisions. It is not a historical ledger; superseded rationale lives in Git history.
 
 ## D001 Local-first default identity
 
@@ -72,15 +72,15 @@ Decision: Active benchmark datasets live directly under `benchmark_datasets/`; e
 
 Rationale: The app, eval, optimizer, tests, and docs need one visible repository-root corpus.
 
-Implications: Current active datasets are `massively_parallel_reporter_assays`, `genome_editing_tools`, and `spatial_transcriptomics`. Optimizer ids are `bench_massively_parallel_reporter_assays`, `bench_genome_editing`, and `bench_spatial_transcriptomics`; `bench_smoke` is fixture-only.
+Implications: Current active datasets are the 9 canonical datasets split into disjoint `DEV` (`covid19_ct_cohorts`, `multi_experiment_claims`, `materials_mechanical_alloys`, `genome_editing_tools`, `massively_parallel_reporter_assays`) and `HOLDOUT` (`road_ecology_crossings`, `electrochemical_energy_storage`, `spatial_transcriptomics`, `single_cell_transcriptomics`) suites; `bench_smoke` is fixture-only.
 
-## D010 Historical specs are non-normative
+## D010 Historical specs live in Git history
 
-Decision: Older detailed compatibility references and legacy ledgers live under `specs/archive/` and are historical only.
+Decision: The former `specs/archive/` directory (pre-consolidation compatibility references, verbatim pre-monorepo specs, and old task ledgers) was retired; Git history is the sole historical record.
 
-Rationale: Long semi-current compatibility files made it unclear which source owned current truth.
+Rationale: Keeping thousands of lines of non-normative archived specs in the working tree polluted searches and risked confusing contributors and coding agents about current authority.
 
-Implications: Active current behavior must be understandable from the root canonical spec set. Archived files may preserve context, but cannot justify current behavior unless the relevant truth is promoted back into an active spec.
+Implications: Active current behavior must be fully specified by the canonical spec set in `specs/`. Do not recreate `specs/archive/`.
 
 ## D011 Canonical artifact tags
 
@@ -117,6 +117,14 @@ Decision: The main app and portable Agent Kit use the same Ctrl/Command toggle a
 Rationale: Large review sets need efficient, auditable batching without silently changing hidden or already-reviewed cells.
 
 Implications: Only proposal-backed visible cells participate. New records use `human_bulk_selection`; accepted-with-edit remains an individual action. Main-app history remains append-only, while portable writeback keeps the latest decision per proposal as before.
+
+## D015 One canonical unversioned app; Git tags for releases
+
+Decision: The repository maintains one canonical standalone application without internal versioned policy gates (such as `scoring_policy_version = "two-distinct-judges-v2"`) or legacy backward-compatibility shims. Release versioning is tracked via Git tags rather than versioned runtime branches.
+
+Rationale: Internal policy version strings and compatibility ladders add friction and stale-gate failures without improving scientific reproducibility for a local-first standalone app.
+
+Implications: Eval consensus, optimizer acceptance gates, and schema contracts evolve directly as the single canonical behavior. When 1 judge is configured it resolves decisively for fast local dev loops; when 2+ judges are configured, distinct model identities and unanimous agreement are enforced for final/holdout panels.
 
 ## D015 Local sessions and data-only portable runs
 

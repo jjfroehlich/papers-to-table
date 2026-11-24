@@ -18,25 +18,22 @@ Repository context to inspect first:
 * `app/config.example.json`
 * `tools/optimizer/`
 * `tools/eval/`
-* relevant backend files under `app/backend/src/backend/app/`
+* relevant backend packages under `app/backend/src/backend/app/`
 
 High-level workflow:
 
 1. Start from latest `main`.
 2. Confirm the working tree is clean. If not clean, stop and report.
-3. Read `specs/improvement-ideas.md` and identify candidate experiments.
+3. Read `specs/improvement-ideas.md` and `specs/experiment-results.md` to identify candidate experiments.
 4. Use `main` as the aggregation point for documentation and experiment tracking:
-
    * Keep implementation code isolated to experiment branches while tests/dev-checks run.
    * After all selected experiment checks finish, switch back to `main` and record consolidated summaries in `specs/experiment-results.md`.
    * Update `specs/improvement-ideas.md` on `main` to remove, reprioritize, or add retest boundaries for decided ideas.
    * Do not merge experiment implementation branches back into `main` unless the user explicitly starts a separate merge/port task.
 5. For each selected experiment, create a separate branch from the same base commit:
-
    * `exp/<YYYYMMDD>-<bundle-or-idea-slug>`
    * Use a separate git worktree for each branch if practical. Put worktrees under an ignored `.tmp/` path or an external sibling directory, not under a visible top-level `w/` folder.
 6. A subagent may work on each branch, but the primary agent remains responsible for:
-
    * selecting experiments
    * ensuring isolation
    * checking results are comparable
@@ -52,44 +49,23 @@ Prioritize experiments that are:
 * low or moderate scope
 * testable by dev-check or existing optimizer/eval infrastructure
 * interpretable as a single ablation step
-* aligned with the current `Current Priorities`
+* aligned with `Current Priorities` and `Priority 0` -> `Priority 1` in `specs/improvement-ideas.md`
 * not dependent on unimplemented prerequisite layers unless explicitly testing that prerequisite
 
 Suggested loop:
 
-Current main already includes the A1 prepared retrieval index substrate, a safer partial A2 prompt-header orientation change, D2 figure-review ROI diagnostics, A2b typed retrieval scoring without page-number tokens, A4 evidence-aware reranking, and F excluded-column join diagnostics as default behavior. The 2026-06-17 wave-2 branch dev-checks also tested A3, A4, A2b, and B1 against a matched `google/gemma-4-e4b` current-main baseline. Use those results before picking new work: A2b is current main behavior and the later A2b rechecks did not prove a regression; A4 is now a canonical deterministic reranking support layer after a post-port dev-check scored 0.56 with evidence quality 0.82; A3 is neutral with a large runtime penalty; B1 is a score/evidence regression.
+Before selecting branches, read `specs/improvement-ideas.md` (`Current Priorities`, `Experiment Bundles And Dependencies`, and `Priority 1` -> `Priority 2`) together with the `Measurement-Regime Caveat (Pre-November 2026)`, decision tables, and retest boundaries in `specs/experiment-results.md`.
 
-The 2026-06-17 next-batch loop tested C2, D3, E2, and F from current main `da2ead2`. Use those results before picking new work: C2 prepared-index recovery, D3 figure value acceptance, and E2 max/best prompt guidance all had nominal score lifts but unacceptable evidence-quality regressions, so do not retest those exact implementations unchanged. F is now current eval/reporting behavior because it split intentionally excluded metadata proposals from true join failures.
-
-Recommended starting points:
-
-* Evidence-anchor and artifact-diff analysis for the C2/D3/E2 guardrail collapse before another prompt, recovery, or vision value-acceptance dev-check.
-* Bundle F reliability/runtime work that does not change extraction values, such as structured-output replay/repair, judge calibration/adjudication reporting, or lazy rendering.
-* Bundle B1b only as an offline/artifact candidate hit-rate audit or verifier/selector-gated candidate-memory test; do not inject mined candidates into every prompt unchanged.
-* Optional D follow-up as shared page/figure batching or diagnostic-only accepted-correct analysis that preserves current value acceptance until evidence-anchor behavior is understood.
-* Optional retrieval follow-up only if artifact diffs suggest a new parser-structured table/figure unit, schema-conditioned query, or retrieval diagnostic can explain hard-column misses beyond current A2b/A4 behavior.
-
-Do not start with:
-
-* A1 prepared-index infrastructure, exact A2 broad typed retrieval text, or D2 diagnostics-only instrumentation, because those have already been integrated or partially integrated into current main
-* A2b typed retrieval scoring as a standalone branch, because it is now current main behavior
-* A4 evidence-aware reranking as a standalone branch, because it is now current main behavior
-* the rejected A3 line-based table-unit implementation unchanged
-* the rejected B1 prompt-injected advisory candidate census unchanged
-* broad current-retrieval recall rescue, because C1 was rejected
-* the rejected C2 prepared-index recall-rescue gate unchanged
-* the rejected D3 figure value-override policy unchanged
-* the rejected E2 max/best scoped prompt block unchanged
-* the F excluded-column join diagnostics experiment unchanged, because it is now current eval behavior
-* Bundle B3 batch-then-verify
-* large all-in-one retrieval + recovery + selector changes
-* TurboVec or a new vector DB dependency
-* broad model shopping
-* broad prompt rewrites
-* anything that makes results impossible to attribute
+* Use the deterministic 3-stage evaluation funnel (`temperature: 0.0`, `reasoning_effort: "none"`, `replicates: 1` for local models):
+  1. **Stage 0 (CPU, <10s):** targeted unit tests + offline gold recall@12 audit across `DEV` PDFs (for retrieval/parser/table ideas).
+  2. **Stage 1 (`dev_fast_suite` — `115` high-headroom deterministic cells, `0` judge calls, ~20 min on `qwen/qwen3.8-27b` or ~13 min on `google/gemma-4-26b-a4b`):** run `python scripts/papers_to_table.py optimizer dev-check --suite dev_fast_suite` to screen candidate ideas quickly.
+  3. **Stage 2 (`dev_check_suite` — `345` deterministic cells across all 5 `DEV` domains, `0` judge calls, ~65–70 min on `qwen/qwen3.8-27b`):** promote Stage-1 winners here before recommending merge or default changes, and judge every comparison with `python scripts/papers_to_table.py optimizer diff --baseline <base_dir> --candidate <cand_dir>` (requiring net positive cell flips `wins > losses` with zero guardrail violations on `evidence_grounding_precision`, `not_found_f1`, `false_answer_rate_on_not_found`, `join_failure_count`, and `0` trace errors).
+* Keep `holdout_suite` (`273` cells across `road_ecology_crossings`, `electrochemical_energy_storage`, `spatial_transcriptomics`, and `single_cell_transcriptomics`) strictly untouched during iterative experiment loops; never pass `--allow-holdout` in an optimization loop.
+* Respect the `Measurement-Regime Caveat (Pre-November 2026)` in `specs/experiment-results.md`: structural rejections (`A3` line-splitting, `B1` blind prompt injection, authoritative batching) stay closed unchanged, whereas pre-Batch-1 confounded `e4b` rejections (`D3`, `E2`, selector guardrails, score-shape gating) may be re-evaluated cleanly under `qwen/qwen3.8-27b` + `dev_check_suite` when residual `DEV` errors justify them.
+* Do not bundle large retrieval + recovery + selector changes into one branch, introduce publisher- or domain-specific regex shortcuts, add heavy vector-DB dependencies, or run broad model shopping unless explicitly requested.
 
 Model/config default:
-Use the current local experimental default from `specs/improvement-ideas.md`, currently `google/gemma-4-e4b`, unless the existing configs or latest specs clearly specify another default. If LM Studio/model availability prevents running a model-dependent experiment, record the branch as blocked and explain exactly what was missing.
+Use the checked-in primary default `qwen/qwen3.8-27b` (`temperature: 0.0`, `reasoning_effort: "none"`, `load_context_length: 16384`), or `google/gemma-4-26b-a4b` as an explicit fast Stage-1 proxy (always confirming promotion on `qwen/qwen3.8-27b`). Hold the model fixed within every baseline-vs-candidate comparison. If LM Studio/model availability prevents running a model-dependent experiment, record the branch as blocked and explain exactly what was missing.
 
 Parallelism:
 
@@ -110,13 +86,13 @@ For each experiment branch:
 
 Minimum checks:
 
-* Run the repo’s standard dev-checks from the docs.
+* Run the repo's standard dev-checks from the docs.
 * At minimum try:
-
-  * `python scripts/papers_to_table.py optimizer dev-check`
+  * `python scripts/papers_to_table.py optimizer dev-check` (runs `dev_fast_suite` by default; pass `--suite dev_check_suite` for full 345-cell promotion checks)
+  * `python scripts/papers_to_table.py optimizer diff --baseline <baseline_exp_dir> --candidate <candidate_exp_dir>`
 * Also run any faster targeted unit tests or backend/frontend checks that the repo documents.
 * If a benchmark/eval preset exists for this class of change, run the smallest useful matched comparison.
-* If a full benchmark is too expensive, run a documented smoke/dev comparison and clearly label the result as not decisive.
+* If a full `dev_check_suite` run is too expensive for an initial probe, run `dev_fast_suite` (`115` cells) or `smoke_suite` (`50` cells) and clearly label the result as Stage-1 screening pending full `dev_check_suite` promotion.
 
 Baseline/comparison rules:
 
@@ -125,64 +101,25 @@ Baseline/comparison rules:
 * If a baseline run from the same base/config already exists in `specs/experiment-results.md`, reuse it only if it is clearly comparable.
 * Otherwise run or identify a matched baseline.
 * Do not claim an idea improved the app unless it beats a comparable baseline on relevant metrics.
-* Dev-check passing alone means “implementation is viable enough for further testing,” not “idea improves extraction.”
+* Dev-check passing alone means "implementation is viable enough for further testing," not "idea improves extraction."
 
 Metrics to capture when available:
 
-* branch name
-* commit SHA
-* exact commands run
-* config/preset names
-* model/provider
-* dataset/benchmark
-* run bundle path(s)
-* eval output path(s)
-* aggregate score
-* hard-column accuracy or notable column changes
-* score-per-minute or runtime
-* token usage if available
+* branch name, commit SHA, exact commands run, config/preset names, model/provider, dataset/benchmark
+* run bundle path(s) and eval output path(s)
+* aggregate score, selective precision, abstention calibration, evidence grounding precision, hard-column accuracy
+* score-per-minute or runtime and token usage
 * structured-output errors/retries/repairs
 * prepared retrieval index source counts (`built`, `disk`, `memory`) and build/load overhead
-* retrieval/evidence diagnostics
-* recall-rescue eligibility/use/recovery counts
-* vision trigger/skip/call/failure/no-hit/dropped-reason/accepted-hit/accepted-evidence counts
-* candidate hit rate / verified-use rate / rejection rate, where relevant
-* tests passed/failed
-* blockers
-* interpretation
+* retrieval/evidence diagnostics, recall-rescue counts, vision funnel counts, candidate hit/verified-use/rejection rates
+* tests passed/failed, blockers, and interpretation
 
 Result recording:
-During branch work, collect enough result facts to avoid losing run ids, commits, metrics, and caveats. After the selected experiment batch completes, switch back to `main` and append compact but useful result entries to `specs/experiment-results.md`. Avoid leaving the only result summary inside an experiment branch.
+During branch work, collect enough result facts to avoid losing run ids, commits, metrics, and caveats. After the selected experiment batch completes, switch back to `main` and record consolidated entries in `specs/experiment-results.md`.
 
-Use a consistent format like:
+Use the canonical Decision Entry table format from `specs/experiment-results.md` (`Status`, `Tested idea`, `What was tested`, `Why tested`, `Evidence`, `Scope and models`, `Result`, `Decision`, `Retest boundary`) plus a one-line row in the `Dev-Check Runs` table.
 
-```markdown
-### YYYY-MM-DD: <experiment name>
-
-| Field | Details |
-|---|---|
-| **Branch** | `<branch>` at `<commit_sha>` |
-| **Idea / bundle** | `<idea heading>` / `<bundle step, e.g. A2>` |
-| **Hypothesis** |  |
-| **Implementation** |  |
-| **Baseline** |  |
-| **Commands** |  |
-| **Metrics** |  |
-| **Outcome** | `promising` / `neutral` / `regression` / `blocked` / `inconclusive` |
-| **Interpretation** |  |
-| **Next step** |  |
-```
-
-Keep results honest:
-
-* `promising`: measurable improvement or clear diagnostic value without serious regression
-* `neutral`: works but no meaningful improvement
-* `regression`: worse score/runtime/reliability or unacceptable side effects
-* `blocked`: could not run because of missing model/data/config/tooling
-* `inconclusive`: implementation ran, but comparison was too weak to decide
-
-If an experiment is clearly rejected or completed, update `specs/improvement-ideas.md` only if appropriate under its own rules. Otherwise leave the idea active and record only the experiment result.
-Rejected exact implementations must get an explicit retest boundary in `specs/experiment-results.md` so future loops do not rerun the same idea blindly. If a broader idea remains promising, keep the broader idea active in `specs/improvement-ideas.md` with the rejected exact variant called out.
+Keep results honest (`Kept`, `Partially kept`, `Rejected`, or `Superseded`, and mark noisy/blocked dev-checks explicitly rather than overclaiming). Rejected exact implementations must get an explicit retest boundary in `specs/experiment-results.md` so future loops do not rerun the same idea blindly.
 
 Branch and commit behavior:
 
@@ -205,20 +142,15 @@ Failure handling:
 Final synthesis:
 After the loop, produce a final summary on `main` and in your response:
 
-1. Experiments attempted.
-2. Branches created.
-3. Checks/evals run.
-4. Results by outcome category.
-5. Best candidate branches for deeper review.
-6. Branches that should probably be abandoned.
-7. Ideas that should be combined in the next loop.
-8. Any updates made to `specs/experiment-results.md`.
-9. Any ideas that should be moved, reprioritized, or clarified in `specs/improvement-ideas.md`.
+1. Experiments attempted and branches created.
+2. Checks/evals run and results by outcome category.
+3. Best candidate branches for deeper review vs. branches to abandon.
+4. Updates made to `specs/experiment-results.md` and `specs/improvement-ideas.md`.
 
 Important interpretation rules:
 
 * Current prepared-index behavior is baseline infrastructure. New infrastructure experiments still do not need immediate score improvement, but they must preserve retrieval-output equivalence, stable runtime, clean diagnostics, and enabling value for later quality tests.
-* Quality experiments, such as table-aware units, evidence-aware reranking, typed retrieval-scoring ablations, or prompt repair, need score, hard-column, evidence-support, or score-per-minute improvement without broad regressions.
+* Quality experiments need score, hard-column, evidence-support, or score-per-minute improvement without broad regressions.
 * Recovery and vision experiments must be judged by net score gain per added runtime/call and by recovered-correct versus recovered-wrong changes.
 * Candidate-memory experiments must keep per-cell extraction authoritative and track candidate hit rate, verified-use rate, rejection rate, score, tokens, and runtime.
 * Broad bundled improvements are not allowed in the first pass unless they follow the ablation order in `specs/improvement-ideas.md`.

@@ -1,34 +1,23 @@
 # Prepare Table and Schema
 
-The app needs a table and a schema that define which information needs to be extracted.
+Papers-to-table needs two small files to know what to extract: a **table** (your papers and columns) and a **schema** (what each column means).
 
-The browser launch form offers matching starter table/schema downloads. **Check inputs** previews ten table rows and all schema fields, checks target-column names and categories, and shows nonblocking suggestions for short descriptions.
+You can download starter templates right from the browser launch form. Clicking **Check inputs** previews the first 10 rows and all schema fields, validates column names and categories, and flags overly short descriptions before you start a run.
 
 ## Table
 
-Each row is a paper, and each column is a field you want filled or checked. The app uses `Title`, `Authors`, and `Publication Year` to match PDFs to existing rows. If a PDF does not match any row, the app makes a new row from extracted paper metadata.
+Each row is a paper and each column is a field to fill or verify. The app uses `Title`, `Authors`, and `Publication Year` to match PDFs to existing rows. Any PDF that doesn't match an existing row gets a new row created automatically from its extracted metadata.
 
-Minimum columns:
-
-```csv
-Title,Authors,Publication Year,(followed by columns for extracted information)
-Example paper title,"Smith, J.; Doe, A.",2024,(followed by empty fields for extracted information)
-```
-
-Leave cells blank where you want the system to extract information ("proposal"). Already pre-filled cells are skipped in normal mode, and checked in `verify mode`. 
-
-Example:
+Leave cells empty where you want proposals generated. Pre-filled cells are skipped in normal mode and checked in `verify` mode.
 
 ```csv
-Title,Authors,Publication Year, Species, Model system, DNA extraction kit
-Example paper title,"Smith, J.; Doe, A.",2024, , ,
+Title,Authors,Publication Year,Species,Model system,DNA extraction kit
+Example paper title,"Smith, J.; Doe, A.",2024,,,
 ```
 
 ## Schema
 
-The schema is the extraction contract. Its descriptions are used for the extraction prompts, so they define what the LLM looks for. Treat each description as prompt text: define the reported information precisely, and optionally say what counts as source evidence, and include units or scope boundaries. Of course you can ask an LLM to draft or refine these schema descriptions.
-
-Use a CSV with these columns, for example:
+Your schema CSV is the extraction prompt contract—it tells the LLM exactly what to look for. Each row maps a table column to a description:
 
 ```csv
 column_name,description
@@ -37,24 +26,23 @@ Model system,Cell line or organism context used for the reported experiments.
 DNA extraction kit,Name of the DNA extraction kit used for genomic DNA extraction.
 ```
 
-Do not put `Title`, `Authors`, or `Publication Year` in the schema, these fields are automatically handled by the app.
+Don't include `Title`, `Authors`, or `Publication Year` in the schema—the app handles those automatically.
 
-Rules:
+**Rules:**
+- `column_name` must match the table header exactly.
+- `description` should clearly define the target value and what counts as valid evidence.
 
-- `column_name` must match a table column name exactly.
-- `description` should define the desired information and acceptable source evidence. 
-
-Optional columns:
-- `field_type` can be `text`, `number`, `categorical`, or `boolean`.
-- `allowed_values` is only for categorical fields and should be a JSON list.
-
+**Optional columns:**
+- `field_type`: `text`, `number`, `categorical`, or `boolean`.
+- `allowed_values`: a JSON list of valid options (for `categorical` fields only).
+- `answer_mode`: `concise` (default — compact values, numbers, short labels, or multi-value lists), `synthesis` (1–2 sentence structured factual summary, e.g. `L4b` synthesis claims), or `narrative` (longer explanatory prose).
+- `is_row_scope`: `true` / `false` (default `false`). Mark pre-filled scoping columns (e.g. `Target Experiment`, `Cohort`, `Arm`, or `Claim`) when multiple rows share the same PDF; scoping columns are never extracted or masked in eval mode and are forwarded into retrieval queries and extraction prompts.
 
 ## Writing Good Descriptions
 
-Schema descriptions are crucial because they are converted into model prompts. A vague description is a vague prompt. You can use an LLM to draft or improve these descriptions, but review them before running. The final schema should clarify what is being looked for but should not smuggle in default answers that might be used in hallucinations!
+Because descriptions go straight into the extraction prompt, clear descriptions make a big difference. Feel free to draft them with an LLM, then review them carefully—clarify what you want without smuggling in default answers that might encourage guessing.
 
-- Name the reported parameter, result, or claim, not the workflow step.
-- Say what counts as source evidence in the publication.
-- Include units, scope, and disambiguators.
-- Prefer one extractable concept per column.
-- Use categorical allowed values when the answer must come from a fixed set.
+- Ask for the reported parameter, result, or claim—not a workflow step.
+- Specify units, scope, and what counts as supporting evidence.
+- Keep one extractable concept per column.
+- Use `allowed_values` whenever the answer should come from a fixed set.

@@ -15,13 +15,14 @@ Active normative/spec-support files:
 - `ui-review-workflow.md`: browser review, evidence, diagnostics, and export workflow.
 - `eval-and-optimizer.md`: eval and optimizer behavior, benchmarks, suites, replicates, reports, and trust caveats.
 - `decisions.md`: durable ADR-style decisions.
-- `improvement-ideas.md`: prioritized untested or unresolved improvement ideas.
+- `improvement-ideas.md`: active untested or unresolved improvement ideas.
 - `experiment-results.md`: tested evidence and decision records for improvement ideas.
+- `improvement-loop-agent-prompt.md`: reusable prompt template for isolated experiment loops.
 - `plan.md`: current roadmap and direction only.
 - `tasks.md`: living current backlog/status only.
 - `contracts/schemas/*.json`: machine-readable artifact contracts.
 
-Archive files are historical only. Older compatibility files under `archive/compatibility-refs-*`, old task ledgers, and archived rationale must not be treated as current authority.
+Git history preserves superseded specs, old task ledgers, and historical rationale; do not recreate `specs/archive/`.
 
 ## Required Workflow
 
@@ -35,16 +36,15 @@ Substantial behavior, architecture, workflow, config, artifact, provider, UI, ev
 
 ## Drift Prevention
 
-- Specs must be rebuild-grade: a capable coding agent should be able to rebuild a similar app from the active specs without archive files.
-- Do not solve drift by copying the same truth into multiple files. Promote durable truth into the owning canonical file, replace stale references, and archive obsolete duplicates.
+- Specs must be rebuild-grade: a capable coding agent should be able to rebuild a similar app from the active specs alone.
+- Do not solve drift by copying the same truth into multiple files. Promote durable truth into the owning canonical file, replace stale references, and delete obsolete duplicates.
 - Do not add a new active normative file unless the truth cannot fit cleanly into an existing owner.
 - Any active spec add, remove, or rename must update `README.md`, this file, root `AGENTS.md`, relevant docs/tests, and drift checks in the same pass.
-- `tasks.md` is not a historical ledger. Keep current work there and archive old ledgers only when useful.
+- `tasks.md` is not a historical ledger. Keep current work and recently verified milestones there and drop obsolete history (Git retains it).
 - `plan.md` is current roadmap only. Do not preserve old completed phase plans there.
 - `improvement-ideas.md` owns untested or still-open ideas. When an idea is benchmarked, rejected, superseded, or partly kept, move the evidence to `experiment-results.md` and update or remove the idea entry.
 - `experiment-results.md` owns tested evidence and decisions. Run-table `Model` columns should contain only model ids.
 - Improvement ledgers are active supporting files, but they do not own durable product behavior. Promote durable behavior changes into `spec.md` and the focused owner.
-- Archive material may preserve history, but current behavior must be justified by current active specs and schemas.
 
 ## Conflict Rule
 
@@ -64,7 +64,6 @@ When a machine-readable schema conflicts with prose, resolve both in the same pa
 Apply this checklist to the affected scope. A localized spec or instruction edit requires focused consistency/link checks and the spec checker; a full installation, provider run, browser review, or export cycle is required only when needed to verify the changed behavior.
 
 - Active specs remain rebuild-grade and agree with each other.
-- Archive files are clearly historical and not required for current behavior.
 - `spec.md` and the focused owner were updated for durable behavior changes, or no spec update was needed.
 - `plan.md` contains only current direction.
 - `tasks.md` contains only current backlog/status and recently verified work.
