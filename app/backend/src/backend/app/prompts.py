@@ -70,7 +70,11 @@ def _load_manifest(bundle_root: Path) -> dict[str, object]:
 
 
 @lru_cache(maxsize=16)
-def _load_prompt_bundle_cached(bundle: Optional[str], bundle_path: Optional[str]) -> dict[str, object]:
+def _load_prompt_bundle_cached(
+    bundle: Optional[str],
+    bundle_path: Optional[str],
+    bundles_dir: Optional[str] = None,
+) -> dict[str, object]:
     bundle_root = _resolve_bundle_root(bundle, bundle_path)
     manifest_path = bundle_root / "manifest.json"
     manifest = _load_manifest(bundle_root)
@@ -132,7 +136,7 @@ def get_prompt_bundle(
     bundle: Optional[str] = None,
     bundle_path: Optional[str] = None,
 ) -> dict[str, object]:
-    return copy.deepcopy(_load_prompt_bundle_cached(bundle, bundle_path))
+    return copy.deepcopy(_load_prompt_bundle_cached(bundle, bundle_path, str(PROMPT_BUNDLES_DIR)))
 
 
 def load_prompt_text(

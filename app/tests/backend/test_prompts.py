@@ -5,7 +5,7 @@ import pathlib
 
 import pytest
 
-from backend.app.prompts import clear_prompt_bundle_cache, get_prompt_bundle
+from backend.app.prompts import clear_prompt_bundle_cache, get_prompt_bundle, load_prompt_text
 
 
 def _write_bundle(base_dir: pathlib.Path, bundle_name: str, marker: str) -> pathlib.Path:
@@ -147,3 +147,11 @@ def test_hashes_are_stable_for_same_bundle(monkeypatch, tmp_path: pathlib.Path):
     assert bundle_a["manifest_hash"] == bundle_b["manifest_hash"]
     assert bundle_a["bundle_hash"] == bundle_b["bundle_hash"]
     assert bundle_a["prompt_files"]["text_extraction_system"]["sha256"] == bundle_b["prompt_files"]["text_extraction_system"]["sha256"]
+
+
+
+def test_prompt_bundles_include_derived_calculation_grounding() -> None:
+    for bundle_name in ("default", "checklist_guided"):
+        system_text = load_prompt_text("text_extraction_system", bundle=bundle_name)
+        assert "source_type='calculation'" in system_text
+        assert "derived numeric ratio" in system_text

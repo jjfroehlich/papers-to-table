@@ -9,12 +9,12 @@
     "token": "lm_studio",
     "base_url": "http://localhost:1234",
     "text_model": {
-      "model_id": "google/gemma-4-e4b",
-      "working_context_budget": 25000,
-      "load_context_length": 32000
+      "model_id": "qwen/qwen3.8-27b",
+      "working_context_budget": 14000,
+      "load_context_length": 16384
     },
     "vision_model": {
-      "model_id": "google/gemma-4-e4b"
+      "model_id": "qwen/qwen3.8-27b"
     },
     "locality": "local",
     "request_timeout_seconds": 300,

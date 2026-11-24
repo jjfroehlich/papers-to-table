@@ -281,7 +281,9 @@ class TestStyleProfileSchema:
 
     def test_long_text_field_detection(self):
         assert is_long_text_field("Abstract", "The abstract of the paper")
-        assert is_long_text_field("Methods", "Description of methods used")
+        assert is_long_text_field("Summary", "Main study summary")
+        assert is_long_text_field("Main improvement claim", "Concise synthesis of mechanism")
+        assert not is_long_text_field("Commercial gDNA extraction kit", "Named commercial kit used")
         assert not is_long_text_field("Species", "Animal species used in the study")
 
     async def test_generate_style_profile_no_provider(self):
@@ -606,16 +608,18 @@ class TestRetrievalChunks:
         filename = artifacts[0].name
         assert not any(ch in invalid_chars for ch in filename), filename
 
-    def test_count_like_query_expands_with_pair_and_coverage_hints(self):
+    def test_count_like_query_expands_with_domain_general_count_hints(self):
         query = build_retrieval_query(
-            "# Variants tested",
-            "How many different sequences or variants were evaluated in the study",
+            "Sample size (N)",
+            "Distinct subjects evaluated in the study",
         )
         assert "Retrieval hints:" in query
-        assert "pairs" in query
-        assert "coverage" in query
+        assert "total" in query
+        assert "evaluated" in query
+        assert "pairs" not in query
+        assert "plasmids" not in query
 
-    def test_count_like_retrieval_surfaces_pair_count_chunk(
+    def test_count_like_retrieval_surfaces_count_chunk(
         self,
         run_dir: pathlib.Path,
         minimal_doc_dict: dict,
@@ -626,8 +630,8 @@ class TestRetrievalChunks:
                 "block_id": "b6",
                 "block_type": "paragraph",
                 "page_number": 4,
-                "text": "The study tested many different sequences across several conditions.",
-                "normalized_text": "the study tested many different sequences across several conditions",
+                "text": "The study evaluated many different conditions across sites.",
+                "normalized_text": "the study evaluated many different conditions across sites",
                 "reading_order": 5,
                 "bbox": [10, 220, 400, 260],
                 "provenance": "pypdfium2",
@@ -636,8 +640,8 @@ class TestRetrievalChunks:
                 "block_id": "b7",
                 "block_type": "paragraph",
                 "page_number": 4,
-                "text": "We focused our analysis on the 604,268 enhancer-promoter pairs for which we obtained good coverage.",
-                "normalized_text": "we focused our analysis on the 604 268 enhancer promoter pairs for which we obtained good coverage",
+                "text": "In total, 604,268 distinct samples were tested and included in the final analysis.",
+                "normalized_text": "in total 604 268 distinct samples were tested and included in the final analysis",
                 "reading_order": 6,
                 "bbox": [10, 160, 400, 210],
                 "provenance": "pypdfium2",
@@ -645,23 +649,25 @@ class TestRetrievalChunks:
         ]
         doc_dict["full_text"] = (
             minimal_doc_dict["full_text"]
-            + "\nThe study tested many different sequences across several conditions."
-            + "\nWe focused our analysis on the 604,268 enhancer-promoter pairs for which we obtained good coverage."
+            + "\nThe study evaluated many different conditions across sites."
+            + "\nIn total, 604,268 distinct samples were tested and included in the final analysis."
         )
 
         result = run_retrieval_for_cell(
             run_id="run_test001",
             pdf_id="paper_test",
-            column_name="# Variants tested",
-            column_description="How many different sequences or variants were evaluated in the study",
+            column_name="Tested samples (N)",
+            column_description="How many distinct samples were evaluated in the study",
             doc_dict=doc_dict,
             run_dir=run_dir,
             top_k=4,
+            field_type="number",
         )
 
         assert any("604,268" in chunk.display_text for chunk in result.chunks)
         assert "count_like" in result.policy["heuristic_tags"]
-        assert "pairs" in result.policy["hint_terms"]
+        assert "total" in result.policy["hint_terms"]
+        assert "pairs" not in result.policy["hint_terms"]
 
     def test_hybrid_retrieval_mode_is_opt_in(
         self,
@@ -687,7 +693,7 @@ class TestRetrievalChunks:
         result = run_retrieval_for_cell(
             run_id="run_test001",
             pdf_id="paper_test",
-            column_name="# Variants tested",
+            column_name="Tested library variants (N)",
             column_description="How many different sequences or variants were evaluated in the study",
             doc_dict=minimal_doc_dict,
             run_dir=run_dir,
@@ -1066,24 +1072,26 @@ class TestRetrievalChunks:
 
         monkeypatch.setattr("backend.app.prompts.PROMPT_BUNDLES_DIR", bundles_root)
         clear_prompt_bundle_cache()
+        try:
+            identity_a = get_prompt_identity()
+            messages = build_text_extraction_prompt(
+                column_name="Assay",
+                column_description="Assay name",
+                row_context={},
+                retrieval=None,
+                style_profile=None,
+            )
 
-        identity_a = get_prompt_identity()
-        messages = build_text_extraction_prompt(
-            column_name="Assay",
-            column_description="Assay name",
-            row_context={},
-            retrieval=None,
-            style_profile=None,
-        )
+            (bundle_dir / "text_extraction" / "system.md").write_text("System prompt B", encoding="utf-8")
+            clear_prompt_bundle_cache()
+            identity_b = get_prompt_identity()
 
-        (bundle_dir / "text_extraction" / "system.md").write_text("System prompt B", encoding="utf-8")
-        clear_prompt_bundle_cache()
-        identity_b = get_prompt_identity()
-
-        assert identity_a["prompt_bundle_id"] == "default"
-        assert identity_a["prompt_files"]["text_extraction_system"]["relative_path"] == "text_extraction/system.md"
-        assert messages[0]["content"] == "System prompt A"
-        assert identity_b["prompt_hash"] != identity_a["prompt_hash"]
+            assert identity_a["prompt_bundle_id"] == "default"
+            assert identity_a["prompt_files"]["text_extraction_system"]["relative_path"] == "text_extraction/system.md"
+            assert messages[0]["content"] == "System prompt A"
+            assert identity_b["prompt_hash"] != identity_a["prompt_hash"]
+        finally:
+            clear_prompt_bundle_cache()
 
     def test_bm25_scores_relevant_higher(self, minimal_doc_dict: dict):
         """BM25 should score relevant chunks higher."""
@@ -1588,12 +1596,8 @@ class TestProviderCapabilities:
         second_payload = post.await_args_list[1].args[0]
         assert first_payload["response_format"]["type"] == "json_schema"
         assert first_payload["max_tokens"] == 2048
-        assert first_payload["temperature"] == 0.7
-        assert first_payload["top_p"] == 0.8
-        assert first_payload["top_k"] == 20
-        assert first_payload["min_p"] == 0.0
-        assert first_payload["presence_penalty"] == 1.5
-        assert first_payload["repetition_penalty"] == 1.0
+        assert first_payload["temperature"] == 0.0
+        assert first_payload["reasoning_effort"] == "none"
         assert first_payload["chat_template_kwargs"] == {"enable_thinking": False}
         assert any("JSON" in message["content"] for message in first_payload["messages"])
         assert any("non-thinking" in message["content"] for message in first_payload["messages"])
@@ -1608,6 +1612,7 @@ class TestProviderCapabilities:
             model_id="qwen/qwen3.6-27b",
             temperature=0.2,
             top_p=0.9,
+            reasoning_effort="low",
             extra_body={"custom_flag": "yes"},
             chat_template_kwargs={"enable_thinking": True},
         )
@@ -1623,7 +1628,7 @@ class TestProviderCapabilities:
 
         assert payload["temperature"] == 0.2
         assert payload["top_p"] == 0.9
-        assert payload["top_k"] == 20
+        assert payload["reasoning_effort"] == "low"
         assert payload["custom_flag"] == "yes"
         assert payload["chat_template_kwargs"] == {"enable_thinking": True}
 

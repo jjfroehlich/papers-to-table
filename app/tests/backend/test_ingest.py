@@ -109,8 +109,29 @@ class TestLoadSchema:
                 "description": "Animal species used in the assay",
                 "field_type": None,
                 "allowed_values": None,
+                "is_row_scope": False,
+                "answer_mode": None,
             }
         ]
+
+    def test_loads_and_validates_answer_mode_from_csv(self, tmp_path: pathlib.Path):
+        schema_path = tmp_path / "schema_mode.csv"
+        schema_path.write_text(
+            "column_name,description,field_type,answer_mode\n"
+            "Main improvement claim,Concise synthesis of mechanism,text,synthesis\n",
+            encoding="utf-8",
+        )
+        schema = load_schema(str(schema_path), str(tmp_path / "table.csv"))
+        assert schema[0]["answer_mode"] == "synthesis"
+
+        bad_path = tmp_path / "schema_bad_mode.csv"
+        bad_path.write_text(
+            "column_name,description,field_type,answer_mode\n"
+            "Species,Organism,text,bogus_mode\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="Unsupported schema answer_mode"):
+            load_schema(str(bad_path), str(tmp_path / "table.csv"))
 
     def test_schema_csv_cp1252_fallback(self, tmp_path: pathlib.Path):
         schema_path = tmp_path / "schema.csv"

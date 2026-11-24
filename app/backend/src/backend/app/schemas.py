@@ -64,6 +64,12 @@ class SchemaFieldType(str, Enum):
     boolean = "boolean"
 
 
+class AnswerMode(str, Enum):
+    concise = "concise"
+    synthesis = "synthesis"
+    narrative = "narrative"
+
+
 class NumericValueForm(str, Enum):
     exact = "exact"
     range = "range"

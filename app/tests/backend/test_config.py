@@ -257,7 +257,7 @@ class TestLoadConfig:
         p = tmp_path / "config.json"
         p.write_text(json.dumps(data), encoding="utf-8")
         config = load_config(str(p))
-        assert config.provider.text_model.model_id == "google/gemma-4-e4b"
+        assert config.provider.text_model.model_id == "qwen/qwen3.8-27b"
 
     def test_separate_text_and_vision_model(self):
         config = load_config(FIXTURE_CONFIG)

@@ -15,6 +15,29 @@ _TITLE_JUNK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("doi_line", re.compile(r"\bdoi\b", re.IGNORECASE)),
     ("published_line", re.compile(r"\b(received|accepted|published|copyright)\b", re.IGNORECASE)),
     ("figure_or_table_label", re.compile(r"^(figure|fig\.?|table|supplementary)\b", re.IGNORECASE)),
+    (
+        "journal_masthead_banner",
+        re.compile(r"\b(contents\s+lists\s+available|journal\s+homepage|available\s+online\s+at)\b", re.IGNORECASE),
+    ),
+    ("issn_line", re.compile(r"\b(?:e-?issn|issn)\s*:?\s*\d{4}[-–]\d{3}[\dxX]\b", re.IGNORECASE)),
+    ("url_line", re.compile(r"^\s*(?:https?://|www\.)\S+\s*$", re.IGNORECASE)),
+    (
+        "front_matter_footnote",
+        re.compile(
+            r"^\s*(?:present\s+address|current\s+address|competing\s+interests|funding|"
+            r"author\s+contributions|acknowledg(?:e)?ments?)\s*:",
+            re.IGNORECASE,
+        ),
+    ),
+)
+_VENUE_KEYWORD_PATTERN = re.compile(
+    r"\b(journal|proceedings|conference|transactions|letters|annals|reviews|"
+    r"bulletin|archives|magazine|preprint|symposium|monograph)\b",
+    re.IGNORECASE,
+)
+_VENUE_CITATION_PATTERN = re.compile(
+    r"(\b(?:e-?issn|issn)\s*:?\s*\d{4}[-–]\d{3}[\dxX]\b|\bvol(?:ume)?\.?\s*\d+\b|\b\d+\s*\(\d+\)\s*[:,\s]\s*\d+)",
+    re.IGNORECASE,
 )
 
 
@@ -276,12 +299,24 @@ def _front_matter_blocks(doc_dict: dict, *, max_pages: int = 2, max_blocks: int 
 
 
 def _find_title_from_blocks(blocks: list[dict]) -> Optional[str]:
-    for block in blocks:
+    content_blocks = [
+        block
+        for block in blocks
+        if str(block.get("block_type") or "").lower() not in {"page_header", "page_footer"}
+    ]
+    for block in content_blocks:
         block_type = str(block.get("block_type") or "")
         text = _coerce_text(block.get("text"))
-        if block_type in {"heading", "section_heading"} and text and 15 < len(text) < 300 and not _title_looks_corrupt(text):
+        if (
+            block_type in {"heading", "section_heading"}
+            and text
+            and 15 < len(text) < 300
+            and not _title_looks_corrupt(text)
+            and not _VENUE_KEYWORD_PATTERN.search(text)
+            and not _VENUE_CITATION_PATTERN.search(text)
+        ):
             return text
-    for block in blocks:
+    for block in content_blocks:
         text = _coerce_text(block.get("text"))
         if text and 20 < len(text) < 300:
             lowered = text.lower()
@@ -309,7 +344,7 @@ def _find_journal_candidates(blocks: list[dict]) -> list[dict[str, object]]:
         if not text:
             continue
         lowered = text.lower()
-        if any(token in lowered for token in ["journal", "proceedings", "conference", "nature", "science", "cell", "biorxiv", "medrxiv"]):
+        if _VENUE_KEYWORD_PATTERN.search(text) or _VENUE_CITATION_PATTERN.search(text):
             candidates.append(
                 _candidate(
                     text,

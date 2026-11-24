@@ -59,7 +59,8 @@ async def prepare_rerun(parent: Path, output_dir: str, request: dict, limits=Non
     for p in selected:
         row = next((r for r in table['rows'] if r['row_id'] == p['row_id']), None)
         match = next(m for m in matches if m['pdf_id'] == p['pdf_id'])
-        if row is None or row['row_index'] != match['matched_row_index']:
+        allowed_indices = match.get('matched_row_indices') or ([match['matched_row_index']] if match.get('matched_row_index') is not None else [])
+        if row is None or row['row_index'] not in allowed_indices:
             raise ValueError('Selected row/PDF identity does not match the frozen mapping')
     config_path = request.get('config_path') or str(parent / 'config.snapshot.json')
     config = load_config(str(no_links(config_path)))
@@ -106,10 +107,19 @@ async def prepare_rerun(parent: Path, output_dir: str, request: dict, limits=Non
         'size': target.stat().st_size, 'sha256': sha256(target), 'source': 'reviewed-parent-baseline'})
     import json
     schema_buffer = io.StringIO(newline='')
-    schema_writer = csv.DictWriter(schema_buffer, fieldnames=['column_name', 'description', 'field_type', 'allowed_values'])
+    schema_writer = csv.DictWriter(
+        schema_buffer,
+        fieldnames=['column_name', 'description', 'field_type', 'allowed_values', 'is_row_scope', 'answer_mode'],
+        extrasaction='ignore',
+    )
     schema_writer.writeheader()
     for field in parent_fields:
-        schema_writer.writerow({**field, 'allowed_values': json.dumps(field['allowed_values']) if field.get('allowed_values') else ''})
+        schema_writer.writerow({
+            **field,
+            'allowed_values': json.dumps(field['allowed_values']) if field.get('allowed_values') else '',
+            'is_row_scope': 'true' if field.get('is_row_scope') else '',
+            'answer_mode': field.get('answer_mode') or '',
+        })
     schema_target = contained(child, 'inputs/resources/schema_path.csv')
     _atomic_bytes(schema_target, schema_buffer.getvalue().encode('utf-8'))
     manifest['resources'].append({'resource_id': 'schema_path', 'path': 'inputs/resources/schema_path.csv',

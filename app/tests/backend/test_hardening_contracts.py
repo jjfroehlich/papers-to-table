@@ -316,3 +316,72 @@ def test_posix_leaf_substitution_never_follows_external_file(tmp_path,monkeypatc
     with pytest.raises(OSError):
         with policy.open_read(target) as stream:stream.read()
     assert sentinel.read_bytes()==b'private'
+
+
+def test_copy_file_checks_output_budget_with_single_tree_scan(tmp_path, monkeypatch):
+    import backend.app._security as policy
+
+    source = tmp_path / 'large_source.bin'
+    source.write_bytes(b'a' * (2 * 1024 * 1024 + 128))
+    run_root = tmp_path / 'run'
+    run_root.mkdir()
+    target = run_root / 'copied.bin'
+
+    rglob_calls = 0
+    original_rglob = Path.rglob
+
+    def counting_rglob(self, pattern):
+        nonlocal rglob_calls
+        if self == run_root:
+            rglob_calls += 1
+        return original_rglob(self, pattern)
+
+    monkeypatch.setattr(Path, 'rglob', counting_rglob)
+    token = policy.output_budget.set((run_root, ResourceLimits(output_bytes=3 * 1024 * 1024)))
+    try:
+        policy.copy_file(source, target)
+    finally:
+        policy.output_budget.reset(token)
+
+    assert target.read_bytes() == source.read_bytes()
+    assert rglob_calls == 1
+
+
+def test_table_and_companion_readers_use_open_read(tmp_path, monkeypatch):
+    import zipfile
+    import backend.app._security as policy
+
+    opened = []
+    original_open_read = policy.open_read
+
+    def tracking_open_read(path):
+        opened.append(Path(path).name)
+        return original_open_read(path)
+
+    monkeypatch.setattr(policy, 'open_read', tracking_open_read)
+
+    csv_path = tmp_path / 'table.csv'
+    policy.write_spreadsheet_csv(csv_path, [{'col': 'val'}], ['col'])
+    opened.clear()
+    policy.check_table_file(csv_path)
+    assert 'table.csv' in opened
+
+    opened.clear()
+    payload = policy.read_export_companion(csv_path)
+    assert payload['rows'] == [{'col': 'val'}]
+    assert 'table.csv.raw.json' in opened
+
+    xlsx_path = tmp_path / 'book.xlsx'
+    with zipfile.ZipFile(xlsx_path, 'w') as zf:
+        zf.writestr('xl/worksheets/sheet1.xml', '<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>')
+    opened.clear()
+    policy.check_table_file(xlsx_path)
+    assert 'book.xlsx' in opened
+
+
+def test_security_policy_error_subclasses_value_error():
+    from backend.app._security import SecurityPolicyError
+
+    assert issubclass(SecurityPolicyError, ValueError)
+    with pytest.raises(SecurityPolicyError):
+        safe_id('../bad')

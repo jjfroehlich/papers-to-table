@@ -124,6 +124,27 @@ def _normalize_allowed_values(value: object) -> Optional[list[str]]:
     return values or None
 
 
+def _parse_bool_flag(value: object) -> bool:
+    if isinstance(value, bool):
+        return value
+    text = str(value or "").strip().lower()
+    return text in {"true", "1", "yes", "y"}
+
+
+_VALID_ANSWER_MODES = {"concise", "synthesis", "narrative"}
+
+
+def _normalize_answer_mode(value: object) -> Optional[str]:
+    text = str(value or "").strip().lower()
+    if not text or text in {"nan", "none"}:
+        return None
+    if text not in _VALID_ANSWER_MODES:
+        raise ValueError(
+            f"Unsupported schema answer_mode '{value}'; expected one of {sorted(_VALID_ANSWER_MODES)}"
+        )
+    return text
+
+
 def _schema_row_to_dict(row: dict) -> dict:
     field_type = str(row.get("field_type", "") or "").strip() or None
     description = _normalize_cell_text(
@@ -136,6 +157,8 @@ def _schema_row_to_dict(row: dict) -> dict:
         "description": description,
         "field_type": field_type,
         "allowed_values": _normalize_allowed_values(row.get("allowed_values")),
+        "is_row_scope": _parse_bool_flag(row.get("is_row_scope") if "is_row_scope" in row else row.get("row_scope")),
+        "answer_mode": _normalize_answer_mode(row.get("answer_mode")),
     }
 
 
@@ -156,6 +179,8 @@ def _load_inline_schema_from_table(table_path: str) -> list[dict]:
                 "description": description,
                 "field_type": None,
                 "allowed_values": None,
+                "is_row_scope": False,
+                "answer_mode": None,
             }
         )
     return schema
@@ -242,16 +267,124 @@ def classify_cell_eligibility(
     return "already_filled"
 
 
+_ROW_SCOPE_AUTO_EXCLUDE = frozenset({
+    "row_id", "row_index", "DOI", "Doi", "doi", "Link", "URL", "Url", "url",
+})
+
+
+def resolve_row_scope_columns(
+    df: pd.DataFrame,
+    schema: list[dict],
+    configured_scope_columns: Optional[list[str]] = None,
+) -> tuple[list[str], list[str]]:
+    """Resolve explicit row-scoping columns from config and schema.
+
+    Returns:
+        (ordered_scope_columns, validation_errors)
+    """
+    errors: list[str] = []
+    ordered: list[str] = []
+    seen: set[str] = set()
+    df_columns = set(df.columns)
+
+    for raw_col in configured_scope_columns or []:
+        col = str(raw_col or "").strip()
+        if not col:
+            continue
+        if col not in df_columns:
+            errors.append(f"Configured matching.row_scope_columns entry not found in table: '{col}'")
+            continue
+        if col not in seen:
+            seen.add(col)
+            ordered.append(col)
+
+    for col_def in schema:
+        if _parse_bool_flag(col_def.get("is_row_scope")):
+            col = str(col_def.get("column_name") or "").strip()
+            if col and col in df_columns and col not in seen:
+                seen.add(col)
+                ordered.append(col)
+
+    return ordered, errors
+
+
+def infer_candidate_scope_columns(
+    df: pd.DataFrame,
+    schema: list[dict],
+    explicit_scope_columns: Optional[list[str]] = None,
+) -> list[str]:
+    """Return explicit scope columns, or conservative non-target, non-metadata columns."""
+    if explicit_scope_columns:
+        return list(explicit_scope_columns)
+    target_set = set(get_target_columns(df, schema, include_required_metadata=True))
+    candidates: list[str] = []
+    for col in df.columns:
+        col_str = str(col)
+        if col_str in REQUIRED_METADATA_COLS or col_str in target_set or col_str in _ROW_SCOPE_AUTO_EXCLUDE:
+            continue
+        candidates.append(col_str)
+    return candidates
+
+
+def extract_row_scope_context(
+    row_dict: dict,
+    *,
+    explicit_scope_columns: Optional[list[str]] = None,
+    target_columns: Optional[set[str] | list[str]] = None,
+    current_column: Optional[str] = None,
+    max_fields: int = 6,
+    max_value_chars: int = 300,
+) -> dict[str, str]:
+    """Extract leakage-safe row-scoping key/value pairs for retrieval and extraction prompts."""
+    target_set = set(target_columns or ())
+    if current_column:
+        target_set.add(current_column)
+
+    scope_context: dict[str, str] = {}
+    if explicit_scope_columns:
+        candidate_keys = list(explicit_scope_columns)
+    else:
+        candidate_keys = [
+            str(k)
+            for k in row_dict.keys()
+            if str(k) not in REQUIRED_METADATA_COLS
+            and str(k) not in target_set
+            and str(k) not in _ROW_SCOPE_AUTO_EXCLUDE
+        ]
+
+    for key in candidate_keys:
+        if key in target_set or key in REQUIRED_METADATA_COLS:
+            continue
+        raw_val = row_dict.get(key)
+        text = str(raw_val or "").strip()
+        if not text or is_trivial_placeholder(text):
+            continue
+        if len(text) > max_value_chars:
+            text = text[: max_value_chars - 3].rstrip() + "..."
+        scope_context[key] = text
+        if len(scope_context) >= max_fields:
+            break
+    return scope_context
+
+
 def get_eligible_cells(
     df: pd.DataFrame,
     schema: list[dict],
     verify_mode: bool = False,
     eval_mode: bool = False,
+    row_scope_columns: Optional[list[str]] = None,
 ) -> list[dict]:
     """Return list of eligible cells: {row_id, row_index, column_name, current_value, eligibility}."""
     from .ids import generate_row_id
 
-    target_cols = set(get_target_columns(df, schema, include_required_metadata=verify_mode or eval_mode))
+    target_cols = set(
+        get_target_columns(
+            df,
+            schema,
+            include_required_metadata=verify_mode or eval_mode,
+            row_scope_columns=row_scope_columns,
+        )
+    )
 
     eligible = []
     for row_idx, row in df.iterrows():
@@ -282,21 +415,30 @@ def get_target_columns(
     schema: list[dict],
     *,
     include_required_metadata: bool = False,
+    row_scope_columns: Optional[list[str]] = None,
 ) -> list[str]:
+    schema_scope_cols = {
+        col["column_name"] for col in schema if _parse_bool_flag(col.get("is_row_scope"))
+    }
+    excluded_scope_cols = schema_scope_cols | set(row_scope_columns or ())
     schema_cols = {col["column_name"] for col in schema}
     return [
         column
         for column in df.columns
-        if column in schema_cols and (include_required_metadata or column not in REQUIRED_METADATA_COLS)
+        if column in schema_cols
+        and column not in excluded_scope_cols
+        and (include_required_metadata or column not in REQUIRED_METADATA_COLS)
     ]
 
 
 def create_masked_working_dataframe(
     df: pd.DataFrame,
     schema: list[dict],
+    *,
+    row_scope_columns: Optional[list[str]] = None,
 ) -> tuple[pd.DataFrame, dict]:
     masked_df = df.copy(deep=True)
-    target_columns = get_target_columns(masked_df, schema)
+    target_columns = get_target_columns(masked_df, schema, row_scope_columns=row_scope_columns)
     masked_non_empty_count = 0
 
     for column_name in target_columns:

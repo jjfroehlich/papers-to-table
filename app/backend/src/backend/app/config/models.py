@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 from .._security import ResourceLimits, local_endpoint
 
 from pydantic import BaseModel, Field, model_validator
@@ -17,6 +17,7 @@ class TextModelConfig(BaseModel):
     min_p: Optional[float] = None
     presence_penalty: Optional[float] = None
     repetition_penalty: Optional[float] = None
+    reasoning_effort: Optional[Literal["none", "low", "medium", "high"]] = None
     extra_body: dict[str, Any] = Field(default_factory=dict)
     chat_template_kwargs: dict[str, Any] = Field(default_factory=dict)
     working_context_budget: int = Field(default=12000, ge=1)
@@ -49,6 +50,7 @@ class VisionModelConfig(BaseModel):
     min_p: Optional[float] = None
     presence_penalty: Optional[float] = None
     repetition_penalty: Optional[float] = None
+    reasoning_effort: Optional[Literal["none", "low", "medium", "high"]] = None
     extra_body: dict[str, Any] = Field(default_factory=dict)
     chat_template_kwargs: dict[str, Any] = Field(default_factory=dict)
     load_context_length: Optional[int] = Field(default=None, ge=1)
@@ -82,15 +84,18 @@ class ParserConfig(BaseModel):
     allow_basic_fallback: bool = False
     cache_enabled: bool = True
     cache_dir: Optional[str] = None
+    lazy_page_rendering: bool = True
 
 
 class MatchingConfig(BaseModel):
     strategy: str = 'title_authors'
     ambiguity_threshold: float = 0.15
+    row_scope_columns: list[str] = Field(default_factory=list)
 
 
 class StyleProfileConfig(BaseModel):
     enabled: bool = True
+    generation_mode: Literal["heuristic", "llm"] = "heuristic"
     max_examples: int = 3
     normal_mode_behavior: str = 'sample_rows'
     eval_mode_behavior: str = 'masked_rows'
@@ -126,7 +131,9 @@ class StyleProfileConfig(BaseModel):
 class RetrievalConfig(BaseModel):
     mode: str = 'hybrid_experimental'
     top_k: int = 12
+    max_neighbor_chunks: int = Field(default=4, ge=0)
     recall_rescue_enabled: bool = False
+    recall_rescue_max_cells_per_paper: int = Field(default=2, ge=0)
     whole_document_mode: bool = False
     whole_document_max_chars: int = 20000
 
@@ -168,6 +175,7 @@ class FigureReviewConfig(BaseModel):
     enabled: bool = False
     max_figures_per_paper: int = 20
     skip_when_prompt_only_degraded: bool = False
+    skip_when_strong_text_evidence: bool = True
     planner_enabled: bool = True
     max_planner_calls_per_cell: int = Field(default=1, ge=0)
     max_figures_per_cell: int = Field(default=2, ge=1)
@@ -178,6 +186,8 @@ class FigureReviewConfig(BaseModel):
 class ExtractionConfig(BaseModel):
     candidate_selection_enabled: bool = True
     max_candidate_selection_calls_per_cell: int = Field(default=1, ge=0)
+    rationale_mode: Literal["all_proposals", "weak_only", "disabled"] = "all_proposals"
+    concise_value_guard_enabled: bool = True
 
 
 class ReviewConfig(BaseModel):

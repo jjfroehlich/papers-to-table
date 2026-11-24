@@ -1,6 +1,25 @@
 {
   "profiles": [
     {
+      "match": {"contains": "qwen3.8"},
+      "policy": {
+        "family": "qwen3_8_instruct_non_thinking_schema",
+        "preferred_structured_mode": "json_schema",
+        "require_json_keyword": true,
+        "disable_thinking_reminder": true,
+        "omit_max_tokens_for_structured": false,
+        "fast_abort_malformed_json_attempts": 3,
+        "retry_malformed_structured_response": true,
+        "request_defaults": {
+          "temperature": 0.0,
+          "reasoning_effort": "none"
+        },
+        "chat_template_kwargs_defaults": {
+          "enable_thinking": false
+        }
+      }
+    },
+    {
       "match": {"contains": "qwen3.6"},
       "policy": {
         "family": "qwen3_6_instruct_non_thinking_schema",
@@ -11,12 +30,8 @@
         "fast_abort_malformed_json_attempts": 3,
         "retry_malformed_structured_response": true,
         "request_defaults": {
-          "temperature": 0.7,
-          "top_p": 0.8,
-          "top_k": 20,
-          "min_p": 0.0,
-          "presence_penalty": 1.5,
-          "repetition_penalty": 1.0
+          "temperature": 0.0,
+          "reasoning_effort": "none"
         },
         "chat_template_kwargs_defaults": {
           "enable_thinking": false
@@ -34,12 +49,8 @@
         "fast_abort_malformed_json_attempts": 3,
         "retry_malformed_structured_response": true,
         "request_defaults": {
-          "temperature": 0.7,
-          "top_p": 0.8,
-          "top_k": 20,
-          "min_p": 0.0,
-          "presence_penalty": 1.5,
-          "repetition_penalty": 1.0
+          "temperature": 0.0,
+          "reasoning_effort": "none"
         },
         "chat_template_kwargs_defaults": {
           "enable_thinking": false
@@ -50,7 +61,10 @@
       "match": {"contains": "gpt-oss"},
       "policy": {
         "family": "gpt_oss",
-        "preferred_structured_mode": "json_schema"
+        "preferred_structured_mode": "json_schema",
+        "request_defaults": {
+          "temperature": 0.0
+        }
       }
     },
     {
@@ -59,9 +73,7 @@
         "family": "glm_4_6v_flash",
         "preferred_structured_mode": "json_schema",
         "request_defaults": {
-          "temperature": 0.8,
-          "top_p": 0.6,
-          "top_k": 2,
+          "temperature": 0.0,
           "repetition_penalty": 1.1
         }
       }
@@ -72,9 +84,8 @@
         "family": "gemma",
         "preferred_structured_mode": "json_schema",
         "request_defaults": {
-          "temperature": 1.0,
-          "top_p": 0.95,
-          "top_k": 64
+          "temperature": 0.0,
+          "reasoning_effort": "none"
         }
       }
     },
@@ -84,8 +95,7 @@
         "family": "ministral_reasoning",
         "preferred_structured_mode": "json_schema",
         "request_defaults": {
-          "temperature": 1.0,
-          "top_p": 0.95
+          "temperature": 0.0
         }
       }
     },
@@ -95,7 +105,7 @@
         "family": "ministral_instruct",
         "preferred_structured_mode": "json_schema",
         "request_defaults": {
-          "temperature": 0.15
+          "temperature": 0.0
         }
       }
     }

@@ -491,6 +491,8 @@ def _parse_with_pdfium(
         else:
             warnings.append(f"Page {page_number} has no extractable text")
 
+    _reclassify_abstract_blocks(blocks)
+
     # Update block counts per page
     page_block_counts: dict[int, int] = {}
     for b in blocks:
@@ -528,6 +530,34 @@ def _parse_with_pdfium(
         parse_warnings=warnings,
         parsed_at=now,
     )
+
+
+_ABSTRACT_HEADING_RE = re.compile(r"^(?:abstract|summary)\b", re.IGNORECASE)
+_ABSTRACT_PREFIX_RE = re.compile(r"^abstract\s*[:.\-\s]", re.IGNORECASE)
+
+
+def _reclassify_abstract_blocks(blocks: list[TextBlock]) -> None:
+    """Reclassify page 1-2 abstract paragraphs emitted as generic paragraphs.
+
+    Docling and PDFium typically emit an 'Abstract'/'Summary' section heading
+    followed by generic 'paragraph' blocks rather than 'abstract' blocks.
+    """
+    in_abstract = False
+    abstract_paragraphs = 0
+    for block in blocks:
+        if block.page_number > 2:
+            break
+        text = block.text.strip()
+        if block.block_type in ("heading", "section_heading"):
+            in_abstract = len(text) <= 40 and bool(_ABSTRACT_HEADING_RE.match(text))
+            abstract_paragraphs = 0
+            continue
+        if block.block_type == "paragraph":
+            if (in_abstract and abstract_paragraphs < 3) or (
+                block.page_number == 1 and _ABSTRACT_PREFIX_RE.match(text)
+            ):
+                block.block_type = "abstract"
+                abstract_paragraphs += 1
 
 
 def _infer_block_type_from_text(text: str) -> str:
@@ -585,7 +615,11 @@ def _extract_metadata_from_text(
                 break
             text = block.text.strip()
             if len(text) > 15 and block.block_type in ("heading", "section_heading", "paragraph"):
-                if not re.search(r"vol\.|issue\.|doi:|nature|science|journal", text, re.IGNORECASE):
+                if not re.search(
+                    r"\b(?:vol\.|issue\.?|doi:|issn|copyright|available\s+online|contents\s+lists\s+available|journal\s+homepage)\b",
+                    text,
+                    re.IGNORECASE,
+                ):
                     title = re.sub(r"\s+", " ", text[:200])
                     break
 
@@ -614,7 +648,8 @@ def _extract_title_from_lines(text: str) -> Optional[str]:
         r"^(article|letter|research\s+(article|paper)|report|review|news|"
         r"comment|correspondence|perspective|editorial|short\s+report|"
         r"vol\.|issue\s*\d|©|copyright|\d{4}\s*\||\(\d{4}\)|"
-        r"nature\s|science\s|cell\s|published|received|accepted|open\s+access|"
+        r"published|received|accepted|open\s+access|"
+        r"contents\s+lists\s+available|journal\s+homepage|available\s+online|e-?issn|issn\b|"
         r"graphical\s+abstract|highlights?$|authors?\s*$|correspondence$|"
         r"in\s+brief$|\d+\s*of\s*\d+$|\d{1,3}\s*\|)",
         re.IGNORECASE,
@@ -960,6 +995,8 @@ class DoclingParserAdapter(ParserAdapter):
             ))
             reading_order += 1
 
+        _reclassify_abstract_blocks(blocks)
+
         # Update page text accessibility and block counts
         page_block_counts: dict[int, int] = {}
         for b in blocks:
@@ -1213,6 +1250,37 @@ def persist_parse_artifacts(
     write_json(artifact_dir / "diagnostics.json", diagnostics.model_dump())
 
 
+def ensure_page_artifact(
+    run_dir: pathlib.Path,
+    pdf_path: str,
+    pdf_id: str,
+    page_number: int,
+    *,
+    scale: float = 1.0,
+) -> Optional[pathlib.Path]:
+    """Render and cache a single PDF page PNG on demand (lazy page rendering)."""
+    if page_number < 1:
+        return None
+    pages_dir = get_parsed_dir(run_dir, pdf_id) / "pages"
+    out_path = pages_dir / f"page_{page_number:04d}.png"
+    if out_path.exists():
+        return out_path
+    if not pdf_path or not pathlib.Path(pdf_path).exists():
+        return None
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    backend = PDFiumBackend(pdf_path)
+    try:
+        if page_number > len(backend):
+            return None
+        png_bytes = backend.render_page(page_number - 1, scale=scale)
+        _atomic_bytes(out_path, png_bytes)
+        return out_path
+    except Exception:
+        return None
+    finally:
+        backend.close()
+
+
 def generate_page_artifacts(
     run_dir: pathlib.Path,
     pdf_path: str,
@@ -1265,10 +1333,14 @@ def generate_figure_artifacts(
 
     backend = PDFiumBackend(pdf_path)
     updated_figures: list[FigureCaptionPair] = []
+    parsed_rel = str(get_parsed_dir(run_dir, doc.pdf_id).relative_to(run_dir)).replace("\\", "/")
     try:
         for figure in doc.figures:
             crop_path = figure.crop_path
             full_page_path = figure.full_page_path or page_path_by_number.get(figure.page_number)
+            if not full_page_path and 1 <= figure.page_number <= len(backend):
+                # Logical relative path for on-demand lazy page rendering
+                full_page_path = f"{parsed_rel}/pages/page_{figure.page_number:04d}.png"
 
             if figure.bbox is not None and 1 <= figure.page_number <= len(backend):
                 try:

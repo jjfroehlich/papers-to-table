@@ -109,12 +109,15 @@ def _fallback_modes_for(structured_mode: str) -> list[str]:
 def _ensure_json_keyword(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     if any("json" in str(message.get("content", "")).casefold() for message in messages):
         return messages
-    normalized = list(messages)
-    normalized.append({"role": "system", "content": "Respond with valid JSON only."})
-    return normalized
+    return _append_system_reminder(messages, "Respond with valid JSON only.")
 
 
 def _append_system_reminder(messages: list[dict[str, Any]], reminder: str) -> list[dict[str, Any]]:
-    normalized = list(messages)
-    normalized.append({"role": "system", "content": reminder})
+    normalized = [dict(message) for message in messages]
+    if normalized and normalized[0].get("role") == "system" and isinstance(normalized[0].get("content"), str):
+        existing = normalized[0]["content"].rstrip()
+        if reminder not in existing:
+            normalized[0]["content"] = f"{existing}\n\n{reminder}" if existing else reminder
+        return normalized
+    normalized.insert(0, {"role": "system", "content": reminder})
     return normalized

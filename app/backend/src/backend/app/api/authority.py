@@ -3,7 +3,7 @@ from contextvars import ContextVar
 from pathlib import Path
 import json, os, secrets, threading, time
 from fastapi import HTTPException, Request
-from .._security import no_links, contained, safe_id, sha256, ResourceLimits
+from .._security import no_links, contained, safe_id, sha256, ResourceLimits, SecurityPolicyError
 
 registry_context = ContextVar("root_registry", default=None)
 
@@ -26,7 +26,7 @@ class Registry:
             return no_links(self.roots[handle]).resolve()
     def register_run(self, root_handle, run_id):
         safe_id(run_id); path = contained(self.root(root_handle), run_id)
-        if (path/'.migration-incomplete').exists(): raise ValueError('Migration is incomplete; original run is unchanged')
+        if (path/'.migration-incomplete').exists(): raise SecurityPolicyError('Migration is incomplete; original run is unchanged')
         with self.lock:
             for handle, entry in self.runs.items():
                 if entry == (root_handle, run_id): return handle

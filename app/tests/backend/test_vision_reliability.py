@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import shutil
+import tempfile
 from pathlib import Path
-from uuid import uuid4
 
 import pytest
 
@@ -23,9 +23,7 @@ from backend.app.schemas import ProviderLocality, SchemaFieldType
 
 
 def _scratch_dir() -> Path:
-    path = Path.cwd() / "tmp_vision_reliability" / uuid4().hex
-    path.mkdir(parents=True)
-    return path
+    return Path(tempfile.mkdtemp(prefix="vision_reliability_"))
 
 
 class FakeProvider(ProviderAdapter):
@@ -483,3 +481,103 @@ async def test_figure_review_keeps_value_when_vision_state_is_unclear():
         assert "dropped_reason" not in attempts[0]
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
+
+
+def test_sanitize_figure_quote_text_rejects_placeholders_and_falls_back_to_caption():
+    from backend.app.extraction.figures import _sanitize_figure_quote_text
+
+    assert _sanitize_figure_quote_text("Not applicable", "Figure 4. Prime editing efficiency.") == "Figure 4. Prime editing efficiency."
+    assert _sanitize_figure_quote_text("N/A.", None) is None
+    assert _sanitize_figure_quote_text("Bar chart showing 65% efficiency", "Figure 4.") == "Bar chart showing 65% efficiency"
+
+
+def test_resolve_quote_page_number_backfills_from_caption_and_retrieval_chunks():
+    from backend.app.extraction.anchoring import resolve_quote_page_number
+
+    doc_dict = {
+        "blocks": [
+            {
+                "page_number": 5,
+                "normalized_text": "On the basis of these observations, we engineered fourth-generation base editors.",
+                "bbox": None,
+            }
+        ],
+        "figures": [
+            {
+                "figure_id": "fig2",
+                "page_number": 7,
+                "caption_text": "Fig. 2 | Cytosine base editing induced by G1397-split DdCBE.",
+            }
+        ],
+    }
+    assert resolve_quote_page_number(
+        "On the basis of these observations, we engineered fourth-generation base editors.",
+        None,
+        doc_dict,
+    ) == 5
+    assert resolve_quote_page_number(
+        "Fig. 2 | Cytosine base editing induced by G1397-split DdCBE.",
+        None,
+        doc_dict,
+    ) == 7
+    assert resolve_quote_page_number(
+        "HEK293T cells were used.",
+        None,
+        {"blocks": [], "figures": []},
+        retrieval_chunks=_retrieval().chunks,
+    ) == 1
+
+
+def test_vision_gate_ignores_digits_in_non_numeric_strong_text_quote():
+    from backend.app.schemas import SchemaFieldType
+
+    reasons = decide_vision_trigger_reasons(
+        state="found",
+        support="direct_evidence",
+        quotes=[{"text": "Cas9 and Cas12a achieved 80% editing in 2023 [1, 2]."}],
+        retrieval=_retrieval("caption"),
+        needs_more_evidence=False,
+        proposed_value="Prime editing",
+        column_name="Editing modality",
+        column_description="Primary genome editing modality used in the paper",
+        field_type=SchemaFieldType.text,
+    )
+    assert reasons == []
+
+
+def test_vision_gate_ignores_two_numbers_in_single_quote_on_numeric_field():
+    from backend.app.schemas import SchemaFieldType
+
+    reasons = decide_vision_trigger_reasons(
+        state="found",
+        support="direct_evidence",
+        quotes=[{"text": "Cells were incubated at 37 C for 24 h (n = 12)."}],
+        retrieval=_retrieval("caption"),
+        needs_more_evidence=False,
+        proposed_value="12",
+        column_name="Sample size",
+        column_description="Number of biological replicates",
+        field_type=SchemaFieldType.number,
+    )
+    assert reasons == []
+
+
+def test_vision_gate_flags_conflicting_numbers_across_multiple_quotes_on_numeric_field():
+    from backend.app.schemas import SchemaFieldType
+
+    reasons = decide_vision_trigger_reasons(
+        state="found",
+        support="direct_evidence",
+        quotes=[
+            {"text": "Sample size was 42 patients."},
+            {"text": "Total cohort was 58 patients."},
+        ],
+        retrieval=_retrieval("caption"),
+        needs_more_evidence=False,
+        proposed_value="42",
+        column_name="Sample size",
+        column_description="Total number of patients",
+        field_type=SchemaFieldType.number,
+    )
+    assert "text_contradictory" in reasons
+    assert "direct_figure_context" in reasons

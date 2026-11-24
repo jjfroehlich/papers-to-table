@@ -40,10 +40,10 @@ def test_resolve_metadata_field_marks_ambiguous_front_matter_candidates() -> Non
         "Publication venue",
         {
             "blocks": [
-                {"page_number": 1, "text": "Nature Medicine", "block_type": "paragraph"},
-                {"page_number": 1, "text": "Science", "block_type": "paragraph"},
+                {"page_number": 1, "text": "Journal of Materials Research", "block_type": "paragraph"},
+                {"page_number": 1, "text": "Proceedings of the Applied Physics Conference", "block_type": "paragraph"},
             ],
-            "full_text": "Nature Medicine\nScience",
+            "full_text": "Journal of Materials Research\nProceedings of the Applied Physics Conference",
             "parser_used": "docling",
         },
     )

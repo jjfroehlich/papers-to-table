@@ -28,7 +28,10 @@ from pydantic import BaseModel, Field
 from .artifacts import read_json, write_json
 
 _INVALID_FILENAME_CHARS = re.compile(r'[\\/:*?"<>|]')
-_COUNT_LIKE_PATTERN = re.compile(r"(^\s*#)|\b(how many|number|count|total|sample size|n\s*=)\b", re.IGNORECASE)
+_COUNT_LIKE_PATTERN = re.compile(
+    r"(^\s*#)|\(\s*n\s*\)|\b(how many|number|count|total|sample size|n\s*=)\b",
+    re.IGNORECASE,
+)
 SUPPORTED_RETRIEVAL_MODES = frozenset({"lexical", "hybrid_experimental"})
 CANONICAL_TYPED_SCORING_CONTEXT = "chunk_type_section_figure_v1"
 CANONICAL_RERANK_PROFILE = "evidence_aware_v1"
@@ -141,6 +144,7 @@ class RetrievalPolicy(BaseModel):
     include_captions: bool = True
     include_tables: bool = True
     include_neighbor_window: bool = True
+    max_neighbor_chunks: int = 4
     top_k: int = 6
     typed_scoring_context: str = CANONICAL_TYPED_SCORING_CONTEXT
     rerank_profile: str = CANONICAL_RERANK_PROFILE
@@ -213,18 +217,148 @@ def _apply_typed_scoring_context(chunks: list[RetrievalChunk]) -> list[Retrieval
     return contextualized
 
 
+_ABSTRACT_HEADING_PATTERN = re.compile(r"^(?:abstract|summary)\b", re.IGNORECASE)
+_ABSTRACT_PREFIX_PATTERN = re.compile(r"^abstract\s*[:.\-\s]", re.IGNORECASE)
+_TABLE_SPLIT_MIN_CHARS = 900
+_TABLE_ROWS_PER_CHUNK = 8
+_MD_TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|?\s*$")
+_ENUMERATED_SCOPE_HEADING_RE = re.compile(
+    r"^(?:experiment|study|trial|cohort|case|part|phase|dataset|sample|site|model|experiment\s+series)\s+"
+    r"(?:[0-9]+[a-z]?|[ivx]+|[a-z])\b",
+    re.IGNORECASE,
+)
+_TOP_LEVEL_RESET_HEADING_RE = re.compile(
+    r"^(?:general\s+discussion|discussion|conclusions?|acknowledg(?:e)?ments?|references|bibliography|"
+    r"supplementary|appendix|supporting\s+information|data\s+availability)\b",
+    re.IGNORECASE,
+)
+_MAJOR_SECTION_HEADING_RE = re.compile(
+    r"^(?:(?:\d+\.\s+(?!\d))|(?:introduction|background|methods?|materials?\s+and\s+methods?|"
+    r"experimental(?:\s+section|\s+procedure|\s+methods?)?|results?(?:\s+and\s+discussion)?|"
+    r"discussion|conclusions?|supplementary))",
+    re.IGNORECASE,
+)
+
+
+def _is_abstract_heading(text: Optional[str]) -> bool:
+    if not text:
+        return False
+    cleaned = text.strip()
+    return len(cleaned) <= 40 and bool(_ABSTRACT_HEADING_PATTERN.match(cleaned))
+
+
+def _is_bare_section_stub(chunk: RetrievalChunk) -> bool:
+    """True for ultra-short structural heading stubs like 'Methods' or 'Results'."""
+    if chunk.chunk_type != "section":
+        return False
+    text = (chunk.display_text or "").strip()
+    return len(text) < 40 and not any(ch.isdigit() for ch in text)
+
+
+def _split_table_block_into_subtables(
+    display_text: str,
+    *,
+    min_chars: int = _TABLE_SPLIT_MIN_CHARS,
+    rows_per_chunk: int = _TABLE_ROWS_PER_CHUNK,
+) -> list[str]:
+    """Split large Markdown pipe tables into compact header-bound subtable chunks.
+
+    Each subtable preserves the table preamble/caption (when short) and the exact
+    header + separator lines so every data row retains its column headers while
+    avoiding BM25 length-normalization penalties on multi-kilobyte tables.
+    """
+    text = (display_text or "").strip()
+    if len(text) < min_chars or "|" not in text:
+        return [text] if text else []
+
+    lines = text.splitlines()
+    sep_idx: Optional[int] = None
+    for i in range(1, len(lines)):
+        if _MD_TABLE_SEP_RE.match(lines[i]) and "|" in lines[i - 1]:
+            sep_idx = i
+            break
+    if sep_idx is None:
+        return [text]
+
+    # Collect contiguous header lines directly above separator, plus any preceding caption/preamble
+    header_start = sep_idx - 1
+    while header_start > 0 and "|" in lines[header_start - 1]:
+        header_start -= 1
+    preamble_lines = [ln.strip() for ln in lines[:header_start] if ln.strip()]
+    header_lines = lines[header_start : sep_idx + 1]
+
+    # Collect pipe-table data rows and any trailing footnote lines
+    data_rows: list[str] = []
+    trailing_lines: list[str] = []
+    in_table = True
+    for ln in lines[sep_idx + 1 :]:
+        if in_table and "|" in ln:
+            data_rows.append(ln)
+        elif ln.strip():
+            in_table = False
+            trailing_lines.append(ln)
+
+    if len(data_rows) <= rows_per_chunk:
+        return [text]
+
+    preamble = "\n".join(preamble_lines).strip()
+    if len(preamble) > 300:
+        preamble = preamble[:297].rstrip() + "..."
+    header_block = "\n".join(header_lines)
+    prefix = f"{preamble}\n\n{header_block}" if preamble else header_block
+
+    subtables: list[str] = []
+    for start in range(0, len(data_rows), rows_per_chunk):
+        batch = data_rows[start : start + rows_per_chunk]
+        body = f"{prefix}\n" + "\n".join(batch)
+        if start + rows_per_chunk >= len(data_rows) and trailing_lines:
+            body = body + "\n\n" + "\n".join(trailing_lines)
+        subtables.append(body.strip())
+    return subtables or [text]
+
+
+def _update_section_hierarchy(
+    heading_text: str,
+    parent_section: Optional[str],
+    parent_is_enumerated: bool,
+) -> tuple[Optional[str], bool, Optional[str]]:
+    """Maintain a domain-general 2-level section hierarchy (e.g. 'Experiment 2 > Participants')."""
+    heading = re.sub(r"\s+", " ", (heading_text or "").strip())
+    if not heading:
+        return parent_section, parent_is_enumerated, parent_section
+
+    if _ENUMERATED_SCOPE_HEADING_RE.match(heading):
+        return heading, True, heading
+    if _TOP_LEVEL_RESET_HEADING_RE.match(heading):
+        return heading, False, heading
+    if _MAJOR_SECTION_HEADING_RE.match(heading):
+        if parent_is_enumerated and parent_section:
+            combined = f"{parent_section} > {heading}"
+            return parent_section, True, combined[:160]
+        return heading, False, heading
+
+    if parent_section and heading.casefold() != parent_section.casefold():
+        combined = f"{parent_section} > {heading}"
+        return parent_section, parent_is_enumerated, combined[:160]
+    return parent_section, parent_is_enumerated, heading
+
+
 def build_chunks_from_parsed_doc(doc_dict: dict) -> list[RetrievalChunk]:
     """Build retrieval chunks from a ParsedDocument dict.
 
-    Produces one chunk per block, mapping block_type to chunk_type.
-    Attaches section context (nearest preceding heading) to each chunk.
+    Produces one chunk per block (or header-bound subtable chunks for large
+    Markdown tables), mapping block_type to chunk_type and attaching 2-level
+    hierarchical section context to each chunk.
     """
     blocks = doc_dict.get("blocks", [])
     if not blocks:
         return []
 
     chunks: list[RetrievalChunk] = []
+    parent_section: Optional[str] = None
+    parent_is_enumerated = False
     current_section: Optional[str] = None
+    abstract_paragraphs_seen = 0
 
     # Sort by reading_order to maintain order for section tracking
     sorted_blocks = sorted(blocks, key=lambda b: b.get("reading_order", 0))
@@ -232,35 +366,63 @@ def build_chunks_from_parsed_doc(doc_dict: dict) -> list[RetrievalChunk]:
     for idx, block in enumerate(sorted_blocks):
         block_type = block.get("block_type", "unknown")
         chunk_type = _to_block_chunk_type(block_type)
+        page_number = int(block.get("page_number", 1) or 1)
 
-        # Update section context when we encounter a heading
+        # Update 2-level section context when we encounter a heading
         if block_type in ("heading", "section_heading"):
-            current_section = block.get("text", "").strip()
+            heading_text = block.get("text", "").strip()
+            parent_section, parent_is_enumerated, current_section = _update_section_hierarchy(
+                heading_text,
+                parent_section,
+                parent_is_enumerated,
+            )
+            abstract_paragraphs_seen = 0
 
         display_text = block.get("text", "").strip()
         if not display_text:
             continue
 
-        # Build contextualized retrieval text (T046)
-        if current_section and block_type not in ("heading", "section_heading"):
-            retrieval_text = f"[Section: {current_section}] {display_text}"
-        else:
-            retrieval_text = display_text
+        # Reclassify page 1-2 abstract paragraphs even on cached/legacy parsed_document.json
+        if chunk_type == "paragraph" and page_number <= 2:
+            if (
+                (_is_abstract_heading(current_section) and abstract_paragraphs_seen < 3)
+                or (page_number == 1 and _ABSTRACT_PREFIX_PATTERN.match(display_text))
+            ):
+                chunk_type = "abstract"
+                abstract_paragraphs_seen += 1
 
-        chunk = RetrievalChunk(
-            chunk_id=f"chunk_{block.get('block_id', str(idx))}",
-            source_block_id=block.get("block_id", str(idx)),
-            chunk_type=chunk_type,
-            page_number=block.get("page_number", 1),
-            reading_order=block.get("reading_order", idx),
-            display_text=display_text,
-            retrieval_text=retrieval_text,
-            bbox=block.get("bbox"),
-            provenance=block.get("provenance", "unknown"),
-            section_context=current_section,
-            is_neighbor=False,
-        )
-        chunks.append(chunk)
+        # Split large Markdown tables into compact header-bound subtable chunks
+        if chunk_type == "table_region":
+            subtables = _split_table_block_into_subtables(display_text)
+        else:
+            subtables = [display_text]
+
+        base_block_id = block.get("block_id", str(idx))
+        for sub_idx, sub_text in enumerate(subtables):
+            if current_section and block_type not in ("heading", "section_heading"):
+                retrieval_text = f"[Section: {current_section}] {sub_text}"
+            else:
+                retrieval_text = sub_text
+
+            chunk_id = (
+                f"chunk_{base_block_id}_sub_{sub_idx}"
+                if len(subtables) > 1
+                else f"chunk_{base_block_id}"
+            )
+            chunk = RetrievalChunk(
+                chunk_id=chunk_id,
+                source_block_id=base_block_id,
+                chunk_type=chunk_type,
+                page_number=block.get("page_number", 1),
+                reading_order=block.get("reading_order", idx),
+                display_text=sub_text,
+                retrieval_text=retrieval_text,
+                bbox=block.get("bbox"),
+                provenance=block.get("provenance", "unknown"),
+                section_context=current_section,
+                is_neighbor=False,
+            )
+            chunks.append(chunk)
 
     figure_order_base = (
         max((int(block.get("reading_order", 0) or 0) for block in sorted_blocks), default=0) + 1
@@ -350,45 +512,12 @@ def _build_retrieval_query_policy(column_name: str, column_description: str) -> 
             "count",
             "total",
             "number",
-            "pairs",
-            "pair",
-            "combinations",
-            "constructed",
+            "sample",
+            "samples",
             "tested",
+            "evaluated",
             "included",
-            "coverage",
-        ])
-
-    if re.search(r"\b(variant|variants|sequence|sequences|pair|pairs|barcode|barcodes|construct|constructs|plasmid|plasmids|element|elements)\b", combined):
-        heuristic_tags.append("variant_or_sequence")
-        hints.extend([
-            "sequences",
-            "pairs",
-            "combinations",
-            "plasmids",
-            "barcodes",
-        ])
-
-    if re.search(r"\b(episomal|ori|origin of replication|backbone|vector)\b", combined):
-        heuristic_tags.append("vector_or_backbone")
-        hints.extend([
-            "episomal",
-            "plasmid",
-            "vector",
-            "backbone",
-            "origin",
-            "replication",
-            "polya",
-        ])
-
-    if re.search(r"\b(clon|library|design|construct|assay format|readout)\b", combined):
-        heuristic_tags.append("methods_or_library")
-        hints.extend([
-            "methods",
-            "design",
-            "library",
-            "cloning",
-            "construct",
+            "measured",
         ])
 
     hint_terms = _unique_terms(hints)
@@ -399,26 +528,45 @@ def _build_retrieval_query_policy(column_name: str, column_description: str) -> 
     )
 
 
-def build_retrieval_query(column_name: str, column_description: str) -> str:
-    """Build a retrieval query with light field-aware expansion.
+def build_retrieval_query(
+    column_name: str,
+    column_description: str,
+    row_scope_context: Optional[dict[str, str]] = None,
+) -> str:
+    """Build a retrieval query with light field-aware and row-scope expansion.
 
     The expansion is intentionally lexical and conservative. It helps columns whose
-    user-facing wording does not closely match how papers describe the answer.
+    user-facing wording does not closely match how papers describe the answer, and
+    scopes retrieval to a specific experiment, cohort, arm, or claim when provided.
     """
     base_query = f"{column_name}: {column_description}".strip()
+    parts = [base_query]
+    if row_scope_context:
+        scope_pairs = [
+            f"{k}={v}"
+            for k, v in row_scope_context.items()
+            if str(k).strip() and str(v).strip()
+        ]
+        if scope_pairs:
+            parts.append("Row scope: " + "; ".join(scope_pairs))
     hint_terms = _build_retrieval_query_policy(column_name, column_description).hint_terms
-    if not hint_terms:
-        return base_query
+    if hint_terms:
+        parts.append(f"Retrieval hints: {' '.join(hint_terms)}")
 
-    return f"{base_query}\nRetrieval hints: {' '.join(hint_terms)}"
+    return "\n".join(parts)
 
 
 def _build_retrieval_query_with_policy(
     column_name: str,
     column_description: str,
+    row_scope_context: Optional[dict[str, str]] = None,
 ) -> tuple[str, RetrievalPolicy]:
     policy = _build_retrieval_query_policy(column_name, column_description)
-    query = build_retrieval_query(column_name, column_description)
+    query = build_retrieval_query(
+        column_name,
+        column_description,
+        row_scope_context=row_scope_context,
+    )
     return query, policy
 
 
@@ -534,11 +682,28 @@ def score_chunks(
     return scored
 
 
-def _looks_numeric_query(query: str) -> bool:
+_PAREN_UNIT_RE = re.compile(
+    r"\(\s*(?:%|n|°[cfk]?|[a-zµμω]{1,6}(?:\s*/\s*[a-z0-9µμ°²³^−-]{1,6})?)\s*\)",
+    re.IGNORECASE,
+)
+_NUMERIC_EVIDENCE_VALUE_RE = re.compile(
+    r"(?:^|[\s(\[~≈<>≤≥±])[-+]?\d+(?:,\d{3})*(?:\.\d+)?"
+    r"(?:\s*(?:%|°[CFK]?|[A-Za-zµμΩ][A-Za-z0-9µμ°/%^−-]{0,8}))?(?=$|[\s),.;:])"
+)
+
+
+def _looks_numeric_query(query: str, *, field_type: Optional[str] = None) -> bool:
+    if field_type and str(field_type).strip().lower() in {"number", "numeric"}:
+        return True
+    if _PAREN_UNIT_RE.search(query):
+        return True
     return bool(
         re.search(
-            r"\b(number|count|max|maximum|highest|best|length|size|unit|efficiency|percent|percentage|rate|"
-            r"temperature|thickness|diameter|dose|concentration|bp|nt|kb|mm|um|nm|cm|fold)\b",
+            r"\b(number|count|total|mean|median|average|min|minimum|max|maximum|highest|lowest|best|"
+            r"length|width|height|size|area|volume|mass|weight|unit|rate|ratio|efficiency|yield|"
+            r"percent|percentage|capacity|strength|density|temperature|pressure|voltage|current|"
+            r"power|energy|thickness|diameter|distance|duration|time|age|dose|concentration|"
+            r"frequency|score|index|cost|price|fold)\b",
             query,
             re.IGNORECASE,
         )
@@ -548,7 +713,9 @@ def _looks_numeric_query(query: str) -> bool:
 def _looks_visual_query(query: str) -> bool:
     return bool(
         re.search(
-            r"\b(fig(?:ure)?\.?|panel|plot|chart|graph|image|microscopy|visual)\b",
+            r"\b(fig(?:ure)?\.?|panel|plot|chart|graph|diagram|schematic|image|microscopy|"
+            r"micrograph|visual|spectrum|diffractogram|chromatogram|gel|map|heatmap|curve|"
+            r"photograph|flowchart)\b",
             query,
             re.IGNORECASE,
         )
@@ -558,18 +725,24 @@ def _looks_visual_query(query: str) -> bool:
 def _looks_identifier_query(query: str) -> bool:
     return bool(
         re.search(
-            r"\b(identifier|architecture|system|barcode|sequence|construct|vector|plasmid|name)\b",
+            r"\b(identifier|id|code|model|method|platform|protocol|system|architecture|"
+            r"material|alloy|compound|species|software|tool|version|name)\b",
             query,
             re.IGNORECASE,
         )
     )
 
 
-def _evidence_aware_boost(query: str, chunk: RetrievalChunk) -> float:
+def _evidence_aware_boost(
+    query: str,
+    chunk: RetrievalChunk,
+    *,
+    field_type: Optional[str] = None,
+) -> float:
     text = f"{chunk.display_text} {chunk.retrieval_text}"
     boost = 0.0
-    numeric_query = _looks_numeric_query(query)
-    if numeric_query and re.search(r"\b\d+(?:\.\d+)?\s*(?:%|bp|nt|kb|mm|um|µm|nm|cm|x|fold)?\b", text):
+    numeric_query = _looks_numeric_query(query, field_type=field_type)
+    if numeric_query and _NUMERIC_EVIDENCE_VALUE_RE.search(text):
         boost += 0.12
     if numeric_query and chunk.chunk_type == "table_region":
         boost += 0.10
@@ -590,6 +763,7 @@ def _rerank_scored_chunks(
     scored: list[tuple[float, RetrievalChunk]],
     *,
     top_k: int,
+    field_type: Optional[str] = None,
 ) -> tuple[list[tuple[float, RetrievalChunk]], dict[str, float | int | str]]:
     if not scored:
         return scored, {
@@ -601,7 +775,7 @@ def _rerank_scored_chunks(
     started = perf_counter()
     before_ids = [chunk.chunk_id for _, chunk in scored[:top_k]]
     adjusted = [
-        (score + _evidence_aware_boost(query, chunk), chunk)
+        (score + _evidence_aware_boost(query, chunk, field_type=field_type), chunk)
         for score, chunk in scored
     ]
     adjusted.sort(key=lambda item: -item[0])
@@ -621,33 +795,52 @@ def _rerank_scored_chunks(
 def _add_neighbor_window(
     selected_ids: set[str],
     all_chunks: list[RetrievalChunk],
+    *,
+    selected_order: Optional[list[str]] = None,
+    max_neighbors: Optional[int] = 4,
 ) -> list[RetrievalChunk]:
-    """Add one immediate neighbor (prev/next by reading_order) per selected chunk.
+    """Add immediate neighbors (prev/next by reading_order) for top selected chunks.
 
-    Returns a de-duplicated, reading-order-sorted list.
-    Neighbor chunks are marked with is_neighbor=True.
+    Expands in rank order when selected_order is provided, caps added neighbors
+    at max_neighbors (when not None), and skips bare section heading stubs.
+    Returns a de-duplicated, reading-order-sorted list with is_neighbor=True
+    on added neighbors.
     """
+    if max_neighbors is not None and max_neighbors <= 0:
+        combined = [c for c in all_chunks if c.chunk_id in selected_ids]
+        combined.sort(key=lambda c: (c.page_number, c.reading_order))
+        return combined
+
     by_order = {c.reading_order: c for c in all_chunks}
+    by_id = {c.chunk_id: c for c in all_chunks}
     orders = sorted(by_order.keys())
     order_idx = {o: i for i, o in enumerate(orders)}
 
-    selected_orders = {
-        c.reading_order for c in all_chunks if c.chunk_id in selected_ids
-    }
+    if selected_order:
+        ordered_selected_orders = [
+            by_id[cid].reading_order for cid in selected_order if cid in by_id and cid in selected_ids
+        ]
+    else:
+        ordered_selected_orders = [
+            c.reading_order for c in all_chunks if c.chunk_id in selected_ids
+        ]
 
     result_ids: set[str] = set(selected_ids)
     neighbor_chunks: list[RetrievalChunk] = []
 
-    for sel_order in selected_orders:
+    for sel_order in ordered_selected_orders:
+        if max_neighbors is not None and len(neighbor_chunks) >= max_neighbors:
+            break
         idx = order_idx.get(sel_order, -1)
         if idx < 0:
             continue
         for neighbor_idx in (idx - 1, idx + 1):
+            if max_neighbors is not None and len(neighbor_chunks) >= max_neighbors:
+                break
             if 0 <= neighbor_idx < len(orders):
                 neighbor = by_order[orders[neighbor_idx]]
-                if neighbor.chunk_id not in result_ids:
+                if neighbor.chunk_id not in result_ids and not _is_bare_section_stub(neighbor):
                     result_ids.add(neighbor.chunk_id)
-                    # Mark as neighbor (copy with is_neighbor=True)
                     neighbor_chunks.append(
                         neighbor.model_copy(update={"is_neighbor": True})
                     )
@@ -668,9 +861,11 @@ def _retrieve_with_metadata(
     include_captions: bool = True,
     include_tables: bool = True,
     include_neighbor_window: bool = True,
+    max_neighbor_chunks: int = 4,
     retrieval_mode: str = "lexical",
     prepared_index: RetrievalPreparedIndex | None = None,
     used_cached_index: bool = False,
+    field_type: Optional[str] = None,
 ) -> tuple[list[RetrievalChunk], RetrievalStats]:
     """Retrieve top-k relevant chunks from a ParsedDocument dict with stats.
 
@@ -703,7 +898,7 @@ def _retrieve_with_metadata(
         if include_tables:
             allowed_types.add("table_region")
 
-        candidate_chunks = [c for c in all_chunks if c.chunk_type in allowed_types]
+        candidate_chunks = [c for c in all_chunks if c.chunk_type in allowed_types and not _is_bare_section_stub(c)]
         if not candidate_chunks:
             candidate_chunks = all_chunks
         idf = _build_idf(candidate_chunks)
@@ -722,12 +917,17 @@ def _retrieve_with_metadata(
         precomputed_idf=idf,
         precomputed_avgdl=avgdl,
     )
-    scored, rerank_meta = _rerank_scored_chunks(query, scored, top_k=top_k)
+    scored, rerank_meta = _rerank_scored_chunks(query, scored, top_k=top_k, field_type=field_type)
     top_chunks = [chunk for _, chunk in scored[:top_k]]
     selected_ids = {c.chunk_id for c in top_chunks}
 
     if include_neighbor_window:
-        result = _add_neighbor_window(selected_ids, all_chunks)
+        result = _add_neighbor_window(
+            selected_ids,
+            all_chunks,
+            selected_order=[c.chunk_id for c in top_chunks],
+            max_neighbors=max_neighbor_chunks,
+        )
     else:
         result = sorted(top_chunks, key=lambda c: (c.page_number, c.reading_order))
 
@@ -769,7 +969,7 @@ def prepare_retrieval_index(
     if include_tables:
         allowed_types.add("table_region")
 
-    candidate_chunks = [chunk for chunk in all_chunks if chunk.chunk_type in allowed_types]
+    candidate_chunks = [chunk for chunk in all_chunks if chunk.chunk_type in allowed_types and not _is_bare_section_stub(chunk)]
     if not candidate_chunks:
         candidate_chunks = all_chunks
 
@@ -792,6 +992,7 @@ def retrieve(
     include_captions: bool = True,
     include_tables: bool = True,
     include_neighbor_window: bool = True,
+    max_neighbor_chunks: int = 4,
     retrieval_mode: str = "lexical",
 ) -> list[RetrievalChunk]:
     """Retrieve top-k relevant chunks from a ParsedDocument dict."""
@@ -802,6 +1003,7 @@ def retrieve(
         include_captions=include_captions,
         include_tables=include_tables,
         include_neighbor_window=include_neighbor_window,
+        max_neighbor_chunks=max_neighbor_chunks,
         retrieval_mode=retrieval_mode,
     )
     return chunks
@@ -815,8 +1017,16 @@ def get_retrieval_dir(run_dir: pathlib.Path) -> pathlib.Path:
     return run_dir / "retrieval"
 
 
-def get_retrieval_artifact_path(run_dir: pathlib.Path, pdf_id: str, column_name: str) -> pathlib.Path:
+def get_retrieval_artifact_path(
+    run_dir: pathlib.Path,
+    pdf_id: str,
+    column_name: str,
+    row_id: Optional[str] = None,
+) -> pathlib.Path:
     safe_col = _safe_filename(column_name)
+    if row_id:
+        safe_row = _safe_filename(row_id, max_len=24)
+        return get_retrieval_dir(run_dir) / pdf_id / f"{safe_col}__{safe_row}.json"
     return get_retrieval_dir(run_dir) / pdf_id / f"{safe_col}.json"
 
 
@@ -918,9 +1128,11 @@ def load_prepared_retrieval_index(
 def persist_retrieval_result(
     run_dir: pathlib.Path,
     result: RetrievalResult,
+    *,
+    row_id: Optional[str] = None,
 ) -> pathlib.Path:
     """Persist a retrieval result as JSON for inspection (T048)."""
-    path = get_retrieval_artifact_path(run_dir, result.pdf_id, result.column_name)
+    path = get_retrieval_artifact_path(run_dir, result.pdf_id, result.column_name, row_id=row_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     write_json(path, result.model_dump())
     return path
@@ -950,14 +1162,22 @@ def run_retrieval_for_cell(
     doc_dict: dict,
     run_dir: pathlib.Path,
     top_k: int = 6,
+    max_neighbor_chunks: int = 4,
     mode: str = "baseline",
     rescue_reason: Optional[str] = None,
     retrieval_mode: str = "lexical",
     retrieval_cache: dict[tuple[str, str, bool, bool], RetrievalPreparedIndex] | None = None,
     cache_key: str | None = None,
+    row_scope_context: Optional[dict[str, str]] = None,
+    row_id: Optional[str] = None,
+    field_type: Optional[str] = None,
 ) -> RetrievalResult:
     """Build and persist retrieval result for one (pdf, column) pair."""
-    query, policy = _build_retrieval_query_with_policy(column_name, column_description)
+    query, policy = _build_retrieval_query_with_policy(
+        column_name,
+        column_description,
+        row_scope_context=row_scope_context,
+    )
     prepared_index: RetrievalPreparedIndex | None = None
     include_captions = True
     include_tables = True
@@ -1032,9 +1252,11 @@ def run_retrieval_for_cell(
         include_captions=include_captions,
         include_tables=include_tables,
         include_neighbor_window=include_neighbor_window,
+        max_neighbor_chunks=max_neighbor_chunks,
         retrieval_mode=retrieval_mode,
         prepared_index=prepared_index,
         used_cached_index=used_cached_index,
+        field_type=field_type,
     )
     stats = stats.model_copy(
         update={
@@ -1059,6 +1281,7 @@ def run_retrieval_for_cell(
             "include_captions": include_captions,
             "include_tables": include_tables,
             "include_neighbor_window": include_neighbor_window,
+            "max_neighbor_chunks": max_neighbor_chunks,
             "top_k": top_k,
             "typed_scoring_context": CANONICAL_TYPED_SCORING_CONTEXT,
             "rerank_profile": CANONICAL_RERANK_PROFILE,
@@ -1078,5 +1301,5 @@ def run_retrieval_for_cell(
         rescue_reason=rescue_reason,
         retrieved_at=datetime.now(timezone.utc).isoformat(),
     )
-    persist_retrieval_result(run_dir, result)
+    persist_retrieval_result(run_dir, result, row_id=row_id if row_scope_context else None)
     return result

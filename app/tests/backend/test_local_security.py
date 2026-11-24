@@ -103,3 +103,27 @@ def test_identical_run_ids_and_metadata_output_redirects_are_scoped(secured,tmp_
             assert row['output_dir']==str(root)
             assert c.get('/api/runs/'+row['run_handle']).json()['label']==root.name
         assert c.get('/api/runs/'+listings[0]['run_handle'],params={'root_handle':roots[1][1]}).status_code==403
+
+
+def test_exception_handlers_narrow_policy_errors_and_sanitize_missing_paths(secured):
+    from backend.app._security import SecurityPolicyError
+
+    app, token = secured
+
+    @app.get('/api/_test-policy-error')
+    async def _policy_err():
+        raise SecurityPolicyError('explicit policy rejection')
+
+    @app.get('/api/_test-missing-file')
+    async def _missing_file():
+        raise FileNotFoundError('/secret/host/path/missing.pdf')
+
+    with client(app) as c:
+        c.headers['Authorization'] = 'Bearer ' + token
+        policy_resp = c.get('/api/_test-policy-error')
+        assert policy_resp.status_code == 422
+        assert policy_resp.json()['detail'] == 'explicit policy rejection'
+
+        missing_resp = c.get('/api/_test-missing-file')
+        assert missing_resp.status_code == 422
+        assert '/secret/host/path' not in missing_resp.text

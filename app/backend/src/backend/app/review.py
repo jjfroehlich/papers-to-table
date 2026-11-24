@@ -1109,11 +1109,20 @@ def get_pdf_asset_path(run_dir: pathlib.Path, pdf_id: str) -> Optional[pathlib.P
 
 
 def get_page_image_path(run_dir: pathlib.Path, pdf_id: str, page: int) -> Optional[pathlib.Path]:
-    """Return the path to a rendered page image if it was stored during parsing."""
+    """Return the path to a rendered page image, rendering on demand if needed."""
+    if page < 1:
+        return None
     img_path = get_parsed_dir(run_dir, pdf_id) / "pages" / f"page_{page:04d}.png"
     img_path = contained(run_dir, img_path.relative_to(run_dir).as_posix())
     if img_path.exists():
         return img_path
+    pdf_path = get_pdf_asset_path(run_dir, pdf_id)
+    if pdf_path is not None and pdf_path.exists():
+        from .parsing import ensure_page_artifact
+
+        rendered = ensure_page_artifact(run_dir, str(pdf_path), pdf_id, page)
+        if rendered is not None and rendered.exists():
+            return rendered
     return None
 
 
@@ -1122,7 +1131,20 @@ def get_figure_crop_path(
 ) -> Optional[pathlib.Path]:
     """Return the path to a figure crop image if available."""
     safe_id(figure_id)
-    figures_dir = get_parsed_dir(run_dir, pdf_id) / "figures"
+    parsed_dir = get_parsed_dir(run_dir, pdf_id)
+    parsed_doc_path = parsed_dir / "parsed_document.json"
+    if parsed_doc_path.exists():
+        try:
+            parsed_doc = json.loads(parsed_doc_path.read_text(encoding="utf-8"))
+            for fig in parsed_doc.get("figures", []):
+                if fig.get("figure_id") == figure_id and fig.get("crop_path"):
+                    rel_crop = pathlib.PureWindowsPath(str(fig["crop_path"])).as_posix()
+                    candidate = contained(run_dir, rel_crop)
+                    if candidate.exists():
+                        return candidate
+        except (OSError, ValueError, TypeError):
+            pass
+    figures_dir = parsed_dir / "figures"
     for candidate in [
         figures_dir / f"{figure_id}.png",
         figures_dir / f"{figure_id}.jpg",

@@ -27,6 +27,8 @@ def test_central_cli_help_commands_exit_successfully():
         [sys.executable, "scripts/papers_to_table.py", "preflight", "--help"],
         [sys.executable, "scripts/papers_to_table.py", "headless", "--help"],
         [sys.executable, "scripts/papers_to_table.py", "optimizer", "compare-models", "--help"],
+        [sys.executable, "scripts/papers_to_table.py", "optimizer", "dev-check", "--help"],
+        [sys.executable, "scripts/papers_to_table.py", "optimizer", "diff", "--help"],
         [sys.executable, "scripts/papers_to_table.py", "optimizer", "full-benchmark", "--help"],
         [sys.executable, "scripts/papers_to_table.py", "docs", "serve", "--help"],
         [sys.executable, "scripts/papers_to_table.py", "docs", "build", "--help"],
@@ -164,3 +166,35 @@ def test_review_backend_timeout_does_not_start_frontend(monkeypatch):
     assert cli.cmd_review(args) == 2
     assert len(calls) == 2
     assert calls[-1] == "terminated"
+
+
+def test_dev_check_filter_uses_dev_fast_suite_and_blocks_holdout_by_default():
+    import pytest
+
+    cli = _load_cli_module()
+    source_config = REPO_ROOT / "tools" / "optimizer" / "configs" / "benchmark_suites.json"
+    config = json.loads(source_config.read_text(encoding="utf-8"))
+
+    materialized = cli._filter_compare_config_for_dev_check(
+        config,
+        model_id="qwen/qwen3.8-27b",
+        suite_id="dev_fast_suite",
+    )
+    assert materialized["compare"]["suite_id"] == "dev_fast_suite"
+    assert materialized["baseline_candidate"]["text_model_id"] == "qwen/qwen3.8-27b"
+    assert materialized["replicates"]["count"] == 1
+
+    with pytest.raises(ValueError, match="locked holdout split"):
+        cli._filter_compare_config_for_dev_check(
+            config,
+            model_id="qwen/qwen3.8-27b",
+            suite_id="holdout_suite",
+        )
+
+    single = cli._filter_compare_config_for_dev_check(
+        config,
+        model_id="google/gemma-4-26b-a4b",
+        benchmark_id="bench_genome_editing",
+    )
+    assert single["compare"]["suite_id"] == "dev_check"
+    assert single["benchmark_suites"]["dev_check"]["benchmark_ids"] == ["genome_editing_tools_det"]

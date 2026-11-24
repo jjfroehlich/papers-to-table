@@ -28,16 +28,20 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(LocalSecurity, token=token, origins=origins, authority=authority)
     from fastapi.responses import JSONResponse
-    from .._security import ResourceLimitExceeded
+    from .._security import ResourceLimitExceeded, SecurityPolicyError
     @app.exception_handler(ResourceLimitExceeded)
     async def limit_error(request, exc):
-        return JSONResponse({'detail':exc.detail}, status_code=413)
+        return JSONResponse({'detail': exc.detail}, status_code=413)
     @app.exception_handler(FileNotFoundError)
     async def missing_input(request, exc):
-        return JSONResponse({"detail":str(exc)}, status_code=422)
-    @app.exception_handler(ValueError)
+        from pathlib import Path
+        raw = getattr(exc, "filename", None) or (exc.args[0] if exc.args else "")
+        leaf = Path(str(raw)).name if raw else ""
+        detail = f"Required input or artifact was not found: {leaf}" if leaf else "Required input or artifact file was not found"
+        return JSONResponse({"detail": detail}, status_code=422)
+    @app.exception_handler(SecurityPolicyError)
     async def policy_error(request, exc):
-        return JSONResponse({'detail':str(exc)}, status_code=422)
+        return JSONResponse({'detail': str(exc)}, status_code=422)
     app.state.authority = authority
     configure_run_executor(LocalAsyncRunExecutor(pipeline_runner=run_pipeline))
     app.state.app_settings = settings

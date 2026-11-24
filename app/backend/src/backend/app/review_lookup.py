@@ -86,13 +86,24 @@ def build_review_lookup_from_dataframe(
             match_outcome = match_outcome.value
         match_outcome = str(match_outcome) if match_outcome is not None else 'unknown'
 
-        row_id = rows_by_index.get(str(matched_row_index)) if matched_row_index is not None else None
+        matched_row_indices_raw = _read_match_field(match_result, 'matched_row_indices') or []
+        matched_row_indices = [int(idx) for idx in matched_row_indices_raw if idx is not None]
+        if not matched_row_indices and matched_row_index is not None:
+            matched_row_indices = [int(matched_row_index)]
+        row_ids = [
+            rows_by_index[str(idx)]
+            for idx in matched_row_indices
+            if str(idx) in rows_by_index
+        ]
+        row_id = rows_by_index.get(str(matched_row_index)) if matched_row_index is not None else (row_ids[0] if row_ids else None)
         row_context = rows_by_id.get(row_id) if row_id else None
         papers_by_pdf_id[str(pdf_id)] = {
             'pdf_id': str(pdf_id),
             'match_outcome': match_outcome,
             'matched_row_index': matched_row_index,
+            'matched_row_indices': matched_row_indices,
             'row_id': row_id,
+            'row_ids': row_ids,
             'paper_title': row_context.get('title') if row_context else None,
             'paper_authors': row_context.get('authors') if row_context else None,
             'paper_year': row_context.get('year') if row_context else None,

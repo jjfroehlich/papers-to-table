@@ -10,6 +10,7 @@ Thumbs.db
 .env.*
 !.env.example
 *.local
+app/config.json
 
 # Virtual environments
 .venv/
@@ -70,6 +71,7 @@ tools/eval/out/
 
 # Playwright runtime
 .playwright-runtime/
+.playwright-cli/
 
 # Built documentation pages
 **/.site/

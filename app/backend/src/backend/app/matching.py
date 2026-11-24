@@ -17,9 +17,10 @@ import unicodedata
 from collections import Counter
 from datetime import datetime, timezone
 from typing import Optional
+from urllib.parse import unquote
 
 import pandas as pd
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .artifacts import write_json
 from .metadata import extract_matching_metadata, extract_matching_metadata_debug
@@ -50,6 +51,7 @@ class MatchResult(BaseModel):
     pdf_path: str
     outcome: MatchOutcome
     matched_row_index: Optional[int] = None
+    matched_row_indices: list[int] = Field(default_factory=list)
     matched_row_title: Optional[str] = None
     score: float
     runner_up_score: float
@@ -155,15 +157,17 @@ def _author_overlap(paper_authors: list[str], row_authors_str: str) -> float:
 
 
 def _normalize_doi(value: str) -> str:
-    text = value.strip().lower()
+    text = unquote(value.strip()).lower()
     text = re.sub(r"^https?://(dx\.)?doi\.org/", "", text)
     text = re.sub(r"^doi:\s*", "", text)
     match = _DOI_PATTERN.search(text)
     if match:
         text = match.group(1)
     text = text.rstrip(".,;:)]}>")
-    if text.startswith("10.1101/"):
-        text = re.sub(r"v\d+$", "", text)
+    # Strip trailing preprint/repository version suffixes (e.g. v1, .v2, /v3)
+    text = re.sub(r"(?:[./])?v\d+$", "", text)
+    # Strip standard Crossref component suffixes (e.g. .001, .g001, .s001, .t001)
+    text = re.sub(r"\.(?:[gst]\d{3}|0\d{2})$", "", text)
     return text
 
 
@@ -174,7 +178,10 @@ def _extract_row_doi(row: dict) -> Optional[str]:
             return value
     for key in ("Link", "URL", "Url", "url"):
         value = str(row.get(key, "") or "").strip()
-        match = _DOI_PATTERN.search(value)
+        if not value:
+            continue
+        decoded = unquote(value)
+        match = _DOI_PATTERN.search(decoded)
         if match:
             return match.group(1)
     return None
@@ -407,6 +414,7 @@ def assign_match_outcome(
     metadata_field_diagnostics: Optional[dict[str, object]] = None,
     front_matter_diagnostics: Optional[dict[str, object]] = None,
     missing_metadata_fields: Optional[list[str]] = None,
+    scope_columns: Optional[list[str]] = None,
 ) -> MatchResult:
     """Assign a match outcome for one PDF (T035, T036).
 
@@ -486,6 +494,57 @@ def assign_match_outcome(
             threshold_reasoning=threshold_reasoning,
         )
 
+    # --- Multi-row scoped match: same paper disambiguated by row-scoping columns ---
+    if scope_columns:
+        sibling_indices: list[int] = [top_idx]
+        non_sibling_runner_up: Optional[RowMatchScoreBreakdown] = None
+        for cand in scored_rows[1:]:
+            if cand.final_score >= _MATCH_THRESHOLD and (top_score - cand.final_score) < ambiguity_threshold:
+                cand_row = df.iloc[cand.row_index].to_dict() if cand.row_index < len(df) else {}
+                if _are_rows_scoped_siblings(top_row, cand_row, scope_columns):
+                    sibling_indices.append(cand.row_index)
+                    continue
+            if non_sibling_runner_up is None:
+                non_sibling_runner_up = cand
+        if len(sibling_indices) > 1:
+            ns_score = non_sibling_runner_up.final_score if non_sibling_runner_up is not None else 0.0
+            ns_idx = non_sibling_runner_up.row_index if non_sibling_runner_up is not None else None
+            ns_gap = (top_score - ns_score) if non_sibling_runner_up is not None else None
+            if ns_gap is None or ns_gap >= ambiguity_threshold:
+                sorted_siblings = sorted(dict.fromkeys(sibling_indices))
+                primary_idx = sorted_siblings[0]
+                primary_title = str(df.iloc[primary_idx].to_dict().get("Title", "") or "") if primary_idx < len(df) else top_row_title
+                return MatchResult(
+                    pdf_id=pdf_id,
+                    pdf_path=pdf_path,
+                    outcome=MatchOutcome.matched,
+                    score=top_score,
+                    runner_up_score=ns_score,
+                    runner_up_row_index=ns_idx,
+                    matched_row_index=primary_idx,
+                    matched_row_indices=sorted_siblings,
+                    matched_row_title=primary_title,
+                    reasoning=(
+                        f"Multi-row scoped match: score {top_score:.3f}; matched {len(sorted_siblings)} "
+                        f"scoped rows {sorted_siblings} for paper '{primary_title[:60]}' "
+                        f"(disambiguated by {', '.join(scope_columns)})."
+                    ),
+                    blocked=False,
+                    blocked_reason=None,
+                    matched_at=now,
+                    extracted_metadata=extracted_metadata or {},
+                    metadata_field_diagnostics=metadata_field_diagnostics or {},
+                    front_matter_diagnostics=front_matter_diagnostics or {},
+                    missing_metadata_fields=missing_metadata_fields or [],
+                    top_candidates=top_candidates,
+                    threshold_reasoning={
+                        **threshold_reasoning,
+                        "scoped_sibling_rows": sorted_siblings,
+                        "non_sibling_runner_up_score": ns_score,
+                        "non_sibling_score_gap": round(ns_gap, 6) if ns_gap is not None else None,
+                    },
+                )
+
     # --- Ambiguous: runner-up too close ---
     gap = top_score - runner_up_score
     if gap is not None and gap < ambiguity_threshold:
@@ -535,6 +594,7 @@ def assign_match_outcome(
                 runner_up_score=runner_up_score,
                 runner_up_row_index=runner_up_idx,
                 matched_row_index=top_idx,
+                matched_row_indices=[top_idx],
                 matched_row_title=top_row_title,
                 reasoning=(
                     f"Top score {top_score:.3f}; runner-up row {runner_up_idx} is a near-duplicate "
@@ -561,6 +621,7 @@ def assign_match_outcome(
         runner_up_score=runner_up_score,
         runner_up_row_index=runner_up_idx,
         matched_row_index=top_idx,
+        matched_row_indices=[top_idx],
         matched_row_title=top_row_title,
         reasoning=(
             f"Clear match: score {top_score:.3f} vs runner-up {runner_up_score:.3f} "
@@ -595,6 +656,28 @@ def _are_rows_near_duplicate(row_a: dict, row_b: dict) -> bool:
     return title_sim >= 0.85 and year_match
 
 
+def _rows_have_distinct_scope(row_a: dict, row_b: dict, scope_columns: list[str]) -> bool:
+    """Return True if two rows have distinct non-empty values in at least one scoping column."""
+    for col in scope_columns:
+        val_a = _norm(str(row_a.get(col, "") or ""))
+        val_b = _norm(str(row_b.get(col, "") or ""))
+        if val_a and val_b and val_a != val_b:
+            return True
+    return False
+
+
+def _are_rows_scoped_siblings(row_a: dict, row_b: dict, scope_columns: list[str]) -> bool:
+    """Return True if two rows describe the same paper with distinct row-scoping values."""
+    if not row_a or not row_b or not scope_columns:
+        return False
+    doi_a = _extract_row_doi(row_a)
+    doi_b = _extract_row_doi(row_b)
+    same_doi = bool(doi_a and doi_b and _doi_match_score(doi_a, doi_b) >= 1.0)
+    if not (same_doi or _are_rows_near_duplicate(row_a, row_b)):
+        return False
+    return _rows_have_distinct_scope(row_a, row_b, scope_columns)
+
+
 # ---------------------------------------------------------------------------
 # Duplicate-row conflict detection (T037)
 # ---------------------------------------------------------------------------
@@ -613,8 +696,12 @@ def detect_duplicate_row_conflicts(
     # Build map from row_index -> list of matched PDFs
     row_to_pdfs: dict[int, list[int]] = {}
     for i, r in enumerate(results):
-        if r.outcome == MatchOutcome.matched and r.matched_row_index is not None:
-            row_to_pdfs.setdefault(r.matched_row_index, []).append(i)
+        if r.outcome == MatchOutcome.matched:
+            claimed_rows = r.matched_row_indices or (
+                [r.matched_row_index] if r.matched_row_index is not None else []
+            )
+            for row_idx in claimed_rows:
+                row_to_pdfs.setdefault(row_idx, []).append(i)
 
     # Find conflicting rows (more than one PDF claims the same row)
     conflicting_rows: set[int] = {
@@ -628,27 +715,33 @@ def detect_duplicate_row_conflicts(
 
     updated = list(results)
     for i, result in enumerate(updated):
-        if (
-            result.outcome == MatchOutcome.matched
-            and result.matched_row_index in conflicting_rows
-        ):
-            conflicting_pdf_count = len(row_to_pdfs[result.matched_row_index])
-            conflict_pdf_ids = [
-                updated[pdf_idx].pdf_id
-                for pdf_idx in row_to_pdfs[result.matched_row_index]
-            ]
+        if result.outcome == MatchOutcome.matched:
+            claimed_rows = result.matched_row_indices or (
+                [result.matched_row_index] if result.matched_row_index is not None else []
+            )
+            result_conflicts = [row_idx for row_idx in claimed_rows if row_idx in conflicting_rows]
+            if not result_conflicts:
+                continue
+            primary_conflict = result_conflicts[0]
+            conflicting_pdf_indices: list[int] = []
+            for row_idx in result_conflicts:
+                for pdf_idx in row_to_pdfs[row_idx]:
+                    if pdf_idx not in conflicting_pdf_indices:
+                        conflicting_pdf_indices.append(pdf_idx)
+            conflicting_pdf_count = len(conflicting_pdf_indices)
+            conflict_pdf_ids = [updated[pdf_idx].pdf_id for pdf_idx in conflicting_pdf_indices]
             updated[i] = result.model_copy(update={
                 "outcome": MatchOutcome.duplicate_row_conflict,
                 "blocked": True,
                 "conflict_pdf_ids": conflict_pdf_ids,
-                "conflict_row_indices": [result.matched_row_index],
+                "conflict_row_indices": result_conflicts,
                 "blocked_reason": (
                     f"duplicate_row_conflict: {conflicting_pdf_count} PDFs "
-                    f"all matched to row {result.matched_row_index} "
+                    f"all matched to row {primary_conflict} "
                     f"('{str(result.matched_row_title or '')[:50]}')"
                 ),
                 "reasoning": result.reasoning + (
-                    f" [CONFLICT: row {result.matched_row_index} was claimed by PDFs "
+                    f" [CONFLICT: row {primary_conflict} was claimed by PDFs "
                     f"{', '.join(conflict_pdf_ids)}; extraction blocked for all]"
                 ),
             })
@@ -664,6 +757,7 @@ def run_matching(
     pdf_docs: list[dict],
     df: pd.DataFrame,
     ambiguity_threshold: float = _AMBIGUITY_GAP_MIN,
+    scope_columns: Optional[list[str]] = None,
 ) -> list[MatchResult]:
     """Run the full matching pipeline for all PDFs in a run.
 
@@ -704,6 +798,7 @@ def run_matching(
             },
             front_matter_diagnostics=metadata_debug.front_matter_diagnostics,
             missing_metadata_fields=metadata_debug.missing_fields,
+            scope_columns=scope_columns,
         )
         results.append(result)
 
