@@ -2,11 +2,9 @@
 
 ## Active Backlog
 
-### Capability & Extraction Quality Bets (Workstream 3 — Priority 2)
-- [ ] **Batch 4b-1 (CPU Prep Done; GPU Eval Pending — Table-Aware & Hierarchical Section Retrieval Units):** Header-bound 8-row subtable chunking + 2-level hierarchical section propagation implemented in `retrieval.py` (`+1.35 pp` DEV offline recall@12, `+5.7 pp` on `multi_experiment_claims`, `0` regressions); next: evaluate on `dev_check_suite`.
-- [ ] **Batch 4b-2 (CPU Prep Done; GPU Eval Pending — Guarded Vision Acceptance & Per-Figure Caching):** Per-run `(pdf_id, figure_id, image_source, column_name, column_description)` vision cache + `apply_concise_value_guard` on empty-text figure rescue implemented in `extraction/figures.py` & `pipeline.py`; next: evaluate on `dev_check_suite`.
-- [ ] **Batch 4b-3 (CPU Prep Done; GPU Eval Pending — Closed-World-Safe Capped Uncertainty Recovery, C3):** Excluded verbatim-anchored `inferred_strong` proposals from `should_run_recall_rescue()`, added `retrieval.recall_rescue_max_cells_per_paper=2` cap + deeper `top_k=18` prepared-index rescue in `extraction/figures.py`, `pipeline.py`, and `orchestrator.py`; next: evaluate on `dev_check_suite`.
-- [ ] **Batch 4b-4 (Conditional — Verifier-Gated Paper Candidate Memory, B1b, & Final Blind Holdout):** If cross-section `L3`/`L4b` gaps remain after 4b-1..3, audit offline candidate hit rate on CPU before testing verifier-gated selection; then run the single locked blind evaluation on **`holdout_suite` (`273` cells)**.
+### Post-Holdout Infrastructure & Optional Quality Follow-Ups
+- [ ] **Windows `MAX_PATH` `.parser-*` staging & `render_pixels` ergonomics:** Shorten parser staging paths or document short optimizer output dirs for long PDF filenames on Windows, and decide whether `render_pixels` default (`32 MP`) should stay strict (with operator override docs) for `33–34 MP` wide-page PDFs (`PMC7220380`, `PMC9246368`).
+- [ ] **Optional Release Baseline Run (`google/gemma-4-e4b` + clean `qwen/qwen3.8-27b` `dev_suite`):** Run `google/gemma-4-e4b` on `full_suite` (and optional external commercial/local agents) when ready to generate final 9-dataset release docs plots via `paper-optimizer docs-plots`.
 
 ### Showcases, Platform Verification & Tooling (Workstream 4)
 - [ ] Build 1–2 end-to-end "Reproduce & Extend a Published Meta-Analysis" showcases from canonical corpora, paired with accurate browser screenshots and an optional screengrab walkthrough video of the real React review UI.
@@ -18,6 +16,12 @@
 - [ ] None currently recorded.
 
 ## Recently Verified
+
+- [x] 2026-11-25 Batch 4b GPU Ablations (`dev_check_suite`) & Blind Holdout Validation (`holdout_suite`):
+  - **Job 1 (`main`: Batch 4b-1 + 4b-2 + CPU-1 + CPU-2 on `dev_check_suite`, `qwen/qwen3.8-27b`):** **Kept** — paired score jumped **`0.8400 -> 0.8738` (`+3.38 pp`, `+13` wins / `-2` losses, `p=0.0074`)**; `multi_experiment_claims` jumped **`0.7000 -> 0.8333` (`+13.33 pp`, `8` wins / `0` losses)**, `covid19` `0.9143 -> 0.9429`, `materials` `0.8700 -> 0.8800`, `evidence_grounding_precision` `0.9507 -> 0.9583`, `not_found_f1` `0.7258 -> 0.7853`, `0` JSON errors.
+  - **Job 2 (Batch 4b-3 single-variable `recall_rescue_enabled=True` ablation):** **Rejected as default** (`+1` win / `-1` loss, `p=1.0000`, `false_answer_rate_on_not_found` rose `+3.9 pp`, `evidence_grounding_precision` dropped `0.9583 -> 0.9470`); kept `recall_rescue_enabled=False`.
+  - **Job 3 (Single Blind `holdout_suite`, `273` cells across 4 unseen domains, `qwen/qwen3.8-27b` + 2-judge `L4b`):** Scored **`0.8270`** overall (`electrochemical_energy_storage` **`0.8523`**, `spatial_transcriptomics` **`0.8667`**, `single_cell_transcriptomics` **`0.8889`**, `road_ecology_crossings` **`0.7333`**, `ev_qual` `0.933–1.000`, `0` JSON errors).
+  - **Job 4 (`google/gemma-4-26b-a4b` on `full_suite`, `70 min`):** Scored `7/9` benchmarks (`0.7479` mean; `2` launch failures); on `151` paired holdout cells `qwen/qwen3.8-27b` led by **`+13.25 pp`** (`0.8587` vs. `0.7263`, `p=0.0001`).
 
 - [x] 2026-11-24 Auto-Optimization Readiness, Experiment Caveats & Docs Alignment (CPU):
   - **Fast High-Headroom Suite & Modernized `dev-check`:** Added `dev_fast_suite` (`115` deterministic high-headroom cells: `multi_experiment_claims` + `massively_parallel_reporter_assays_det`, `0` judge calls), promoted `benchmark_suites.json` `baseline_candidate` to `qwen/qwen3.8-27b` (`min_improvement: 0.01`), and modernized `scripts/papers_to_table.py optimizer dev-check` to materialize from `benchmark_suites.json` with default `--model qwen/qwen3.8-27b`, `--suite dev_fast_suite`, optional `--benchmark-id` override, and default holdout protection (`--allow-holdout` required for holdout).

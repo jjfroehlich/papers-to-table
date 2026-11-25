@@ -14,24 +14,14 @@ This file is the current technical direction and near-term roadmap. It is not a 
 
 ## Near-Term Roadmap
 
-### Workstream 1 — High-Leverage Extraction Quality Bets & Blind Holdout Gate (Priority 0 — Batch 4b, GPU)
-- **Batch 4b-1 + 4b-2 + CPU-1 + CPU-2 (CPU Landed; GPU Eval Next on `dev_check_suite`, `345` det cells):**
-  - Benchmark current `main` (header-bound 8-row Markdown subtable chunking + 2-level hierarchical section breadcrumbs in `retrieval.py`, per-figure vision cache + concise value guard on empty-text figure rescue, domain-agnostic derived-calculation prompt grounding targeting `19/55` missed `DEV` cells, and lazy on-demand page rendering) with `qwen/qwen3.8-27b` against the `0.8338` Batch 3b-2 baseline using `paper-optimizer diff`.
-- **Batch 4b-3 (Single-Variable GPU Ablation — Closed-World-Safe Capped Uncertainty Recovery, C3):**
-  - Evaluate `retrieval.recall_rescue_enabled=True` (`recall_rescue_max_cells_per_paper=2`, `top_k=18`, skipping verbatim-anchored `inferred_strong` cells) on `dev_check_suite`; adopt as default only if `recovered_correct > recovered_wrong + false_fills_on_not_found` and `not_found_f1` holds.
-- **Batch 4b-4 (Conditional — Verifier-Gated Paper Candidate Memory, B1b):**
-  - Pursue only if cross-section `L3`/`L4b` misses remain after 4b-1..3; measure offline candidate hit rate on CPU first and expose mined candidates strictly to selector/verifier logic rather than every first-pass prompt.
-- **Final Blind Holdout Gate:**
-  - Run the locked winning configuration **once** on strictly disjoint **`holdout_suite` (`273` cells across 4 unseen domains)** (`road_ecology_crossings`, `electrochemical_energy_storage`, `spatial_transcriptomics`, `single_cell_transcriptomics`) with 2-distinct-judge consensus on `L4b` checklists.
-
-### Workstream 2 — Flagship Showcases, Release Plots & Platform Verification (Priority 1 — CPU / Release)
-- **Programmatic Release Figures (`paper-optimizer docs-plots`):** once Batch 4b + blind holdout (+ optional external commercial/local-agent runs) complete, generate the final docs/README PNG+SVG figures programmatically without manual Illustrator post-processing.
+### Workstream 1 — Release Plots, Flagship Showcases & Platform Verification (Priority 0 — CPU / Release)
+- **Programmatic Release Figures (`paper-optimizer docs-plots`):** Batch 4b (`0.8738` paired `DEV`, `+3.38 pp`, `p=0.0074`), blind `holdout_suite` (`0.8270` on `qwen/qwen3.8-27b`, `+13.25 pp` over `google/gemma-4-26b-a4b`), and `recall_rescue_enabled=False` are now verified. Complete any remaining release-chart baselines (`google/gemma-4-e4b` + optional external commercial/local agents), then generate the final docs/README PNG+SVG figures programmatically without manual Illustrator post-processing.
 - **End-to-End Showcases & Accurate UI Visuals:** reuse canonical corpora for 1–2 "Reproduce & Extend a Published Meta-Analysis" showcases (e.g., COVID-19 CT cohorts, road-ecology wildlife crossings, or mechanical alloys) paired with refreshed browser screenshots (and an optional future screengrab video) of the real React review UI.
-- **Cross-Platform Verification:** run the manually dispatched macOS native security workflow and validate Linux browser/Docling/OCR integration.
+- **Cross-Platform & Infrastructure Polish:** run the manually dispatched macOS native security workflow, validate Linux browser/Docling/OCR integration, and address Windows `MAX_PATH` `.parser-*` staging / `32 MP` `render_pixels` operator guidance observed during live runs.
 
-### Workstream 3 — Iterative & Auto-Optimization Loop Readiness (Priority 2 — Post-Baseline)
+### Workstream 2 — Iterative & Auto-Optimization Loop Readiness (Priority 1 — Post-Release)
 - Use the deterministic 3-stage funnel (`CPU unit + offline recall@12` -> `dev_fast_suite` [`115` high-headroom det cells, ~20 min] -> `dev_check_suite` [`345` det cells, ~65–70 min] -> `holdout_suite` locked until release) with `python scripts/papers_to_table.py optimizer diff` paired cell-flip + guardrail gating (`wins - losses`, `evidence_grounding_precision`, `not_found_f1`, `false_answer_rate_on_not_found`).
-- Re-evaluate selected pre-November-2026 confounded ideas (`D3` visual-column override, `E2` scoped max/best prompt guidance, evidence-grounded candidate selection/normalization) only when residual `DEV` error counts justify them, while preserving structural rejections (`A3` line-splitting, `B1` blind prompt injection, authoritative batching).
+- Re-evaluate selected pre-November-2026 confounded ideas (`D3` visual-column override, `E2` scoped max/best prompt guidance, evidence-grounded candidate selection/normalization) or conditional `B1b` candidate memory only when residual `DEV` error counts justify them, while preserving structural rejections (`A3` line-splitting, `B1` blind prompt injection, authoritative batching).
 
 ## Deferred / Not Now
 

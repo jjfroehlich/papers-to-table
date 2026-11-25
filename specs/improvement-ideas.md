@@ -48,13 +48,13 @@ Use the same eight-row table for every active idea. Fold implementation notes, g
 
 ## Current Priorities
 
-1. **Benchmark the landed Batch 4b + CPU-1 extraction improvements on `dev_check_suite` (`345` det cells) and `dev_suite` (`355` cells) with `qwen/qwen3.8-27b`:**
-   - **Batch 4b-1 + CPU-1 (already on `main`)**: 8-row header-bound Markdown subtable chunking + 2-level hierarchical section-context propagation (`retrieval.py`, verified `+5.7 pp` offline gold recall@12 on `multi_experiment_claims`) + derived-calculation grounding rules (`text_extraction/system.md`, targeting the `19/55` missed `DEV` ratio/count/percentage abstentions).
-   - **Batch 4b-2 (already on `main`)**: per-run `(pdf_id, figure_id, image_source, column_name, column_description)` vision cache + `apply_concise_value_guard` on empty-text figure rescue.
-   - **Batch 4b-3 (config-gated, `recall_rescue_enabled=False` until live GPU proof)**: closed-world-safe capped uncertainty recovery (`<=2` cells/paper, `top_k=18`, excluding verbatim-anchored `inferred_strong` proposals).
-2. **Keep `holdout_suite` (`273` cells across 4 unseen domains) strictly locked** until all `DEV` ablations complete, then run one blind validation pass.
-3. **Evaluate conditional Batch 4b-4 / follow-up bets** only if residual `DEV` error counts after Batch 4b-1..3 show a concrete cross-section, lexical-recall, or normalization bottleneck.
-4. Preserve strict generality across research fields, publishers, and unknown schemas; never encode publisher-named or benchmark-specific shortcuts in production logic.
+1. **Batch 4b GPU Evaluation & Blind Holdout Complete (2026-11-25 — see `specs/experiment-results.md`):**
+   - **Batch 4b-1 + 4b-2 + CPU-1 + CPU-2 (`main`)**: **Kept** (`0.8400 -> 0.8738` paired `DEV`, `+3.38 pp`, `p=0.0074`, `multi_experiment_claims` `+13.33 pp`, `NOT_FOUND F1` `0.7258 -> 0.7853`).
+   - **Batch 4b-3 (`recall_rescue_enabled=True`)**: **Rejected as default** (`+1` win / `-1` loss, `FAR` rose `+3.9 pp`); kept `recall_rescue_enabled=False`.
+   - **Blind `holdout_suite` (`273` cells across 4 unseen domains)**: **`0.8270`** on `qwen/qwen3.8-27b` (`+13.25 pp` over `google/gemma-4-26b-a4b` on paired holdout, `p=0.0001`).
+2. **Next iterative / auto-optimization candidates (Priority 2 below):**
+   - Only pursue residual failure-driven bets (`Schema-Driven Per-Cell Retrieval`, `Candidate Selection And Normalization`, `Schema-Conditioned Paper Context` B1b, or confounded pre-Nov-2026 `D3`/`E2`) using the deterministic 3-stage funnel (`CPU` -> `dev_fast_suite` -> `dev_check_suite` + `optimizer diff`).
+3. Preserve strict generality across research fields, publishers, and unknown schemas; never encode publisher-named or benchmark-specific shortcuts in production logic.
 
 ## Experiment Bundles And Dependencies
 
