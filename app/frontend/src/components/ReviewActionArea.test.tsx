@@ -6,10 +6,12 @@ import type { EnrichedProposal } from '../types'
 // vi.mock factory cannot reference outer variables (hoisted)
 const mockRecordDecision = vi.fn()
 const mockBulkAccept = vi.fn()
+const mockGetProposalDetail = vi.fn()
 vi.mock('../api/client', () => ({
   api: {
     recordDecision: (...args: Parameters<typeof mockRecordDecision>) => mockRecordDecision(...args),
     bulkAccept: (...args: Parameters<typeof mockBulkAccept>) => mockBulkAccept(...args),
+    getProposalDetail: (...args: Parameters<typeof mockGetProposalDetail>) => mockGetProposalDetail(...args),
   },
 }))
 
@@ -61,6 +63,7 @@ describe('ReviewActionArea', () => {
     onPrev.mockClear()
     mockRecordDecision.mockClear()
     mockBulkAccept.mockClear()
+    mockGetProposalDetail.mockReset()
     mockRecordDecision.mockResolvedValue({ review_decision_id: 'd1' })
     mockBulkAccept.mockResolvedValue({ accepted_count: 2, decisions: [] })
   })
@@ -247,6 +250,70 @@ describe('ReviewActionArea', () => {
 
     await waitFor(() => {
       expect(screen.getByPlaceholderText(/Enter corrected value/i)).toHaveFocus()
+    })
+  })
+
+  it('uses a 5-row textarea for synthesis and narrative answer_mode fields', async () => {
+    mockGetProposalDetail.mockResolvedValueOnce({
+      column_definition: { field_type: 'text', answer_mode: 'synthesis' },
+    })
+    render(
+      <ReviewActionArea
+        proposal={mockProposal}
+        runId="r1"
+        outputDir="./runs"
+        onDecisionRecorded={onDecisionRecorded}
+        onNext={onNext}
+        onPrev={onPrev}
+        visibleProposals={[mockProposal]}
+        focusEditSignal={0}
+      />
+    )
+    fireEvent.click(screen.getByText('Edit'))
+    await waitFor(() => {
+      expect(screen.getByLabelText('Corrected value')).toHaveAttribute('rows', '5')
+    })
+  })
+
+  it('uses a 5-row textarea when edit value exceeds 100 characters and 3 rows for short concise text', async () => {
+    const longProposal = makeProposal({
+      proposal_id: 'p-long',
+      proposed_value: 'B'.repeat(120),
+    })
+    const { unmount } = render(
+      <ReviewActionArea
+        proposal={longProposal}
+        runId="r1"
+        outputDir="./runs"
+        onDecisionRecorded={onDecisionRecorded}
+        onNext={onNext}
+        onPrev={onPrev}
+        visibleProposals={[longProposal]}
+        focusEditSignal={0}
+      />
+    )
+    fireEvent.click(screen.getByText('Edit'))
+    expect(screen.getByLabelText('Corrected value')).toHaveAttribute('rows', '5')
+    unmount()
+
+    mockGetProposalDetail.mockResolvedValueOnce({
+      column_definition: { field_type: 'text', answer_mode: 'concise' },
+    })
+    render(
+      <ReviewActionArea
+        proposal={mockProposal}
+        runId="r1"
+        outputDir="./runs"
+        onDecisionRecorded={onDecisionRecorded}
+        onNext={onNext}
+        onPrev={onPrev}
+        visibleProposals={[mockProposal]}
+        focusEditSignal={0}
+      />
+    )
+    fireEvent.click(screen.getByText('Edit'))
+    await waitFor(() => {
+      expect(screen.getByLabelText('Corrected value')).toHaveAttribute('rows', '3')
     })
   })
 })

@@ -1,7 +1,7 @@
 """Supervise native parsers. No unbounded in-process fallback is allowed."""
 import multiprocessing, os, time, math
 from pathlib import Path
-from ._security import ResourceLimits, ResourceLimitExceeded, check_limit, no_links, contained, safe_id
+from ._security import ResourceLimits, ResourceLimitExceeded, check_limit, no_links, contained, safe_id, native_path
 _JOB_HANDLE = None
 
 def impose_limits(limits):
@@ -61,14 +61,14 @@ def _worker(connection, kwargs, limits):
 
 def _run_parser(kwargs, limits):
     import tempfile, shutil, signal
-    root=no_links(kwargs['run_dir']);root.mkdir(parents=True,exist_ok=True)
+    root=no_links(kwargs['run_dir']);Path(native_path(root)).mkdir(parents=True,exist_ok=True)
     # Worker writes only into its private temporary tree. Publish after success.
-    temporary=tempfile.TemporaryDirectory(prefix='.parser-',dir=root)
-    staged=Path(temporary.name)
+    temporary=tempfile.TemporaryDirectory(prefix='.p-',dir=native_path(root))
+    staged=Path(temporary.name.removeprefix('\\\\?\\'))
     original=dict(kwargs);kwargs={**kwargs,'run_dir':staged}
     context=multiprocessing.get_context('spawn');parent,child=context.Pipe(duplex=False)
     from dataclasses import replace
-    occupied=sum(p.stat().st_size for p in root.rglob('*') if no_links(p).is_file())
+    occupied=sum(p.stat().st_size for p in Path(native_path(root)).rglob('*') if no_links(p).is_file())
     check_limit(limits,'output_bytes',occupied+1)
     worker_limits=replace(limits,output_bytes=limits.output_bytes-occupied)
     process=context.Process(target=_worker,args=(child,kwargs,worker_limits));process.start();child.close()
@@ -77,7 +77,7 @@ def _run_parser(kwargs, limits):
         while not parent.poll(0.05):
             if not process.is_alive():raise RuntimeError('Parser worker exited without a result (possibly a memory limit)')
             if time.monotonic()-started>limits.worker_seconds:raise ResourceLimitExceeded('worker_seconds',time.monotonic()-started,limits.worker_seconds)
-            size=sum(p.stat().st_size for p in staged.rglob('*') if p.is_file())
+            size=sum(p.stat().st_size for p in Path(native_path(staged)).rglob('*') if p.is_file())
             check_limit(limits,'output_bytes',size)
         # Receiving a large IPC payload must remain subject to the wall clock.
         import concurrent.futures
@@ -90,7 +90,7 @@ def _run_parser(kwargs, limits):
             raise ResourceLimitExceeded('worker_seconds',time.monotonic()-started,limits.worker_seconds)
         finally:
             receiver.shutdown(wait=False)
-        check_limit(limits,'output_bytes',sum(p.stat().st_size for p in root.rglob('*') if p.is_file()))
+        check_limit(limits,'output_bytes',sum(p.stat().st_size for p in Path(native_path(root)).rglob('*') if p.is_file()))
         process.join(timeout=2)
         if status!='ok':
             if result.get('code')=='resource_limit_exceeded':raise ResourceLimitExceeded(result['limit'],result['observed'],result['maximum'])
@@ -106,13 +106,13 @@ def _run_parser(kwargs, limits):
         from .parsing import get_parsed_dir, persist_parse_artifacts
         source=get_parsed_dir(staged,original['pdf_id']);target=get_parsed_dir(root,original['pdf_id'])
         no_links(target)
-        if target.exists():raise ValueError('Existing parsed output preserved; use a new run for reparsing')
-        for path in source.rglob('*.json'):
+        if Path(native_path(target)).exists():raise ValueError('Existing parsed output preserved; use a new run for reparsing')
+        for path in Path(native_path(source)).rglob('*.json'):
             import json
             from ._security import _atomic_bytes
             _atomic_bytes(path,json.dumps(rebase(json.loads(path.read_text(encoding='utf-8')))).encode('utf-8'))
-        target.parent.mkdir(parents=True,exist_ok=True)
-        os.rename(source,target)
+        Path(native_path(target.parent)).mkdir(parents=True,exist_ok=True)
+        os.rename(native_path(source),native_path(target))
         return doc,diagnostics,rebase(paths)
     finally:
         if os.name=='posix':

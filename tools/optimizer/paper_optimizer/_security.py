@@ -312,7 +312,7 @@ class ResourceLimits:
     input_bytes: int = 2 * 1024**3
     document_pages: int = 1000
     run_pages: int = 20000
-    render_pixels: int = 32000000
+    render_pixels: int = 48000000
     document_text: int = 20000000
     document_figures: int = 5000
     table_rows: int = 100000
@@ -604,11 +604,14 @@ def _output_budget_baseline(path):
     root = no_links(root)
     if not path.is_relative_to(root):
         raise SecurityPolicyError("Write outside the active run output root")
+    native_target = native_path(path)
     total = 0
-    for item in root.rglob("*"):
+    scan_root = Path(native_path(root)) if os.name == "nt" and len(str(root)) >= 200 else root
+    for item in scan_root.rglob("*"):
         no_links(item)
-        if item.is_file() and item != path:
-            total += item.stat().st_size
+        native_item = Path(native_path(item))
+        if native_item.is_file() and native_path(item) != native_target:
+            total += native_item.stat().st_size
     return total, limits
 
 

@@ -214,6 +214,7 @@ class _CellExtractor:
         self.needs_more = False
         self.figure_hits: list[FigureReviewHit] = []
         self.figure_attempts: list[dict] = []
+        self.concise_guard_flags: list[str] = []
         self.candidate_selection_calls = 0
         self.candidate_selection_value_changed = False
         self.candidate_answers_payload: Optional[list[dict]] = None
@@ -597,6 +598,7 @@ class _CellExtractor:
                     row_scope_context=self.row_scope_context,
                     row_id=self.row_id,
                     field_type=self.field_type.value if hasattr(self.field_type, "value") else self.field_type,
+                    answer_mode=self.answer_mode.value if hasattr(self.answer_mode, "value") else self.answer_mode,
                 )
                 rescue_stats = rescue_retrieval.stats if isinstance(rescue_retrieval.stats, dict) else {}
                 self.recall_rescue_retrieval_ms += float(rescue_stats.get("total_ms", 0.0) or 0.0)
@@ -1229,10 +1231,9 @@ class _CellExtractor:
         elif guard_downgrade_weak and self.support in {"direct_evidence", "inferred_from_evidence"}:
             self.support = "weak_evidence"
 
-        if guard_warnings:
-            for flag in guard_warnings:
-                if flag not in warning_flags:
-                    warning_flags.append(flag)
+        for flag in [*self.concise_guard_flags, *(guard_warnings or [])]:
+            if flag not in warning_flags:
+                warning_flags.append(flag)
 
         if any(ev.is_figure_derived for ev in self.ranked_evidence):
             warning_flags.append("figure_derived")

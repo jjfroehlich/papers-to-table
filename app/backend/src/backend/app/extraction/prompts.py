@@ -408,16 +408,27 @@ def build_text_extraction_prompt(
     long_text_note = ""
     if effective_mode == AnswerMode.synthesis:
         long_text_note = (
-            "\nAnswer style (synthesis): Return a dense 1-2 sentence factual synthesis grounded in the paper "
-            "covering the specific mechanism/intervention, entity/system, and direction/outcome requested by "
-            "the column description. Do not return a bare single-word label, and avoid filler meta-commentary "
-            "such as 'The paper states that...'."
+            "\nAnswer style (synthesis): Write 1-3 information-dense factual sentences (~20-65 words) "
+            "capturing (a) the core claim, mechanism, or recommendation requested by the column description, "
+            "(b) key comparative or quantitative support or trade-offs when reported, and "
+            "(c) explicit scope boundaries or author hedging. Do not return a bare single-word label, "
+            "and avoid filler meta-commentary such as 'The paper states that...'.\n"
+            "- Author-claim attribution: Extract claims, findings, mechanisms, or recommendations made by "
+            "the authors of THIS study about their own work — never report cited prior-work background "
+            "statements from the Introduction (e.g., 'Previous studies showed...') as this paper's finding.\n"
+            "- Recommendation and limitation honesty: If the field asks for an explicit author "
+            "recommendation, implication, or limitation and the paper only reports descriptive results "
+            "without making one, return proposed_value=null and state='unclear' rather than inventing advice.\n"
+            "- Multi-quote grounding: Return 2-3 verbatim direct_quote items in quotes[] when distinct "
+            "pillars of the synthesis come from different sentences or sections."
         )
     elif effective_mode == AnswerMode.narrative:
         long_text_note = (
             "\nThis field expects a longer narrative answer. "
             "Return the full extracted text without truncation. "
-            "Do not summarize to a single sentence unless the paper only contains a sentence."
+            "Do not summarize to a single sentence unless the paper only contains a sentence.\n"
+            "- Multi-quote grounding: Return 2-3 verbatim direct_quote items in quotes[] when distinct "
+            "pillars of the answer come from different sentences or sections."
         )
 
     style_block = _build_style_guidance(style_profile)
@@ -680,13 +691,17 @@ _NARRATIVE_COLUMN_NAME_PATTERN = re.compile(
 
 _SYNTHESIS_COLUMN_NAME_PATTERN = re.compile(
     r"\b(summary|conclusions?|rationale|key\s+findings?|main\s+findings?|findings?|"
-    r"main\s+.*?\bclaim|key\s+.*?\bmechanism|mechanism|recommendation|analysis\s+output|"
+    r"main\s+.*?\bclaim|author\s+claims?|central\s+claims?|primary\s+claims?|"
+    r"key\s+.*?\bmechanism|mechanism|recommendation|implications?|trade[\s-]?offs?|"
+    r"contributions?|novelty|advantages?|bottlenecks?|analysis\s+output|"
     r"takeaway)\b",
     re.IGNORECASE,
 )
 
 _SYNTHESIS_DESCRIPTION_PATTERN = re.compile(
-    r"\b(concise\s+synthesis|factual\s+synthesis|1[\s–-]+2\s+sentences?|concise\s+summary)\b",
+    r"\b(concise\s+synthesis|factual\s+synthesis|1[\s–-]+2\s+sentences?|2[\s–-]+3\s+sentences?|"
+    r"multi[\s-]?sentence|concise\s+summary|author\s+claims?|central\s+claims?|"
+    r"primary\s+claims?|trade[\s-]?offs?)\b",
     re.IGNORECASE,
 )
 

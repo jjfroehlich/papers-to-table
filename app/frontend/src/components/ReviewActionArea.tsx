@@ -29,6 +29,8 @@ export function ReviewActionArea({
   const [field, setField] = useState<Record<string, unknown>>({})
   useEffect(() => { let active = true; api.getProposalDetail?.(runId, proposal.proposal_id, outputDir)?.then(d => { if (active) setField(d.column_definition || {}) }).catch(() => {}); return () => { active = false } }, [runId, proposal.proposal_id, outputDir])
   const kind = String(field.field_type || 'text')
+  const answerMode = String(field.answer_mode || '').toLowerCase()
+  const textareaRows = answerMode === 'synthesis' || answerMode === 'narrative' || editValue.length > 100 ? 5 : kind === 'text' ? 3 : 1
   const choices = kind === 'boolean' ? ['true', 'false'] : Array.isArray(field.allowed_values) ? field.allowed_values.map(String) : []
   const validEdit = !!editValue.trim() && (!['number', 'numeric'].includes(kind) || Number.isFinite(Number(editValue))) && (!choices.length || choices.includes(editValue))
   const [showEditInput, setShowEditInput] = useState(false)
@@ -122,7 +124,7 @@ export function ReviewActionArea({
             return choices.length ? <select {...common} ref={element => { editInputRef.current = element }}>
               {!choices.includes(editValue) && <option value={editValue}>{editValue || 'Choose a value'} (needs correction)</option>}
               {choices.map(value => <option key={value}>{value}</option>)}
-            </select> : <textarea {...common} rows={kind === 'text' ? 3 : 1} ref={element => { editInputRef.current = element }} />
+            </select> : <textarea {...common} rows={textareaRows} ref={element => { editInputRef.current = element }} />
           })()}
           {!validEdit && <p role="status" className="text-xs text-amber-800">Enter a valid {kind} value before saving.</p>}
           <button

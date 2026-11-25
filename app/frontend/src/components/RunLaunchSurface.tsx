@@ -111,7 +111,7 @@ export function RunLaunchSurface({ onRunCreated }: Props) {
   function downloadStarter(kind: 'table' | 'schema') {
     const content = kind === 'table'
       ? 'Title,Authors,Publication Year,Species\nExample paper,Example author,2026,\n'
-      : 'column_name,description,field_type\nSpecies,Species used in the reported experiments.,text\n'
+      : "column_name,description,field_type,answer_mode\nSpecies,Species used in the reported experiments.,text,concise\nMain author claim,Concise 1-3 sentence synthesis of the authors' primary conclusion and scope.,text,synthesis\n"
     const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }))
     const link = document.createElement('a'); link.href = url; link.download = `${kind}_starter.csv`; link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)

@@ -148,6 +148,7 @@ class RetrievalPolicy(BaseModel):
     top_k: int = 6
     typed_scoring_context: str = CANONICAL_TYPED_SCORING_CONTEXT
     rerank_profile: str = CANONICAL_RERANK_PROFILE
+    answer_mode: Optional[str] = None
 
 
 class RetrievalStats(BaseModel):
@@ -160,6 +161,7 @@ class RetrievalStats(BaseModel):
     candidate_chunk_count: int = 0
     selected_chunk_count: int = 0
     neighbor_chunk_count: int = 0
+    pinned_anchor_count: int = 0
     chunk_build_count: int = 1
     idf_build_count: int = 1
     cached_index_used: bool = False
@@ -733,11 +735,133 @@ def _looks_identifier_query(query: str) -> bool:
     )
 
 
+_SYNTHESIS_PRIORITY_SECTION_RE = re.compile(
+    r"\b(?:conclusions?|concluding\s+remarks?|discussion|general\s+discussion|"
+    r"summary|limitations?|future\s+(?:work|directions?)|implications?|outlook)\b",
+    re.IGNORECASE,
+)
+_SYNTHESIS_CLOSING_SECTION_RE = re.compile(
+    r"\b(?:conclusions?|concluding\s+remarks?|summary|limitations?)\b",
+    re.IGNORECASE,
+)
+_INTRO_SECTION_RE = re.compile(
+    r"\b(?:introduction|background)\b",
+    re.IGNORECASE,
+)
+_INTRO_THESIS_CUE_RE = re.compile(
+    r"\b(?:here\s+we\s+(?:show|demonstrate|present|propose|report|introduce|develop|"
+    r"investigate|examine|test|find|evaluate|analy[sz]e)|"
+    r"in\s+this\s+(?:study|paper|work|article|report),?\s+we\b|"
+    r"our\s+(?:results|findings|study|work|analysis)\s+(?:show|demonstrate|reveal|suggest|indicate|provide))\b",
+    re.IGNORECASE,
+)
+_LOW_VALUE_BACKMATTER_SECTION_RE = re.compile(
+    r"\b(?:references|bibliography|acknowledg(?:e)?ments?|"
+    r"supplementary(?:\s+(?:information|materials?|tables?|figures?|data|files?|notes?))?|"
+    r"supporting\s+information|author\s+contributions?|funding|"
+    r"competing\s+interests?|conflict\s+of\s+interest|data\s+availability|"
+    r"code\s+availability|ethics\s+statement)\b",
+    re.IGNORECASE,
+)
+
+
+def _normalize_answer_mode(answer_mode: Optional[str]) -> Optional[str]:
+    if answer_mode is None:
+        return None
+    raw = answer_mode.value if hasattr(answer_mode, "value") else str(answer_mode)
+    cleaned = raw.strip().lower()
+    return cleaned or None
+
+
+def _is_synthesis_mode(answer_mode: Optional[str]) -> bool:
+    return _normalize_answer_mode(answer_mode) in {"synthesis", "narrative"}
+
+
+def _find_intro_closing_chunk(candidate_chunks: list[RetrievalChunk]) -> Optional[RetrievalChunk]:
+    intro_chunks = [
+        c
+        for c in candidate_chunks
+        if c.chunk_type in {"paragraph", "list_item"}
+        and c.section_context
+        and _INTRO_SECTION_RE.search(c.section_context)
+        and not _LOW_VALUE_BACKMATTER_SECTION_RE.search(c.section_context)
+    ]
+    if not intro_chunks:
+        return None
+    intro_chunks.sort(key=lambda c: (c.page_number, c.reading_order))
+    tail_start = max(0, len(intro_chunks) - 2)
+    for chunk in reversed(intro_chunks[tail_start:]):
+        if _INTRO_THESIS_CUE_RE.search(chunk.display_text):
+            return chunk
+    return intro_chunks[-1]
+
+
+def _select_synthesis_thesis_anchors(candidate_chunks: list[RetrievalChunk]) -> list[RetrievalChunk]:
+    """Select up to 3 deduplicated structural thesis anchors for synthesis/narrative retrieval.
+
+    Anchors (when present in the document):
+      1. Abstract chunk
+      2. Closing chunk of Introduction (where thesis claims typically appear)
+      3. Closing chunk of Conclusion/Summary/Limitations, or opening chunk of Discussion
+    """
+    anchors: list[RetrievalChunk] = []
+    seen_ids: set[str] = set()
+
+    def _add(chunk: Optional[RetrievalChunk]) -> None:
+        if chunk is not None and chunk.chunk_id not in seen_ids:
+            seen_ids.add(chunk.chunk_id)
+            anchors.append(chunk)
+
+    # 1. Abstract chunk
+    abstract_chunks = [
+        c
+        for c in candidate_chunks
+        if c.chunk_type == "abstract"
+        or (
+            c.chunk_type == "paragraph"
+            and c.section_context
+            and _is_abstract_heading(c.section_context)
+        )
+    ]
+    if abstract_chunks:
+        abstract_chunks.sort(key=lambda c: (c.page_number, c.reading_order))
+        _add(abstract_chunks[0])
+
+    # 2. Closing chunk of Introduction
+    _add(_find_intro_closing_chunk(candidate_chunks))
+
+    # 3. Discussion / Conclusion / Limitations anchor
+    synthesis_section_chunks = [
+        c
+        for c in candidate_chunks
+        if c.chunk_id not in seen_ids
+        and c.chunk_type in {"paragraph", "list_item"}
+        and c.section_context
+        and _SYNTHESIS_PRIORITY_SECTION_RE.search(c.section_context)
+        and not _LOW_VALUE_BACKMATTER_SECTION_RE.search(c.section_context)
+    ]
+    if synthesis_section_chunks:
+        synthesis_section_chunks.sort(key=lambda c: (c.page_number, c.reading_order))
+        closing_chunks = [
+            c
+            for c in synthesis_section_chunks
+            if c.section_context and _SYNTHESIS_CLOSING_SECTION_RE.search(c.section_context)
+        ]
+        if closing_chunks:
+            _add(closing_chunks[-1])
+        else:
+            _add(synthesis_section_chunks[0])
+
+    return anchors[:3]
+
+
 def _evidence_aware_boost(
     query: str,
     chunk: RetrievalChunk,
     *,
     field_type: Optional[str] = None,
+    answer_mode: Optional[str] = None,
+    is_intro_closing: bool = False,
 ) -> float:
     text = f"{chunk.display_text} {chunk.retrieval_text}"
     boost = 0.0
@@ -753,7 +877,22 @@ def _evidence_aware_boost(
         chunk.display_text,
     ):
         boost += 0.05
-    if chunk.chunk_type in {"abstract", "section"}:
+
+    section_text = str(chunk.section_context or "")
+    if _is_synthesis_mode(answer_mode):
+        if section_text and _LOW_VALUE_BACKMATTER_SECTION_RE.search(section_text):
+            boost -= 0.08
+        elif chunk.chunk_type == "abstract" or (
+            section_text and _SYNTHESIS_PRIORITY_SECTION_RE.search(section_text)
+        ):
+            boost += 0.10
+        elif (
+            section_text
+            and _INTRO_SECTION_RE.search(section_text)
+            and (is_intro_closing or _INTRO_THESIS_CUE_RE.search(chunk.display_text))
+        ):
+            boost += 0.06
+    elif chunk.chunk_type in {"abstract", "section"}:
         boost -= 0.02
     return boost
 
@@ -764,6 +903,7 @@ def _rerank_scored_chunks(
     *,
     top_k: int,
     field_type: Optional[str] = None,
+    answer_mode: Optional[str] = None,
 ) -> tuple[list[tuple[float, RetrievalChunk]], dict[str, float | int | str]]:
     if not scored:
         return scored, {
@@ -774,8 +914,22 @@ def _rerank_scored_chunks(
 
     started = perf_counter()
     before_ids = [chunk.chunk_id for _, chunk in scored[:top_k]]
+    intro_closing_id: Optional[str] = None
+    if _is_synthesis_mode(answer_mode):
+        intro_closing = _find_intro_closing_chunk([chunk for _, chunk in scored])
+        intro_closing_id = intro_closing.chunk_id if intro_closing is not None else None
     adjusted = [
-        (score + _evidence_aware_boost(query, chunk, field_type=field_type), chunk)
+        (
+            score
+            + _evidence_aware_boost(
+                query,
+                chunk,
+                field_type=field_type,
+                answer_mode=answer_mode,
+                is_intro_closing=(intro_closing_id is not None and chunk.chunk_id == intro_closing_id),
+            ),
+            chunk,
+        )
         for score, chunk in scored
     ]
     adjusted.sort(key=lambda item: -item[0])
@@ -866,6 +1020,7 @@ def _retrieve_with_metadata(
     prepared_index: RetrievalPreparedIndex | None = None,
     used_cached_index: bool = False,
     field_type: Optional[str] = None,
+    answer_mode: Optional[str] = None,
 ) -> tuple[list[RetrievalChunk], RetrievalStats]:
     """Retrieve top-k relevant chunks from a ParsedDocument dict with stats.
 
@@ -917,8 +1072,23 @@ def _retrieve_with_metadata(
         precomputed_idf=idf,
         precomputed_avgdl=avgdl,
     )
-    scored, rerank_meta = _rerank_scored_chunks(query, scored, top_k=top_k, field_type=field_type)
-    top_chunks = [chunk for _, chunk in scored[:top_k]]
+    scored, rerank_meta = _rerank_scored_chunks(
+        query,
+        scored,
+        top_k=top_k,
+        field_type=field_type,
+        answer_mode=answer_mode,
+    )
+    pinned_anchors: list[RetrievalChunk] = []
+    if _is_synthesis_mode(answer_mode) and top_k >= 8:
+        pinned_anchors = _select_synthesis_thesis_anchors(candidate_chunks)
+    if pinned_anchors:
+        pinned_ids = {c.chunk_id for c in pinned_anchors}
+        remaining_slots = max(0, top_k - len(pinned_anchors))
+        ranked_non_pinned = [chunk for _, chunk in scored if chunk.chunk_id not in pinned_ids]
+        top_chunks = ranked_non_pinned[:remaining_slots] + pinned_anchors
+    else:
+        top_chunks = [chunk for _, chunk in scored[:top_k]]
     selected_ids = {c.chunk_id for c in top_chunks}
 
     if include_neighbor_window:
@@ -942,6 +1112,7 @@ def _retrieve_with_metadata(
         candidate_chunk_count=len(candidate_chunks),
         selected_chunk_count=len(top_chunks),
         neighbor_chunk_count=neighbor_chunk_count,
+        pinned_anchor_count=len(pinned_anchors),
         chunk_build_count=0 if used_cached_index else 1,
         idf_build_count=0 if used_cached_index else 1,
         cached_index_used=used_cached_index,
@@ -994,6 +1165,7 @@ def retrieve(
     include_neighbor_window: bool = True,
     max_neighbor_chunks: int = 4,
     retrieval_mode: str = "lexical",
+    answer_mode: Optional[str] = None,
 ) -> list[RetrievalChunk]:
     """Retrieve top-k relevant chunks from a ParsedDocument dict."""
     chunks, _stats = _retrieve_with_metadata(
@@ -1005,6 +1177,7 @@ def retrieve(
         include_neighbor_window=include_neighbor_window,
         max_neighbor_chunks=max_neighbor_chunks,
         retrieval_mode=retrieval_mode,
+        answer_mode=answer_mode,
     )
     return chunks
 
@@ -1171,8 +1344,10 @@ def run_retrieval_for_cell(
     row_scope_context: Optional[dict[str, str]] = None,
     row_id: Optional[str] = None,
     field_type: Optional[str] = None,
+    answer_mode: Optional[str] = None,
 ) -> RetrievalResult:
     """Build and persist retrieval result for one (pdf, column) pair."""
+    normalized_answer_mode = _normalize_answer_mode(answer_mode)
     query, policy = _build_retrieval_query_with_policy(
         column_name,
         column_description,
@@ -1257,6 +1432,7 @@ def run_retrieval_for_cell(
         prepared_index=prepared_index,
         used_cached_index=used_cached_index,
         field_type=field_type,
+        answer_mode=normalized_answer_mode,
     )
     stats = stats.model_copy(
         update={
@@ -1285,6 +1461,7 @@ def run_retrieval_for_cell(
             "top_k": top_k,
             "typed_scoring_context": CANONICAL_TYPED_SCORING_CONTEXT,
             "rerank_profile": CANONICAL_RERANK_PROFILE,
+            "answer_mode": normalized_answer_mode,
         }
     )
     result = RetrievalResult(

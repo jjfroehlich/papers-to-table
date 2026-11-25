@@ -236,6 +236,15 @@ def extract_paper_metadata(doc_dict: dict) -> PaperMetadata:
     )
 
 
+_NON_TITLE_HEADING_RE = re.compile(
+    r"^(?:(?:academic\s+)?editor\s*:|edited\s+by\s*:|reviewed\s+by\s*:|"
+    r"citation\s*:|copyright\b|©|open\s+access\b|check\s+for\s+updates\b|"
+    r"funding\s*:|competing\s+interests?\s*:|data\s+availability\s*:|"
+    r"received\b|accepted\b|published\b|vol\.|doi\s*:)",
+    re.IGNORECASE,
+)
+
+
 def _extract_title_from_text(full_text: str, blocks: list[dict]) -> Optional[str]:
     """Extract title heuristically from text blocks."""
     # Prefer first heading/section_heading/abstract block on page 1-2
@@ -244,14 +253,18 @@ def _extract_title_from_text(full_text: str, blocks: list[dict]) -> Optional[str
             break
         btype = block.get("block_type", "")
         text = block.get("text", "").strip()
-        if btype in ("heading", "section_heading") and 15 < len(text) < 300:
+        if (
+            btype in ("heading", "section_heading")
+            and 15 < len(text) < 300
+            and not _NON_TITLE_HEADING_RE.match(text)
+        ):
             return re.sub(r"\s+", " ", text)
 
     # Fall back to first substantial line in full_text
     for line in full_text.split("\n"):
         line = line.strip()
         if 20 < len(line) < 300:
-            if not re.search(
+            if not _NON_TITLE_HEADING_RE.match(line) and not re.search(
                 r"vol\.|doi:|journal|article|©|nature|science|published|received",
                 line, re.IGNORECASE
             ):

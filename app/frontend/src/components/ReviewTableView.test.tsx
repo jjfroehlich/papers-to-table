@@ -204,4 +204,29 @@ describe('ReviewTableView', () => {
 
     await waitFor(() => expect(onSelectionChange).toHaveBeenCalledWith(['p1', 'p2'], 'p2'))
   })
+
+  it('clamps long multi-sentence proposed values with line-clamp-3 and preserves full title tooltip', async () => {
+    const longSynthesis =
+      'The authors conclude that chromatin accessibility alone is insufficient to predict transcriptional activation, and instead demonstrate that cooperative transcription factor binding drives enhancer output across all tested lineages.'
+    mockGetReviewTable.mockResolvedValueOnce(
+      tableWith([{ ...baseProposal, proposal_id: 'p-long', proposed_value: longSynthesis }])
+    )
+
+    render(
+      <ReviewTableView
+        runId="r1"
+        outputDir="./runs"
+        selectedProposalId={null}
+        selectedProposalIds={[]}
+        filter="all"
+        onFilterChange={vi.fn()}
+        onSelect={vi.fn()}
+        onSelectionChange={vi.fn()}
+      />
+    )
+
+    const cellButton = await screen.findByTestId('review-table-cell-p-long')
+    expect(cellButton).toHaveAttribute('title', longSynthesis)
+    expect(screen.getByText(longSynthesis)).toHaveClass('line-clamp-3')
+  })
 })

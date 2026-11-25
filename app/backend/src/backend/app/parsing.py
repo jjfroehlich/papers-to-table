@@ -648,7 +648,9 @@ def _extract_title_from_lines(text: str) -> Optional[str]:
         r"^(article|letter|research\s+(article|paper)|report|review|news|"
         r"comment|correspondence|perspective|editorial|short\s+report|"
         r"vol\.|issue\s*\d|©|copyright|\d{4}\s*\||\(\d{4}\)|"
-        r"published|received|accepted|open\s+access|"
+        r"published|received|accepted|open\s+access|check\s+for\s+updates|"
+        r"(?:academic\s+)?editor\s*:|edited\s+by\s*:|reviewed\s+by\s*:|"
+        r"citation\s*:|funding\s*:|competing\s+interests?\s*:|data\s+availability\s*:|"
         r"contents\s+lists\s+available|journal\s+homepage|available\s+online|e-?issn|issn\b|"
         r"graphical\s+abstract|highlights?$|authors?\s*$|correspondence$|"
         r"in\s+brief$|\d+\s*of\s*\d+$|\d{1,3}\s*\|)",

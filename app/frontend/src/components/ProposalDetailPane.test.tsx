@@ -785,4 +785,46 @@ describe('ProposalDetailPane', () => {
     expect(screen.queryByText('figure-review-debug-payload')).not.toBeInTheDocument()
     expect(screen.queryByText('internal-figure-query')).not.toBeInTheDocument()
   })
+
+  it('shows answer_mode badge and readable prose typography for synthesis fields', async () => {
+    const synthesisText = 'The authors demonstrate that enhancer activity scales with motif density across tested cell types.'
+    renderDetail({
+      ...mockDetail,
+      proposal: {
+        ...mockDetail.proposal,
+        column_name: 'Main author claim',
+        proposed_value: synthesisText,
+      },
+      column_definition: {
+        name: 'Main author claim',
+        description: 'Concise synthesis of the main conclusion.',
+        field_type: 'text',
+        answer_mode: 'synthesis',
+      },
+    })
+
+    const valueEl = await screen.findByText(synthesisText)
+    expect(screen.getByText('Synthesis')).toBeInTheDocument()
+    expect(valueEl).toHaveClass('text-base', 'leading-relaxed', 'font-medium', 'whitespace-pre-wrap', 'break-words')
+    expect(valueEl).not.toHaveClass('text-xl')
+  })
+
+  it('adapts long proposed values (>80 chars) to prose typography even without answer_mode', async () => {
+    const longValue = 'A'.repeat(95)
+    renderDetail(detailFor({ proposed_value: longValue }))
+
+    const valueEl = await screen.findByText(longValue)
+    expect(valueEl).toHaveClass('text-base', 'leading-relaxed', 'font-medium', 'whitespace-pre-wrap', 'break-words')
+    expect(valueEl).not.toHaveClass('text-xl')
+  })
+
+  it('shows Quote 1 and Quote 2 index labels when multiple evidence items exist and omits them for a single item', async () => {
+    renderDetail(mockDetail)
+    await screen.findByText('Quote 1')
+    expect(screen.getByText('Quote 2')).toBeInTheDocument()
+
+    renderDetail(detailFor({}, [mockDetail.evidence[0]]))
+    await screen.findAllByText('120')
+    expect(screen.getAllByText('Quote 1')).toHaveLength(1)
+  })
 })

@@ -23,7 +23,7 @@ from ..artifacts import (
     write_json,
 )
 from ..config import RunConfig
-from ..extraction import get_prompt_identity, load_proposals
+from ..extraction import get_prompt_identity, load_proposals, resolve_answer_mode
 from ..ids import generate_cell_id, row_id_for_run
 from ..ingest import (
     build_eval_snapshot_dataframe,
@@ -894,6 +894,14 @@ class _PipelineRun:
         col_field_type = raw_field_type.value if hasattr(raw_field_type, "value") else (str(raw_field_type) if raw_field_type else None)
         if col_field_type:
             retrieval_kwargs["field_type"] = col_field_type
+        resolved_answer_mode = resolve_answer_mode(
+            col_name,
+            col_desc,
+            field_type=raw_field_type,
+            explicit_answer_mode=col_def.get("answer_mode"),
+            is_row_scope=bool(col_def.get("is_row_scope")),
+        )
+        retrieval_kwargs["answer_mode"] = resolved_answer_mode.value
         if row_scope_context:
             retrieval_kwargs["row_scope_context"] = row_scope_context
             retrieval_kwargs["row_id"] = row_id

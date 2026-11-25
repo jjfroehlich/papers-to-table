@@ -108,4 +108,33 @@ describe('RunLaunchSurface', () => {
     expect(screen.getByRole('button', { name: /Start run/i })).toBeDisabled()
   })
 
+  it('downloads starter schema CSV with answer_mode column and concise + synthesis examples', async () => {
+    let capturedBlob: Blob | null = null
+    const originalCreateObjectURL = URL.createObjectURL
+    const originalRevokeObjectURL = URL.revokeObjectURL
+    URL.createObjectURL = vi.fn((blob: Blob) => {
+      capturedBlob = blob
+      return 'blob:starter-schema'
+    }) as typeof URL.createObjectURL
+    URL.revokeObjectURL = vi.fn()
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    try {
+      render(<RunLaunchSurface onRunCreated={vi.fn()} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Download starter schema' }))
+
+      expect(capturedBlob).not.toBeNull()
+      const csvText = await capturedBlob!.text()
+      expect(csvText).toContain('column_name,description,field_type,answer_mode')
+      expect(csvText).toContain('Species,Species used in the reported experiments.,text,concise')
+      expect(csvText).toContain(
+        "Main author claim,Concise 1-3 sentence synthesis of the authors' primary conclusion and scope.,text,synthesis"
+      )
+    } finally {
+      clickSpy.mockRestore()
+      URL.createObjectURL = originalCreateObjectURL
+      URL.revokeObjectURL = originalRevokeObjectURL
+    }
+  })
+
 })
