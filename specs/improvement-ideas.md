@@ -8,9 +8,8 @@ This file is the prioritized backlog of untested or not-yet-resolved improvement
 - [Idea Entry Format](#idea-entry-format)
 - [Current Priorities](#current-priorities)
 - [Experiment Bundles And Dependencies](#experiment-bundles-and-dependencies)
-- [Priority 1: Batch 4b Extraction Quality Bets (CPU Prep Done, GPU Eval Pending)](#priority-1-batch-4b-extraction-quality-bets-cpu-prep-done-gpu-eval-pending)
-- [Priority 2: Failure-Driven And Conditional Extraction Bets](#priority-2-failure-driven-and-conditional-extraction-bets)
-- [Priority 3: Longer-Term Or Riskier Ideas](#priority-3-longer-term-or-riskier-ideas)
+- [Priority 1: Failure-Driven And Conditional Extraction Bets](#priority-1-failure-driven-and-conditional-extraction-bets)
+- [Priority 2: Longer-Term Or Riskier Ideas](#priority-2-longer-term-or-riskier-ideas)
 - [Parking Lot](#parking-lot)
 
 ## Purpose And Rules
@@ -58,70 +57,14 @@ Use the same eight-row table for every active idea. Fold implementation notes, g
 
 ## Experiment Bundles And Dependencies
 
-The priority sections below are the active backlog. Completed foundations (Batch 1–4a, Batch 3b-0 generality cleanup, Batch 3b-2 `qwen/qwen3.8-27b` default + `gemma-4-26b-a4b` fast dev-check + 2-judge `L4b` calibration, Batch 3b-3 `rationale_mode=all_proposals`, and Batch CPU-2 lazy page rendering) are recorded in `specs/spec.md` and `specs/experiment-results.md`.
+The priority sections below are the active backlog. Completed foundations (Batch 1–4a, Batch 3b-0 generality cleanup, Batch 3b-2 `qwen/qwen3.8-27b` default + `gemma-4-26b-a4b` fast dev-check + 2-judge `L4b` calibration, Batch 3b-3 `rationale_mode=all_proposals`, Batch 4b-1/2 + CPU-1/2 kept at `+3.38 pp`, Batch 4b-3 `recall_rescue_enabled=True` rejected, and 2026-11-25 Free-Text / Author-Claim + `atomic_checklist_v2` upgrades) are recorded in `specs/spec.md` and `specs/experiment-results.md`.
 
 | Bundle | Includes | Suggested ablation ladder | Interpretation |
 |---|---|---|---|
-| **A. Table-Aware And Schema-Driven Retrieval** | [Table-Aware Retrieval Units](#table-aware-retrieval-units) and [Schema-Driven Per-Cell Retrieval Improvements](#schema-driven-per-cell-retrieval-improvements). | A0: `qwen/qwen3.8-27b` Batch 3b-2 baseline (`0.8328` on `dev_suite`). Step 1 (Batch 4b-1, GPU eval): evaluate landed header-bound subtable chunking + 2-level section hierarchy + CPU-1 derived-calculation prompt grounding on `dev_check_suite` (`345` det cells). Step 2: test additive schema/unit query hints only where offline retrieval misses remain. | Verify that offline recall@12 lift (`0.8007 -> 0.8142`) and derived-calc prompt grounding convert into net `dev_check_suite` accuracy lift. |
-| **D. Guarded Vision Acceptance And Caching** | [Targeted Vision Acceptance And Per-Figure Caching](#targeted-vision-acceptance-and-per-figure-caching). | D0: `skip_when_strong_text_evidence=True` + Batch 1 modality-aware figure provenance + Batch 4b-2 vision cache & concise rescue guard. Step 1 (Batch 4b-2, GPU eval): measure cache hits, vision runtime savings, and visual-field accuracy on `dev_check_suite` (`10` visual cells). | Separate call sharing from value-override rules; judge by accepted-correct-per-added-call and `evidence_grounding_precision`. |
-| **C. Closed-World-Safe Uncertainty Recovery** | [Closed-World-Safe Uncertainty-Gated Recovery](#closed-world-safe-uncertainty-gated-recovery). | C0: clean baseline after Batch 4b-1/2 (`recall_rescue_enabled=False`). Step 1 (Batch 4b-3, GPU ablation): flip `recall_rescue_enabled=True` with `recall_rescue_max_cells_per_paper=2` and anchored `inferred_strong` exclusion on `dev_check_suite`. | Protect `not_found_f1` and closed-world `inferred` precision; adopt as default only if recovered-correct exceeds recovered-wrong + false fills per added minute. |
-| **B & E. Conditional Candidate Memory And Failure-Driven Prompt/Selector Tuning** | [Failure-Driven Prompt Repair](#failure-driven-prompt-repair), [Schema-Conditioned Paper Context](#schema-conditioned-paper-context), [Candidate Selection And Normalization](#candidate-selection-and-normalization), and [Batch-Then-Verify Hybrid](#batch-then-verify-hybrid). | Inspect residual `DEV` (`355` cells) errors after Batch 4b-1..3 before running any further prompt/selector or B1b candidate-memory ablation. | Avoid speculative prompt/selector complexity unless residual `DEV` errors show a concrete bottleneck. |
+| **A. Schema-Driven Per-Cell Retrieval** | [Schema-Driven Per-Cell Retrieval Improvements](#schema-driven-per-cell-retrieval-improvements). | Test additive schema/unit/allowed-value query hints only where offline CPU recall@12 misses remain on the 666-cell corpus. | Verify offline recall@12 lift before running `dev_fast_suite` / `dev_check_suite`. |
+| **B & E. Conditional Candidate Memory And Failure-Driven Prompt/Selector Tuning** | [Schema-Conditioned Paper Context](#schema-conditioned-paper-context), [Candidate Selection And Normalization](#candidate-selection-and-normalization), and [Batch-Then-Verify Hybrid](#batch-then-verify-hybrid). | Inspect residual `DEV` (`393` cells, including `48` `L4b` author-claim cells) errors after the live `atomic_checklist_v2` GPU pass before running any further prompt/selector or B1b candidate-memory ablation. | Avoid speculative prompt/selector complexity unless residual `DEV` errors show a concrete bottleneck. |
 
-## Priority 1: Batch 4b Extraction Quality Bets (CPU Prep Done, GPU Eval Pending)
-
-### Table-Aware Retrieval Units
-
-| Field | Details |
-|---|---|
-| **Problem** | Flattened `table_region` text lost row-header, column-header, subgroup, and unit alignment, while naive line-splitting (rejected A3) bloated prompts; across our 9-dataset benchmark, many `L2`/`L3` target values live in multi-arm tables and nested experiment sections. |
-| **Direction** | CPU prep is landed on `main` (`retrieval.py`): 8-row header-bound Markdown subtable chunking (`_split_table_block_into_subtables`) + 2-level hierarchical section-context propagation (`_update_section_hierarchy`, e.g., `Experiment 2 > Participants`). Next step is live GPU verification on `dev_check_suite` (`345` det cells) paired with Batch CPU-1 derived-calculation prompt grounding. |
-| **Why it might work** | Header-bound subtable chunks preserve `(arm/alloy/sample, metric+unit) -> value` structure for BM25 and LLM reading without exploding chunk count, and 2-level section breadcrumbs prevent sub-experiment cross-talk on `multi_experiment_claims`. |
-| **Evidence so far** | Offline CPU gold recall@12 audit across `DEV` improved `237/296 (0.8007) -> 241/296 (0.8142)` with `+5.7 pp` on `multi_experiment_claims`, `+1.6 pp` on `covid19_ct_cohorts`, and `0` regressions. |
-| **Generality risk** | Degrades cleanly to existing block text when PDF table grids are malformed; strictly structural with zero domain names. |
-| **Runtime/cost risk** | Negligible (`<=1%` chunk overhead). |
-| **Test** | Run `qwen/qwen3.8-27b` on `dev_check_suite` (`345` det cells) and compare per-benchmark accuracy against the `0.8338` Batch 3b-2 baseline (`multi_experiment_claims` `0.7000`, `materials` `0.8700`). |
-| **Decision criterion** | Net `dev_check_suite` accuracy gain (especially `multi_experiment_claims` and `materials`) with `<=5%` runtime overhead and no drop in `evidence_grounding_precision`. |
-
-### Targeted Vision Acceptance And Per-Figure Caching
-
-| Field | Details |
-|---|---|
-| **Problem** | `dev_check_suite` (`10` visual cells) and `holdout_suite` (`15` visual cells) require reading figure panels, schematics, and plot counts, while multiple columns hitting the same figure previously issued duplicate vision calls and empty-text figure rescues bypassed `apply_concise_value_guard`. |
-| **Direction** | CPU prep is landed on `main` (`extraction/figures.py`, `pipeline.py`, `orchestrator.py`): per-run `(pdf_id, figure_id, image_source, column_name, column_description)` vision cache (`cache_hit` diagnostics) + concise value guard on empty-text figure rescue. Next step is live GPU verification on `dev_check_suite` and visual-cell error inspection. |
-| **Why it might work** | Eliminates duplicate multimodal inference across columns sharing the same figure/query and prevents verbose figure rescue prose from failing strict deterministic scoring. |
-| **Evidence so far** | Unit tests pass (`test_batch4b_rescue_and_vision_cache.py`); prior D3 experiment proved `+0.12` upside on figure fields once Batch 1 fixed figure provenance scoring. |
-| **Generality risk** | Never allows ungrounded vision guesses to overwrite verbatim-anchored `direct_strong` text on non-visual columns. |
-| **Runtime/cost risk** | Net runtime reduction via caching + `skip_when_strong_text_evidence=True`. |
-| **Test** | Evaluate on `dev_check_suite` (`345` cells, including visual columns); inspect vision calls, cache hits, adopted rescues, and `evidence_grounding_precision`. |
-| **Decision criterion** | Positive or neutral net accuracy with equal or higher `evidence_grounding_precision` and zero non-visual precision regression. |
-
-### Closed-World-Safe Uncertainty-Gated Recovery
-
-| Field | Details |
-|---|---|
-| **Problem** | Broad recall rescue (C1: `0.46`) and wide prepared-index rescue (C2: `39/47` cells, `20.15m`) previously fired on every `inferred_from_evidence` cell—which would falsely fire on every valid closed-world absence answer (`no`, `none`, `0`, `not_addressed`). |
-| **Direction** | CPU prep is landed on `main` (`extraction/figures.py`, `config/models.py`, `pipeline.py`, `orchestrator.py`): verbatim-anchored `inferred_strong` cells skip rescue, and recovery is capped at `retrieval.recall_rescue_max_cells_per_paper=2` using prepared-index `top_k=18`. Default stays `recall_rescue_enabled=False` until live GPU ablation proves net lift. |
-| **Why it might work** | Restricting recovery to `<=2` genuine retrieval misses per paper protects `not_found_f1` and closed-world `inferred` precision while recovering missed late-section/table facts at minimal latency cost. |
-| **Evidence so far** | Unit tests pass (`test_batch4b_rescue_and_vision_cache.py`); Batch 3b-2 `DEV` error analysis showed remaining abstentions concentrated in a small number of cells per paper. |
-| **Generality risk** | Must not coax false fills on genuine open-world `NOT_FOUND` cells. |
-| **Runtime/cost risk** | Very low (`<=2` extra text calls per paper when enabled). |
-| **Test** | Run single-variable ablation (`recall_rescue_enabled=True` vs. `False`) on `dev_check_suite` (`345` det cells) with `qwen/qwen3.8-27b`; measure recovered-correct, recovered-wrong, `false_answer_rate_on_not_found`, and runtime delta. |
-| **Decision criterion** | `recovered_correct > recovered_wrong + false_fills_on_not_found`, preserved `not_found_f1`, and positive `correct_grounded_cells_per_minute` gain before changing default. |
-
-## Priority 2: Failure-Driven And Conditional Extraction Bets
-
-### Failure-Driven Prompt Repair
-
-| Field | Details |
-|---|---|
-| **Problem** | Batch 3b-2 `DEV` error audit (`qwen/qwen3.8-27b`, `0.8328` on `355` cells) revealed `19/55` missed cells were `unresolved` abstentions on simple derived ratios, percentages, and explicit group counts (`8/10` `UTS-to-YS`, `9/10` `Between-subject groups (N)`, `2` `100%` prevalence cells). |
-| **Direction** | **Batch CPU-1** landed the domain-agnostic derived-calculation grounding rule (`state='inferred'`, `source_type='calculation'`, `calculation` formula + verbatim operand quotes) in both `default` and `checklist_guided` bundles. Next step is live GPU verification on `dev_check_suite`, followed by inspecting residual error classes (`>=10` missed cells) before adding any further prompt rules. |
-| **Why it might work** | Directly targets the single largest remaining deterministic failure mode (`35%` of all `DEV` misses) without weakening open-world abstention on genuinely missing facts. |
-| **Evidence so far** | Direct `DEV` error taxonomy audit on `b3b2_dev_suite_qwen38_rep2` (`19/55` misses); unit tests pass (`test_prompts.py`). |
-| **Generality risk** | Strictly domain-agnostic (requires verbatim quoted operands in the paper for every derived calculation). |
-| **Runtime/cost risk** | Negligible (`~60` prompt tokens). |
-| **Test** | Evaluate on `dev_check_suite` (`345` det cells) as part of the Batch 4b GPU pass; verify `materials` (`UTS-to-YS`) and `multi_experiment_claims` (`Between-subject groups (N)`) lift with zero regression on `not_found_f1`. |
-| **Decision criterion** | Net `+2%` or better lift on the targeted derived-calculation cells with `0` regression on `not_found_f1` or `evidence_grounding_precision`. |
+## Priority 1: Failure-Driven And Conditional Extraction Bets
 
 ### Schema-Conditioned Paper Context
 
@@ -162,7 +105,7 @@ The priority sections below are the active backlog. Completed foundations (Batch
 | **Test** | Test deterministic normalizer rules separately from any LLM selector adjustment on `dev_check_suite`. |
 | **Decision criterion** | Positive net value-change accuracy (`flips_to_correct > flips_to_wrong`) with minimal runtime impact. |
 
-## Priority 3: Longer-Term Or Riskier Ideas
+## Priority 2: Longer-Term Or Riskier Ideas
 
 ### Advisory Schema Planning
 

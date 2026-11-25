@@ -35,7 +35,7 @@ Don't include `Title`, `Authors`, or `Publication Year` in the schema—the app 
 **Optional columns:**
 - `field_type`: `text`, `number`, `categorical`, or `boolean`.
 - `allowed_values`: a JSON list of valid options (for `categorical` fields only).
-- `answer_mode`: `concise` (default — compact values, numbers, short labels, or multi-value lists), `synthesis` (1–2 sentence structured factual summary, e.g. `L4b` synthesis claims), or `narrative` (longer explanatory prose).
+- `answer_mode`: `concise` (default — compact values, numbers, short labels, or multi-value lists), `synthesis` (1–3 sentence information-dense factual summary with synthesis-aware Abstract/Introduction/Discussion section pinning, author-claim attribution guardrails, and 2–3 multi-pillar verbatim quotes, e.g. `L4b` author-claim fields), or `narrative` (longer explanatory prose).
 - `is_row_scope`: `true` / `false` (default `false`). Mark pre-filled scoping columns (e.g. `Target Experiment`, `Cohort`, `Arm`, or `Claim`) when multiple rows share the same PDF; scoping columns are never extracted or masked in eval mode and are forwarded into retrieval queries and extraction prompts.
 
 ## Writing Good Descriptions
@@ -46,3 +46,4 @@ Because descriptions go straight into the extraction prompt, clear descriptions 
 - Specify units, scope, and what counts as supporting evidence.
 - Keep one extractable concept per column.
 - Use `allowed_values` whenever the answer should come from a fixed set.
+- For free-text author-claim, mechanism, limitation, or recommendation columns, set `field_type=text` and `answer_mode=synthesis`, and state whether absent recommendations/caveats should remain unresolved (`unclear`) rather than inferred.

@@ -12,31 +12,32 @@ Each canonical dataset under `benchmark_datasets/` carries:
 - `eval_schema.json`: complexity tiers (`L1`–`L4b`), deterministic aliases/tolerances, `multi_value` set flags, and paper-specific `cell_checklists` rubrics.
 - `SOURCES.md`: publication DOIs/PMCIDs, venues, licenses, and audit notes.
 - `audit_report.json` and `controls/`: offline CPU audit report plus `within_paper_distractor` and `numeric_perturbation` negative-control tables generated via `python scripts/papers_to_table.py exec python scripts/audit_benchmarks.py --all --generate-controls --write-report`.
-- `pdfs/`: source PDFs for the benchmark (`57` PDFs across `9` datasets, `64` rows, and `628` target cells).
+- `pdfs/`: source PDFs for the benchmark (`57` PDFs across `9` datasets, `64` rows, and `666` target cells).
 
 ### Canonical 9-dataset corpus & disjoint DEV / HOLDOUT suites (`tools/optimizer/configs/benchmark_suites.json`)
 
 | Dataset | Partition & Suite Membership | PDFs | Rows | Cells | Grading Breakdown |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| `covid19_ct_cohorts` | `DEV` (`dev_check_suite`, `dev_suite`, `full_suite`) | 8 | 8 | 80 | 80 deterministic (`L1`–`L3`, `16` `NOT_FOUND`) |
-| `multi_experiment_claims` | `DEV` (`dev_check_suite`, `dev_suite`, `full_suite`) | 5 | 10 | 60 | 60 deterministic (`is_row_scope=true`, `L2`–`L4a` incl. `not_addressed`, `8` `NOT_FOUND`) |
-| `materials_mechanical_alloys` | `DEV` (`dev_check_suite`, `dev_suite`, `full_suite`) | 8 | 10 | 100 | 100 deterministic (`is_row_scope=true`, `10` visual, closed-world annealing vs. `15` `NOT_FOUND`) |
+| `covid19_ct_cohorts` | `DEV` (`dev_check_suite` [80 det], `dev_suite`, `full_suite`) | 8 | 8 | 88 | 80 deterministic (`L1`–`L3`, `16` `NOT_FOUND`) + 8 `L4b` checklist (clinical conclusion/limitation) |
+| `multi_experiment_claims` | `DEV` (`dev_fast_suite` & `dev_check_suite` [60 det], `dev_suite`, `full_suite`) | 5 | 10 | 80 | 60 deterministic (`is_row_scope=true`, `L2`–`L4a` incl. `not_addressed`, `8` `NOT_FOUND`) + 20 `L4b` checklist (experiment-scoped conclusion & caveat) |
+| `materials_mechanical_alloys` | `DEV` (`dev_check_suite` [100 det], `dev_suite`, `full_suite`) | 8 | 10 | 110 | 100 deterministic (`is_row_scope=true`, `10` visual, closed-world annealing vs. `15` `NOT_FOUND`) + 10 `L4b` checklist (mechanism claim, incl. `1` `NOT_FOUND`) |
 | `genome_editing_tools` | `DEV` (`smoke_suite` & `dev_check_suite` [50 det], `dev_suite`, `full_suite`) | 5 | 5 | 55 | 50 deterministic (incl. `10` visual cells, off-target closed-world check, `5` `NOT_FOUND`) + 5 `L4b` checklist |
-| `massively_parallel_reporter_assays` | `DEV` (`dev_check_suite` [55 det], `dev_suite`, `full_suite`) | 5 | 5 | 60 | 55 deterministic (`L1`–`L3`, `multi_value`, closed-world `Uses UMI`, `6` `NOT_FOUND`) + 5 `L4b` checklist |
+| `massively_parallel_reporter_assays` | `DEV` (`dev_fast_suite` & `dev_check_suite` [55 det], `dev_suite`, `full_suite`) | 5 | 5 | 60 | 55 deterministic (`L1`–`L3`, `multi_value`, closed-world `Uses UMI`, `6` `NOT_FOUND`) + 5 `L4b` checklist |
 | `road_ecology_crossings` | `HOLDOUT` (`holdout_suite`, `full_suite`) | 8 | 8 | 80 | 64 deterministic (`L1`–`L3`, `20` `NOT_FOUND`) + 16 `L4b` checklist |
 | `electrochemical_energy_storage` | `HOLDOUT` (`holdout_suite`, `full_suite`) | 8 | 8 | 88 | 80 deterministic (`L1`–`L4a`, `8` visual, full/pouch-cell closed-world check, `13` `NOT_FOUND`) + 8 `L4b` checklist |
 | `spatial_transcriptomics` | `HOLDOUT` (`holdout_suite`, `full_suite`) | 5 | 5 | 55 | 45 deterministic (incl. `5` visual cells, `multi_value`, three-state `Uses UMI`, `5` `NOT_FOUND`) + 10 `L4b` checklist |
 | `single_cell_transcriptomics` | `HOLDOUT` (`holdout_suite`, `full_suite`) | 5 | 5 | 50 | 45 deterministic (`L1`–`L4a` incl. `not_addressed`, `5` visual, `4` `NOT_FOUND`) + 5 `L4b` checklist |
 
 - **`smoke_suite`** (`50` deterministic cells incl. `10` visual cells across `5` PDFs, `0` judge calls): `genome_editing_tools_det`.
-- **`dev_check_suite`** (`345` deterministic cells, `0` judge calls across `31` PDFs): `covid19_ct_cohorts` (80) + `multi_experiment_claims` (60) + `materials_mechanical_alloys` (100) + `genome_editing_tools_det` (50) + `massively_parallel_reporter_assays_det` (55).
-- **`dev_suite`** (`355` cells across `31` PDFs): all 5 `DEV` datasets including `L4b` checklist columns.
-- **`holdout_suite`** (`273` cells across `26` PDFs — **100% disjoint from `DEV`**): `road_ecology_crossings` (80) + `electrochemical_energy_storage` (88) + `spatial_transcriptomics` (55) + `single_cell_transcriptomics` (50).
-- **`full_suite`** (`628` cells across `57` PDFs & `7` domains): all 9 canonical datasets (`579` deterministic [`92.2%`] + `49` `L4b` `atomic_checklist` [`7.8%`], with `92` [`14.6%`] genuine `NOT_FOUND` cells across an `8%–25%` per-dataset band).
+- **`dev_fast_suite`** (`115` deterministic cells across `10` PDFs, `0` judge calls): `multi_experiment_claims_det` (60) + `massively_parallel_reporter_assays_det` (55).
+- **`dev_check_suite`** (`345` deterministic cells, `0` judge calls across `31` PDFs): `covid19_ct_cohorts_det` (80) + `multi_experiment_claims_det` (60) + `materials_mechanical_alloys_det` (100) + `genome_editing_tools_det` (50) + `massively_parallel_reporter_assays_det` (55).
+- **`dev_suite`** (`393` cells across `31` PDFs: `345` deterministic + `48` `L4b` [`12.2%`]): all 5 `DEV` datasets including `L4b` `atomic_checklist_v2` author-claim columns.
+- **`holdout_suite`** (`273` cells across `26` PDFs: `234` deterministic + `39` `L4b` [`14.3%`] — **100% disjoint from `DEV`**): `road_ecology_crossings` (80) + `electrochemical_energy_storage` (88) + `spatial_transcriptomics` (55) + `single_cell_transcriptomics` (50).
+- **`full_suite`** (`666` cells across `57` PDFs & `7` domains): all 9 canonical datasets (`579` deterministic [`86.9%`] + `87` `L4b` `atomic_checklist_v2` [`13.1%`], with `93` [`14.0%`] genuine `NOT_FOUND` cells).
 
 ## Interpreting benchmark scores
 
-Over 92% of target cells (`579 / 628`) are graded deterministically (unit/percent/dispersion-normalized numbers with numeric/interval tolerances, canonical categories + aliases, order-insensitive `multi_value` sets with contiguous numeric range coalescing, booleans including mixed-outcome closed-world protocol-absence checks, `NOT_FOUND` abstention strictly separated from `L4a` `"not_addressed"` claim verdicts, and deterministic figure-panel rules), while the remaining `49` synthesis cells (`L4b`, marked `answer_mode=synthesis`) contribute continuous fractional `cell_score` credit across 2–3 paper-specific binary `YES`/`NO` `cell_checklists` items rather than open-ended prose similarity.
+Nearly 87% of target cells (`579 / 666`) are graded deterministically (unit/percent/dispersion-normalized numbers with numeric/interval tolerances, canonical categories + aliases, order-insensitive `multi_value` sets with contiguous numeric range coalescing, booleans including mixed-outcome closed-world protocol-absence checks, `NOT_FOUND` abstention strictly separated from `L4a` `"not_addressed"` claim verdicts, and deterministic figure-panel rules), while the remaining `87` synthesis & author-claim cells (`L4b`, marked `answer_mode=synthesis`) are graded with `atomic_checklist_v2`, combining continuous fractional facet recall across 2–4 paper-specific `cell_checklists` items with an explicit faithfulness/attribution check (penalizing contradiction, fabrication, prior-work misattribution, or scope inflation) and mean per-item multi-judge consensus.
 
 ## Controls
 

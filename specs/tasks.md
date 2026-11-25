@@ -2,8 +2,8 @@
 
 ## Active Backlog
 
-### Post-Holdout Infrastructure & Optional Quality Follow-Ups
-- [ ] **Windows `MAX_PATH` `.parser-*` staging & `render_pixels` ergonomics:** Shorten parser staging paths or document short optimizer output dirs for long PDF filenames on Windows, and decide whether `render_pixels` default (`32 MP`) should stay strict (with operator override docs) for `33–34 MP` wide-page PDFs (`PMC7220380`, `PMC9246368`).
+### Post-Holdout GPU Validation & Optional Quality Follow-Ups
+- [ ] **Live GPU Validation of Free-Text / Author-Claim (`L4b`) Upgrades & `atomic_checklist_v2`:** Run `qwen/qwen3.8-27b` + 2-judge `atomic_checklist_v2` panel (`gemma-4-26b-a4b` + `gpt-oss-20b`) on the expanded `DEV` `L4b` suite (`48` cells across all 5 `DEV` datasets) to measure free-text claim recall, faithfulness penalty rate, and judge agreement.
 - [ ] **Optional Release Baseline Run (`google/gemma-4-e4b` + clean `qwen/qwen3.8-27b` `dev_suite`):** Run `google/gemma-4-e4b` on `full_suite` (and optional external commercial/local agents) when ready to generate final 9-dataset release docs plots via `paper-optimizer docs-plots`.
 
 ### Showcases, Platform Verification & Tooling (Workstream 4)
@@ -16,6 +16,12 @@
 - [ ] None currently recorded.
 
 ## Recently Verified
+
+- [x] 2026-11-25 Free-Text / Author-Claim Extraction, `atomic_checklist_v2` Judge, Expanded `DEV` `L4b` Coverage & Infra Fixes (Batches 1–5):
+  - **Batch 1 (Infra & Hygiene):** Committed 2026-11-25 GPU ledgers (`6d97359`); fixed `_CellExtractor.concise_guard_flags` uninitialized `AttributeError` in `extraction/pipeline.py`; hardened Windows extended-path (`\\?\`) staging in `shared/security.py` + `parser_worker.py` (`.p-` prefix) and raised `ResourceLimits.render_pixels` to `48 MP`; filtered `"Editor: ..."` sidebar headings in `matching.py` and `parsing.py`; repaired all 16 stale `table_template.csv` `row_id`s across 4 benchmarks and added strict `table_template.csv` ↔ `table_gold.csv` parity assertions in `scripts/audit_benchmarks.py`.
+  - **Batch 2 (Main App Free-Text / Author-Claim Upgrades):** Added `answer_mode`-aware synthesis boosting and 3-slot structural thesis anchor pinning (Abstract, Intro closing, Discussion/Conclusion) in `retrieval.py`; resolved `system.md` conciseness conflict and added author-claim attribution, recommendation/limitation honesty, and 2–3 multi-quote grounding instructions in `prompts.py`; upgraded React review UI (`RunLaunchSurface.tsx`, `ProposalDetailPane.tsx`, `ReviewActionArea.tsx`, `ReviewTableView.tsx`) with `answer_mode` starter/badge, prose typography, `Quote 1`/`Quote 2` indexing, 5-row `<textarea>`, and `line-clamp-3` table cells.
+  - **Batch 3 (`paper_eval` `atomic_checklist_v2` & Claim Controls):** Implemented 2-part recall + faithfulness (`CLEAN` / `SCOPE_INFLATION_OR_PRIOR_WORK` / `CONTRADICTION_OR_FABRICATION`) checklist rubric, symmetric multi-judge mean item credit (`1.0`/`0.5`/`0.0`) with per-judge verdicts + `checklist_judge_disagreement_rate` / `checklist_faithfulness_penalty_count` telemetry, multi-quote evidence joining, and `generate_claim_perturbation()` negative controls.
+  - **Batch 4 (`DEV` `L4b` Expansion):** Curated 4 PDF-verified `L4b` author-claim columns (`+38` cells) across `covid19_ct_cohorts` (`+8`), `multi_experiment_claims` (`+20`), and `materials_mechanical_alloys` (`+10`, incl. `1` `NOT_FOUND`), bringing `DEV` `L4b` from `2.8%` (`10`) to `12.2%` (`48`) and total corpus to `666` cells (`87` `L4b` = `13.1%`), while preserving 0-judge `_det` entries for `dev_fast_suite` (`115` det) and `dev_check_suite` (`345` det).
 
 - [x] 2026-11-25 Batch 4b GPU Ablations (`dev_check_suite`) & Blind Holdout Validation (`holdout_suite`):
   - **Job 1 (`main`: Batch 4b-1 + 4b-2 + CPU-1 + CPU-2 on `dev_check_suite`, `qwen/qwen3.8-27b`):** **Kept** — paired score jumped **`0.8400 -> 0.8738` (`+3.38 pp`, `+13` wins / `-2` losses, `p=0.0074`)**; `multi_experiment_claims` jumped **`0.7000 -> 0.8333` (`+13.33 pp`, `8` wins / `0` losses)**, `covid19` `0.9143 -> 0.9429`, `materials` `0.8700 -> 0.8800`, `evidence_grounding_precision` `0.9507 -> 0.9583`, `not_found_f1` `0.7258 -> 0.7853`, `0` JSON errors.

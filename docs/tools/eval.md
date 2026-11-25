@@ -12,7 +12,7 @@ Use this if you want to:
 
 Eval tool will:
 
-- compare proposed values against human-verified gold tables using deterministic normalizers across `L1`–`L4a` (`92.2%` of canonical benchmark cells) and decomposed `atomic_checklist` / LLM-judge scoring on `L4b` synthesis cells (`7.8%`)
+- compare proposed values against human-verified gold tables using deterministic normalizers across `L1`–`L4a` (`86.9%` of canonical benchmark cells) and 2-part recall + faithfulness `atomic_checklist_v2` / LLM-judge scoring on `L4b` synthesis & author-claim cells (`13.1%`)
 - score explicit `NOT_FOUND` abstentions deterministically (`0` judge calls) separately from `L4a` `"not_addressed"` claim verdicts
 - evaluate per-cell correctness and modality-aware, PDF-scoped evidence grounding (`quote_located` / `figure_provenance_located`)
 - quantify judge disagreement, abstention calibration, throughput (`correct_grounded_cells_per_minute`), and degraded behavior
@@ -24,7 +24,7 @@ Eval tool will:
 Canonical benchmark schemas declare a `complexity_tier` (`L1`–`L4b`) and `grading_mode` (`deterministic`, `atomic_checklist`, or `judge`) per column:
 
 - **`deterministic` (`L1`–`L4a`, `0` judge calls):** covers numeric values (with unit/percent/scale-word/dispersion stripping, optional per-column `unit` stripping, and `{abs_tol, rel_tol}` windows), booleans, categoricals + aliases, deterministic text + `Figure X` ↔ `Fig. X` normalization, order-insensitive `multi_value` sets (with contiguous numeric interval coalescing), and explicit `NOT_FOUND` abstentions.
-- **`atomic_checklist` (`L4b` synthesis cells):** decomposes synthesis fields into 2–4 paper-specific binary `YES`/`NO` `cell_checklists` items and contributes continuous fractional `cell_score` credit in `[0.0, 1.0]` to `content_correctness`. Exact gold matches and abstentions resolve deterministically without judge calls.
+- **`atomic_checklist` (`L4b` synthesis & author-claim cells, `atomic_checklist_v2`):** decomposes free-text claim fields into 2–4 paper-specific binary `YES`/`NO` `cell_checklists` items (evaluating recall of required gold facets) paired with an explicit faithfulness/attribution check (`CLEAN`, `SCOPE_INFLATION_OR_PRIOR_WORK` [`0.5×` cap and `is_correct=False`], or `CONTRADICTION_OR_FABRICATION` [`0.0`]). Multi-judge panels average per-item credit (`1.0` / `0.5` / `0.0`) rather than silently zeroing split items and persist per-judge verdicts plus `checklist_judge_disagreement_rate` and `checklist_faithfulness_penalty_count`. Exact gold matches and abstentions resolve deterministically without judge calls.
 - **`judge` (free-text LLM judge):** for fields scored by LLM judges, configure both `--judge-model` and `--judge-model-b` with distinct model families (current defaults: `google/gemma-4-26b-a4b` and `openai/gpt-oss-20b`). A judged cell resolves as correct or incorrect only when both judges unanimously agree without errors or truncation; otherwise it remains `unresolved` and stays in the denominator.
 
 Judge agreement does not prove correctness. Compare runs using compatible scoring policies. Keep exported spreadsheets with their [`.raw.json` companions](../main-app/outputs-and-artifacts.md#spreadsheet-files), which retain the original values used for scoring.
@@ -186,7 +186,8 @@ Start with `content_correctness`. It is the main score for target content cells 
 | `abstention_rate` | Share of target cells where the model abstained (`unclear` / `unresolved`). |
 | `evidence_grounding_precision` & `anchor_valid_rate` | Share of answered/evidenced cells whose quotes locate verbatim in `(pdf_id, page)` parsed text or pass figure-provenance validation. |
 | `correct_grounded_cells_per_minute` | Reviewer-oriented throughput combining accuracy, evidence grounding, and wall-clock run duration. |
-| `checklist_score_mean` | Mean fractional score across `L4b` `atomic_checklist` synthesis cells. |
+| `checklist_score_mean` | Mean fractional score across `L4b` `atomic_checklist_v2` synthesis/author-claim cells (combining facet recall and faithfulness penalties). |
+| `checklist_judge_disagreement_rate` & `checklist_faithfulness_penalty_count` | Rate of item/cell disagreement across dual-judge `atomic_checklist_v2` panels and count of cells penalized for contradiction, fabrication, prior-work misattribution, or scope inflation. |
 | `overall_correctness` | Broader correctness that may include metadata fields. |
 | `judge_disagreement_rate` | Share of dual-judged cells where the judges disagree. High values weaken confidence. |
 | `missing_proposal_count` | Gold target cells without a proposal. |
