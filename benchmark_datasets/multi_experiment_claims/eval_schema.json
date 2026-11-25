@@ -91,6 +91,124 @@
         "not reported": "not_addressed",
         "unaddressed": "not_addressed"
       }
+    },
+    "Experiment-specific author conclusion": {
+      "field_type": "text",
+      "scoring_policy": "atomic_checklist",
+      "complexity_tier": "L4b",
+      "grading_mode": "atomic_checklist",
+      "description": "Concise 1-3 sentence synthesis of the authors' primary empirical conclusion specifically for the row's Target Experiment and Target Claim (do not merge results from other experiments in the same paper).",
+      "cell_checklists": {
+        "row_503432f66d43": [
+          "Tactile stroking was not required to induce the rubber hand illusion in Experiment 1, with 73% of participants reporting positive ownership before stroking and significant proprioceptive drift in the no-stroke group.",
+          "Across Experiment 1's four visuotactile conditions ('sync', 'async', 'no-stroke', 'no-hand'), synchronous stroking significantly strengthened proprioceptive drift compared to asynchronous, no-stroke, and no-hand groups.",
+          "Synchronous stroking produced a significantly greater pre-to-post increase in subjective ownership ratings than asynchronous stroking (and/or ownership correlated with proprioceptive drift)."
+        ],
+        "row_7a9137c11e12": [
+          "Without tactile stroking, 88% of participants in Experiment 2's 'plausible-arm' condition reported positive ownership over the rubber hand (median = 2.0), significantly higher than the 'hanging-arm' control.",
+          "In Experiment 2's visual-only SCR paradigm ('plausible-arm', 'hanging-arm', 'no-arm'), the 'plausible-arm' group showed significantly higher SCRs than both controls at both eye-opening and threat time points.",
+          "Subjective ownership ratings correlated significantly with both eye-opening SCRs (r = 0.47) and threat SCRs (r = 0.39), confirming the illusion without tactile stimulation."
+        ],
+        "row_31d50beed15b": [
+          "Experiment 1 used a central visual arrow cue in a speeded Posner-cueing task with identical visual input across attend-bright and attend-dark conditions.",
+          "Covertly attending to the bright side produced smaller pupil size (3-4% relative pupil-area difference, d = 1.07) than attending to the dark side, diverging from 716 ms post-cue.",
+          "The strength of attentional pupil-size modulation significantly predicted the behavioral response-time cueing effect (LMM t = 2.7, p = .0101)."
+        ],
+        "row_34e00bed84c6": [
+          "Experiment 2 used an auditory cue (panned spoken 'left'/'right') with online gaze-contingent control and equated target difficulty across bright and dark backgrounds.",
+          "Experiment 2 replicated attentional modulation of the pupillary light response (3-4% relative pupil-area difference, d = 1.12), diverging from 656 ms post-cue.",
+          "In Experiment 2, attending to the bright side qualitatively reversed overall task-evoked dilation into constriction while the pupil continued to dilate in the attend-dark condition."
+        ],
+        "row_ac7286e472e9": [
+          "In Experiment 1's single-cohort self-paced reading paradigm, the ambiguity processing disadvantage for temporarily ambiguous relative clauses (RCs) decreased significantly over item order (three-way interaction b = 0.54, p < .05).",
+          "Simple-effect analyses confirmed a significant ambiguity x item order reduction for RCs (p < .05) so that by the end of Experiment 1 the RC ambiguity effect was indistinguishable from MVs.",
+          "By contrast, the ambiguity effect for main verbs (MVs) did not change significantly across Experiment 1 (p = .6)."
+        ],
+        "row_a16ff5e94ad6": [
+          "Experiment 2 was a purely behavioral self-paced reading experiment with no fMRI or Broca's area measurements, so it does not address the Broca's area fMRI claim.",
+          "In Experiment 2's between-subject three-block design (RC-First vs. Filler-First), prior RC exposure in Block 1 induced a significantly larger Block 3 ambiguity effect for main verbs in the RC-First group than in the Filler-First group (interaction b = 5, p < .05).",
+          "In Blocks 1-2 of the RC-First group, continuous item-order analysis replicated Experiment 1's reduction in the RC ambiguity effect (b = 2, p < .05)."
+        ],
+        "row_f5a98c389e82": [
+          "In Experiment 1 (N = 548 online participants), higher OCD symptom scores were significantly associated with reduced model-based (goal-directed) learning (b = -0.040, p = 0.049; 14% reduction per 1 SD), controlling for age, IQ, and gender.",
+          "Self-report depression (p = 0.439) and trait anxiety (p = 0.777) were not significantly associated with model-based learning deficits in Experiment 1.",
+          "The OCD–model-based learning association in Experiment 1 survived including depression and trait anxiety together as covariates (b = -0.048, p = 0.04)."
+        ],
+        "row_ff55ae00a722": [
+          "In Experiment 2 (N = 1,413 across 9 questionnaires), neither depression (p = 0.385), trait anxiety (p = 0.498), nor the 'Anxious-Depression' factor (p = 0.920) significantly predicted model-based learning deficits.",
+          "Individual questionnaire scores for eating disorders, impulsivity, OCD, and alcohol addiction significantly predicted reduced model-based learning in Experiment 2.",
+          "In Experiment 2's three-factor trans-diagnostic analysis, 'Compulsive Behavior and Intrusive Thought' was the strongest and specific predictor of goal-directed deficits (b = -0.046, p < 0.001; 17% reduction per 1 SD)."
+        ],
+        "row_38d9bb7a1787": [
+          "In Experiment 1's 40-back orientation-reproduction analysis (N = 23), current responses were significantly attracted toward the immediately preceding (1-back) stimulus (max. attraction = 1.66°, p < 0.0001).",
+          "Simultaneously, responses were repelled away from stimuli further back in trial history, peaking at 4-back (max. repulsion = -1.07°, p < 0.0001) and remaining negative up to 22 trials (~2 minutes) back.",
+          "Concludes that attractive and repulsive history biases coexist in perceptual orientation estimates but operate over distinct short-term vs. long-term timescales."
+        ],
+        "row_4b366bdb8a61": [
+          "In Experiment 2's trial-by-trial spatial-location manipulation (two locations 10 visual degrees apart), short-term 1-back attractive serial dependence had similar magnitude at same (1.15°) and different (1.17°) locations (p = 0.97).",
+          "In contrast, long-term repulsive biases from 4- to 9-back stimuli were significantly stronger when past and current stimuli appeared at the same location (-0.81°) than at a different location (-0.39°, p = 0.006).",
+          "Concludes that the spatial specificity of the long-term repulsive bias points to an early low-level sensory encoding origin akin to the negative tilt-aftereffect."
+        ]
+      }
+    },
+    "Stated methodological caveat or boundary condition": {
+      "field_type": "text",
+      "scoring_policy": "atomic_checklist",
+      "complexity_tier": "L4b",
+      "grading_mode": "atomic_checklist",
+      "description": "Concise 1-2 sentence synthesis of an explicit methodological limitation, alternative explanation, or boundary condition stated by the authors for this experiment/study, or NOT_FOUND if none is explicitly discussed.",
+      "cell_checklists": {
+        "row_503432f66d43": [
+          "Asynchronous stroking in Experiment 1 still produced a smaller but significant proprioceptive drift and did not completely extinguish the illusion.",
+          "The authors attribute this incomplete suppression to the 100% temporal correlation between visual and tactile signals potentially inducing common-cause perception or rapid visual-tactile temporal recalibration.",
+          "States that completely random relative timing between rubber-hand and real-hand strokes would have more effectively suppressed the illusion and proprioceptive drift."
+        ],
+        "row_7a9137c11e12": [
+          "In Experiment 2, the simulated threat was presented after a 60-second delay and produced a smaller/comparable SCR relative to the initial eye-opening response.",
+          "The authors speculate that surprise and possibly the rubber hand illusion itself may fade over the 60-second delay, reducing the threat SCR.",
+          "Notes an alternative explanation that the smaller threat SCR may reflect a ceiling effect from the initial strong and sustained eye-opening SCR."
+        ],
+        "row_31d50beed15b": [
+          "The visual arrow cue in Experiment 1 triggered a cue-related visual-change constriction (mean latency 241 ms) on top of the attentional modulation.",
+          "Experiment 1 did not equate target difficulty between the bright and dark backgrounds, leaving task difficulty as a potential confound for pupil size.",
+          "Without online gaze-contingent control, Experiment 1 had to discard substantial data to control gaze deviations (33.2% > 2°) and fixational eye movements (6.6% unpaired trials)."
+        ],
+        "row_34e00bed84c6": [
+          "Because trial-level accuracy in Experiment 2 is dichotomous, the authors could not use the within-subject rank-ordering LMM procedure from Experiment 1.",
+          "The resulting between-subjects correlation between pupil-size modulation and the accuracy cueing effect in Experiment 2 was less reliable and did not reach significance (r = .45, p = .0931).",
+          "Cautions that practical pupillometric attention tracking will likely be constrained to relatively simple displays with large luminance differences."
+        ],
+        "row_ac7286e472e9": [
+          "Overlap in the ambiguity-producing verb was not systematically controlled in Experiment 1, and removing repeated-verb items reduced the three-way interaction to p = .058 due to ~20% data loss.",
+          "Because Experiment 1 showed no reliable change in the main-verb (MV) ambiguity effect, its results alone did not rule out an alternative explanation not involving converging toward input statistics.",
+          "Specifically, Experiment 1 alone remained compatible with a simple activation-boost (or task-adaptation) account."
+        ],
+        "row_a16ff5e94ad6": [
+          "The discrete Block 1 vs. Block 2 ambiguity x block interaction in Experiment 2's RC-First group did not reach significance (b = -9, p = .2), attributed to reduced power from binning continuous item order.",
+          "In Block 2, the between-group ambiguity x group interaction comparing RC-First and Filler-First was only marginally significant (b = -5, p = .08).",
+          "Explicitly notes that they did not test the longevity of the syntactic adaptation effects observed in their experiments."
+        ],
+        "row_f5a98c389e82": [
+          "Under the full computational reinforcement-learning model (instead of one-trial-back logistic regression), the OCD–model-based learning relationship in Experiment 1 fell short of statistical significance at p < 0.05.",
+          "Notes that the effect size under the computational model was similar to Experiment 2, where it was highly significant with a larger sample.",
+          "Attributes Experiment 1's non-significance under the computational model to an issue of statistical power."
+        ],
+        "row_ff55ae00a722": [
+          "The study did not screen participants for clinically diagnosed psychiatric disorders, so future work is needed to verify whether the dimensional findings map onto diagnosed patients.",
+          "Notes that the association is constrained by the relatively low reliability of self-report clinical symptom questionnaires.",
+          "Notes that the questionnaire battery did not assess other compulsive disorders such as pathological gambling or trichotillomania."
+        ],
+        "row_38d9bb7a1787": [
+          "Because Experiment 1 only analyzed n-back stimuli within the same block, the 40-back analysis discarded the first 40 trials of each block (nearly half the data), widening error bars for remote lags.",
+          "Variability estimates for temporally more distant trials were noisy and did not show a consistent reduction for similarly oriented n-back stimuli.",
+          "Consequently, the authors could not confirm the predicted slow decay in response variability for temporally distant trials."
+        ],
+        "row_4b366bdb8a61": [
+          "In Experiment 2, the authors observed systematic short-term repulsion when current and previous stimuli differed by a large orientation (>60°).",
+          "The ideal observer model does not account for this short-term repulsion between highly dissimilar stimuli in Experiment 2.",
+          "Notes that short-term and long-term repulsion biases are at least partially independent and require further research."
+        ]
+      }
     }
   }
 }

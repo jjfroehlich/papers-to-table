@@ -18,21 +18,24 @@
     "Room-temperature ultimate tensile strength (MPa)",
     "Tensile elongation to fracture (%)",
     "UTS-to-YS work-hardening ratio",
-    "Primary stress-strain figure"
+    "Primary stress-strain figure",
+    "Strengthening or deformation mechanism claim"
   ],
-  "eligible_cell_count": 100,
+  "eligible_cell_count": 110,
   "pdf_count": 8,
   "matched_rows": 10,
-  "total_target_cells": 100,
-  "not_found_cells": 15,
-  "not_found_rate": 0.15,
+  "total_target_cells": 110,
+  "not_found_cells": 16,
+  "not_found_rate": 0.1455,
   "complexity_tier_counts": {
     "L1": 10,
     "L2": 80,
-    "L3": 10
+    "L3": 10,
+    "L4b": 10
   },
   "grading_mode_counts": {
-    "deterministic": 100
+    "deterministic": 100,
+    "atomic_checklist": 10
   },
   "low_match_cells": [
     {
@@ -48,7 +51,7 @@
     "selective_precision": 1.0,
     "not_found_f1": 1.0,
     "false_answer_rate_on_not_found": 0.0,
-    "scored_cells": 100
+    "scored_cells": 110
   },
   "negative_control_within_paper_distractor": {
     "content_correctness": 0.15,

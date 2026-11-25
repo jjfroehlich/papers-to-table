@@ -126,6 +126,55 @@
         "abs_tol": 0.01,
         "rel_tol": 0.0
       }
+    },
+    "Main clinical conclusion or stated study limitation": {
+      "field_type": "text",
+      "scoring_policy": "atomic_checklist",
+      "complexity_tier": "L4b",
+      "grading_mode": "atomic_checklist",
+      "description": "Concise 1-3 sentence synthesis of the authors' primary clinical or diagnostic conclusion (e.g., on chest CT, serology, or immune biomarkers relative to RT-PCR or disease severity) and any explicitly stated study limitation or caveat.",
+      "cell_checklists": {
+        "row_975e20cecacb": [
+          "Concludes that chest CT has high diagnostic accuracy for SARS-CoV-2 and should be integrated as a triage test in resource-constrained settings to optimize RT-PCR testing, isolation beds, or ICU capacity.",
+          "Notes that different CT interpretation criteria provide a trade-off between higher specificity (typical findings only, 84.8%) and higher sensitivity (typical or indeterminate findings, 92.0%).",
+          "States explicit study limitations including small sample size, short follow-up, or reliance on RT-PCR with imperfect sensitivity (60-70%) as the reference standard."
+        ],
+        "row_5e409178a63c": [
+          "Concludes that CO-RADS chest CT is a valuable, highly accurate diagnostic approach for COVID-19 pneumonia in a high-prevalence area and outperforms CTIS.",
+          "Notes that combining CO-RADS and CTIS does not improve diagnostic accuracy and/or that modest PPV (75.0%) or early/mild-symptom false negatives require clinical and laboratory correlation.",
+          "States at least one explicit study limitation: retrospective referral bias (sicker patients scanned), potential observer bias, high-prevalence setting, or limited overlap with seasonal influenza."
+        ],
+        "row_0681ff3cef57": [
+          "Concludes that preoperative chest CT screening has very low yield or inadequate sensitivity in asymptomatic patients and should not be ordered routinely, especially when rapid RT-PCR is available.",
+          "Notes that CT produces false-positive findings (9.2% of cases) that may mislead management or unnecessarily postpone surgery (and/or cites 33.3% sensitivity vs. RT-PCR or radiation harm).",
+          "States the study limitation of a retrospective design with a heterogeneous preoperative patient group including both emergency and elective surgery candidates."
+        ],
+        "row_45a2e0e144b2": [
+          "Concludes that CO-RADS on unenhanced chest CT performs very well in predicting COVID-19 (AUC 0.91 vs. RT-PCR / 0.95 vs. clinical diagnosis) in patients with moderate-to-severe symptoms and has moderate-to-substantial interobserver agreement.",
+          "Notes that CO-RADS must be interpreted alongside clinical and laboratory findings (or cautions that CO-RADS 1-2 may be false-negative early in disease or performance in mild/asymptomatic patients is unvalidated).",
+          "States at least one explicit observer-study limitation: small sample size, high-prevalence acute-phase ED/hospitalized population, limited observer experience, or affirmation bias from CT knowledge in clinical diagnoses."
+        ],
+        "row_6af65aa96779": [
+          "Concludes that emergency department chest CT using CO-RADS enables rapid and reliable diagnosis of COVID-19 (AUC 0.87 vs. RT-PCR; OR >25 for CO-RADS >=4), particularly when symptom duration exceeds 48 hours.",
+          "Notes that CT performance drops significantly within the first 48 hours of symptoms (AUC 0.71) and/or that CO-RADS 1-2 alone cannot be used to rule out COVID-19 infection.",
+          "States at least one explicit study limitation: high-incidence ED setting limiting generalizability, potentially suboptimal early radiologist training, unvalidated clinical reference standard, or need for CT infection-control protocols."
+        ],
+        "row_8b9ee888900b": [
+          "Concludes that chest CT has high sensitivity (97%) for COVID-19 diagnosis and should be considered a primary tool for detection/screening, evaluation, and follow-up in epidemic areas with high pretest probability.",
+          "Notes that apparent CT specificity vs. RT-PCR was low (25%) while most RT-PCR-negative patients had positive CT scans (75%) and/or that initial CT frequently turned positive before RT-PCR.",
+          "States explicit study limitations including using low-positivity RT-PCR as the reference standard (overestimating CT sensitivity and underestimating specificity) and limited clinical/laboratory data during hospital overload."
+        ],
+        "row_fb6ad8f16c5e": [
+          "Concludes that serological antibody testing complements RT-PCR RNA detection and supports routine application in COVID-19 diagnosis and clinical management (rather than evaluating chest CT utility).",
+          "Notes that combining RNA and antibody detection significantly improves diagnostic sensitivity (with total Ab sensitivity overtaking RNA after week 1) and/or that higher antibody titer is independently associated with worse clinical severity.",
+          "States at least one explicit study limitation: RNA testing relied mainly on upper respiratory tract specimens, antibody persistence could not be evaluated beyond acute illness, or cross-reactivity with other coronaviruses was not assessed."
+        ],
+        "row_f38ea799aea8": [
+          "Concludes that the degree of lymphopenia (particularly decreased CD8+ T cells) and proinflammatory cytokine elevation is higher in severe than mild COVID-19 and dynamically correlates with disease severity.",
+          "Identifies the neutrophil-to-CD8+ T cell ratio (N8R, AUC 0.94) and/or neutrophil-to-lymphocyte ratio (NLR) as useful prognostic factors for early identification of severe COVID-19 cases.",
+          "Notes an explicit study caveat or unresolved gap: exclusion of the two severe-group mortalities from kinetic analyses due to lack of kinetic data, or that the mechanism of T-cell contraction remains unclear."
+        ]
+      }
     }
   }
 }

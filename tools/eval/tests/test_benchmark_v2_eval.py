@@ -431,8 +431,11 @@ def test_lmstudio_checklist_judge_and_consensus(monkeypatch: pytest.MonkeyPatch)
         {"judge_a": cfg_a, "judge_b": cfg_b},
     )
     ev_dual = dual.evaluate_checklist(req)
-    assert [v.satisfied for v in ev_dual.verdicts] == [True, False]
-    assert ev_dual.score == pytest.approx(0.5)
+    assert [v.item_credit for v in ev_dual.verdicts] == [pytest.approx(1.0), pytest.approx(0.5)]
+    assert [v.satisfied for v in ev_dual.verdicts] == [True, True]
+    assert ev_dual.score == pytest.approx(0.75)
+    assert ev_dual.item_disagreement_count == 1
+    assert ev_dual.item_disagreement_rate == pytest.approx(0.5)
     assert "model-alpha-resolved+model-beta-resolved" == ev_dual.model_id
 
     cfg_dup = JudgeConfig(label="judge_b", provider="lm_studio", model_id="model-alpha")

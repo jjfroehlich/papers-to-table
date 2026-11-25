@@ -3,13 +3,13 @@
   "experiment_id": "benchmark_suites",
   "operator_todo": {
     "notes": [
-      "Canonical 9-dataset, strictly disjoint DEV vs. HOLDOUT benchmark configuration (57 PDFs, 64 rows, 628 target cells across 7 scientific & engineering domains).",
+      "Canonical 9-dataset, strictly disjoint DEV vs. HOLDOUT benchmark configuration (57 PDFs, 64 rows, 666 target cells across 7 scientific & engineering domains).",
       "smoke_suite (50 deterministic cells incl. 10 visual cells across 5 PDFs, 0 judge calls): fast text+table+vision sanity & preflight check on genome_editing_tools_det.",
-      "dev_fast_suite (115 deterministic cells across 10 PDFs, 0 judge calls): fast high-headroom Stage-1 inner-loop screen combining multi_experiment_claims (60) and massively_parallel_reporter_assays_det (55).",
+      "dev_fast_suite (115 deterministic cells across 10 PDFs, 0 judge calls): fast high-headroom Stage-1 inner-loop screen combining multi_experiment_claims_det (60) and massively_parallel_reporter_assays_det (55).",
       "dev_check_suite (345 deterministic cells, 0 judge calls across 31 PDFs): full deterministic Stage-2 promotion suite across all 5 DEV datasets.",
-      "dev_suite (355 cells across 31 PDFs): full 5-dataset DEV benchmark including L4b atomic-checklist cells.",
+      "dev_suite (393 cells across 31 PDFs: 345 det + 48 L4b checklist): full 5-dataset DEV benchmark including L4b atomic_checklist_v2 author-claim cells across all 5 DEV domains.",
       "holdout_suite (273 cells across 26 PDFs): strictly disjoint cross-domain generalization suite (road_ecology_crossings, electrochemical_energy_storage, spatial_transcriptomics, single_cell_transcriptomics).",
-      "full_suite (628 cells across all 9 canonical datasets / 57 PDFs): complete multi-domain benchmark."
+      "full_suite (666 cells across all 9 canonical datasets / 57 PDFs): complete multi-domain benchmark."
     ]
   },
   "baseline_candidate": {
@@ -142,9 +142,9 @@
     "smoke": "genome_editing_tools_det",
     "dev": "covid19_ct_cohorts",
     "manifests": {
-      "covid19_ct_cohorts": {
+      "covid19_ct_cohorts_det": {
         "benchmark_kind": "dev_check_deterministic",
-        "benchmark_label": "COVID-19 CT & Biomarker Cohorts (80 deterministic cells)",
+        "benchmark_label": "COVID-19 CT & Biomarker Cohorts — Deterministic Slice (80 cells)",
         "expected_items": 8,
         "table_path": "../../../benchmark_datasets/covid19_ct_cohorts/table_template.csv",
         "schema_path": "../../../benchmark_datasets/covid19_ct_cohorts/schema.csv",
@@ -154,13 +154,39 @@
         "main_args": [],
         "eval_args": [
           "--text-scoring-policy",
-          "deterministic"
+          "deterministic",
+          "--exclude-column",
+          "Main clinical conclusion or stated study limitation"
         ],
         "require_non_fixture_inputs": true
       },
-      "multi_experiment_claims": {
+      "covid19_ct_cohorts": {
+        "benchmark_kind": "dev_benchmark",
+        "benchmark_label": "COVID-19 CT & Biomarker Cohorts (88 cells: 80 det + 8 checklist)",
+        "expected_items": 8,
+        "table_path": "../../../benchmark_datasets/covid19_ct_cohorts/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/covid19_ct_cohorts/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/covid19_ct_cohorts/pdfs",
+        "gold_path": "../../../benchmark_datasets/covid19_ct_cohorts/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/covid19_ct_cohorts/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "required_judges": [
+          "judge_a",
+          "judge_b"
+        ],
+        "require_non_fixture_inputs": true
+      },
+      "multi_experiment_claims_det": {
         "benchmark_kind": "dev_check_deterministic",
-        "benchmark_label": "Multi-Experiment Scoped Claims (60 deterministic cells)",
+        "benchmark_label": "Multi-Experiment Scoped Claims — Deterministic Slice (60 cells)",
         "expected_items": 10,
         "table_path": "../../../benchmark_datasets/multi_experiment_claims/table_template.csv",
         "schema_path": "../../../benchmark_datasets/multi_experiment_claims/schema.csv",
@@ -170,13 +196,41 @@
         "main_args": [],
         "eval_args": [
           "--text-scoring-policy",
-          "deterministic"
+          "deterministic",
+          "--exclude-column",
+          "Experiment-specific author conclusion",
+          "--exclude-column",
+          "Stated methodological caveat or boundary condition"
         ],
         "require_non_fixture_inputs": true
       },
-      "materials_mechanical_alloys": {
+      "multi_experiment_claims": {
+        "benchmark_kind": "dev_benchmark",
+        "benchmark_label": "Multi-Experiment Scoped Claims (80 cells: 60 det + 20 checklist)",
+        "expected_items": 10,
+        "table_path": "../../../benchmark_datasets/multi_experiment_claims/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/multi_experiment_claims/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/multi_experiment_claims/pdfs",
+        "gold_path": "../../../benchmark_datasets/multi_experiment_claims/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/multi_experiment_claims/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "required_judges": [
+          "judge_a",
+          "judge_b"
+        ],
+        "require_non_fixture_inputs": true
+      },
+      "materials_mechanical_alloys_det": {
         "benchmark_kind": "dev_check_deterministic",
-        "benchmark_label": "Materials & Mechanical Alloys (100 deterministic cells)",
+        "benchmark_label": "Materials & Mechanical Alloys — Deterministic Slice (100 cells)",
         "expected_items": 10,
         "table_path": "../../../benchmark_datasets/materials_mechanical_alloys/table_template.csv",
         "schema_path": "../../../benchmark_datasets/materials_mechanical_alloys/schema.csv",
@@ -186,7 +240,33 @@
         "main_args": [],
         "eval_args": [
           "--text-scoring-policy",
-          "deterministic"
+          "deterministic",
+          "--exclude-column",
+          "Strengthening or deformation mechanism claim"
+        ],
+        "require_non_fixture_inputs": true
+      },
+      "materials_mechanical_alloys": {
+        "benchmark_kind": "dev_benchmark",
+        "benchmark_label": "Materials & Mechanical Alloys (110 cells: 100 det + 10 checklist)",
+        "expected_items": 10,
+        "table_path": "../../../benchmark_datasets/materials_mechanical_alloys/table_template.csv",
+        "schema_path": "../../../benchmark_datasets/materials_mechanical_alloys/schema.csv",
+        "pdf_dir": "../../../benchmark_datasets/materials_mechanical_alloys/pdfs",
+        "gold_path": "../../../benchmark_datasets/materials_mechanical_alloys/table_gold.csv",
+        "eval_schema_path": "../../../benchmark_datasets/materials_mechanical_alloys/eval_schema.json",
+        "main_args": [],
+        "eval_args": [
+          "--judge-model",
+          "google/gemma-4-26b-a4b",
+          "--judge-model-b",
+          "openai/gpt-oss-20b",
+          "--judge-api-base",
+          "http://127.0.0.1:1234/v1"
+        ],
+        "required_judges": [
+          "judge_a",
+          "judge_b"
         ],
         "require_non_fixture_inputs": true
       },
@@ -482,23 +562,23 @@
     },
     "dev_fast_suite": {
       "benchmark_ids": [
-        "multi_experiment_claims",
+        "multi_experiment_claims_det",
         "massively_parallel_reporter_assays_det"
       ],
       "aggregation": {
         "method": "weighted_mean",
         "primary_metric": "content_correctness",
         "weights": {
-          "multi_experiment_claims": 60.0,
+          "multi_experiment_claims_det": 60.0,
           "massively_parallel_reporter_assays_det": 55.0
         }
       }
     },
     "dev_check_suite": {
       "benchmark_ids": [
-        "covid19_ct_cohorts",
-        "multi_experiment_claims",
-        "materials_mechanical_alloys",
+        "covid19_ct_cohorts_det",
+        "multi_experiment_claims_det",
+        "materials_mechanical_alloys_det",
         "genome_editing_tools_det",
         "massively_parallel_reporter_assays_det"
       ],
@@ -506,9 +586,9 @@
         "method": "weighted_mean",
         "primary_metric": "content_correctness",
         "weights": {
-          "covid19_ct_cohorts": 80.0,
-          "multi_experiment_claims": 60.0,
-          "materials_mechanical_alloys": 100.0,
+          "covid19_ct_cohorts_det": 80.0,
+          "multi_experiment_claims_det": 60.0,
+          "materials_mechanical_alloys_det": 100.0,
           "genome_editing_tools_det": 50.0,
           "massively_parallel_reporter_assays_det": 55.0
         }
@@ -526,9 +606,9 @@
         "method": "weighted_mean",
         "primary_metric": "content_correctness",
         "weights": {
-          "covid19_ct_cohorts": 80.0,
-          "multi_experiment_claims": 60.0,
-          "materials_mechanical_alloys": 100.0,
+          "covid19_ct_cohorts": 88.0,
+          "multi_experiment_claims": 80.0,
+          "materials_mechanical_alloys": 110.0,
           "genome_editing_tools": 55.0,
           "massively_parallel_reporter_assays": 60.0
         }
@@ -568,9 +648,9 @@
         "method": "weighted_mean",
         "primary_metric": "content_correctness",
         "weights": {
-          "covid19_ct_cohorts": 80.0,
-          "multi_experiment_claims": 60.0,
-          "materials_mechanical_alloys": 100.0,
+          "covid19_ct_cohorts": 88.0,
+          "multi_experiment_claims": 80.0,
+          "materials_mechanical_alloys": 110.0,
           "genome_editing_tools": 55.0,
           "massively_parallel_reporter_assays": 60.0,
           "road_ecology_crossings": 80.0,

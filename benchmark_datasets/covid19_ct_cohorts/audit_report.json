@@ -16,21 +16,24 @@
     "RT-PCR positive patients (N)",
     "RT-PCR COVID-19 prevalence (%)",
     "CT slice thickness (mm)",
-    "Inter-observer kappa (CT scheme)"
+    "Inter-observer kappa (CT scheme)",
+    "Main clinical conclusion or stated study limitation"
   ],
-  "eligible_cell_count": 80,
+  "eligible_cell_count": 88,
   "pdf_count": 8,
   "matched_rows": 8,
-  "total_target_cells": 80,
+  "total_target_cells": 88,
   "not_found_cells": 16,
-  "not_found_rate": 0.2,
+  "not_found_rate": 0.1818,
   "complexity_tier_counts": {
     "L1": 32,
     "L2": 40,
-    "L3": 8
+    "L3": 8,
+    "L4b": 8
   },
   "grading_mode_counts": {
-    "deterministic": 80
+    "deterministic": 80,
+    "atomic_checklist": 8
   },
   "low_match_cells": [
     {
@@ -46,7 +49,7 @@
     "selective_precision": 1.0,
     "not_found_f1": 1.0,
     "false_answer_rate_on_not_found": 0.0,
-    "scored_cells": 80
+    "scored_cells": 88
   },
   "negative_control_within_paper_distractor": {
     "content_correctness": 0.2125,

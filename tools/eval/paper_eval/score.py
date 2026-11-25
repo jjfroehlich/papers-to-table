@@ -27,7 +27,15 @@ from paper_eval.contracts import (
 )
 from paper_eval.evidence import validate_evidence_anchors
 from paper_eval.errors import ContractError, EvaluationError
-from paper_eval.judge import ChecklistJudge, ChecklistRequest, TextJudge, build_judge_request, judge_record_from_result
+from paper_eval.judge import (
+    CHECKLIST_PROMPT_VERSION,
+    ChecklistJudge,
+    ChecklistRequest,
+    TextJudge,
+    build_judge_request,
+    compute_checklist_score,
+    judge_record_from_result,
+)
 from paper_eval.normalize import (
     boolean_format_diagnostics,
     canonicalize_category_text,
@@ -934,7 +942,7 @@ def _score_atomic_checklist_cell(
         gold_value="" if gold_cell.raw_value is None else str(gold_cell.raw_value),
         proposed_value="" if proposal.proposed_value is None else str(proposal.proposed_value),
         checklist_items=items,
-        evidence_excerpt=_first_evidence_excerpt(proposal),
+        evidence_excerpt=_all_evidence_excerpts(proposal),
     )
     try:
         evaluation = checklist_judge.evaluate_checklist(request)
@@ -1015,9 +1023,85 @@ def _score_atomic_checklist_cell(
             is_proposed_abstained=is_proposed_abstained,
         )
 
-    score_value = float(evaluation.score)
     threshold = 1.0 if len(items) <= 2 else (2.0 / 3.0 - 1e-6)
-    is_correct = score_value >= threshold
+    faithfulness_flag = str(getattr(evaluation, "faithfulness_flag", "CLEAN") or "CLEAN").strip().upper()
+    faithfulness_reason = str(getattr(evaluation, "faithfulness_reason", "") or "").strip()
+    raw_recall = (
+        float(evaluation.raw_recall)
+        if getattr(evaluation, "raw_recall", None) is not None
+        else float(evaluation.score)
+    )
+    diagnostic_flags: list[str] = []
+    if faithfulness_flag == "CONTRADICTION_OR_FABRICATION":
+        score_value = 0.0
+        is_correct = False
+        diagnostic_flags.append("checklist_faithfulness_contradiction")
+    elif faithfulness_flag == "SCOPE_INFLATION_OR_PRIOR_WORK":
+        score_value = min(raw_recall * 0.5, 0.5)
+        is_correct = False
+        diagnostic_flags.append("checklist_scope_or_attribution_penalty")
+    else:
+        score_value = float(evaluation.score)
+        is_correct = score_value >= threshold
+
+    if len(str(proposal.proposed_value or "").split()) > 120:
+        diagnostic_flags.append("checklist_excessive_verbosity")
+
+    raw_judge_results = getattr(evaluation, "judge_results_by_label", None) or {}
+    per_judge_results: dict[str, dict[str, Any]] = {}
+    for label, info in raw_judge_results.items():
+        j_flag = str(info.get("faithfulness_flag") or "CLEAN").strip().upper()
+        j_raw_recall = (
+            float(info["raw_recall"])
+            if info.get("raw_recall") is not None
+            else float(info.get("score", 0.0))
+        )
+        j_score = (
+            float(info["score"])
+            if info.get("score") is not None
+            else compute_checklist_score(j_raw_recall, j_flag)
+        )
+        j_verdict = "correct" if (j_score >= threshold and j_flag == "CLEAN") else "incorrect"
+        per_judge_results[label] = {
+            **info,
+            "verdict": j_verdict,
+            "score": j_score,
+            "raw_recall": j_raw_recall,
+            "faithfulness_flag": j_flag,
+        }
+
+    if per_judge_results:
+        judge_scores = [float(info["score"]) for info in per_judge_results.values()]
+        judge_score_mean = sum(judge_scores) / len(judge_scores)
+        if len(per_judge_results) >= 2:
+            cell_level_disagreement = len({info["verdict"] for info in per_judge_results.values()}) > 1
+            item_disagreement = (
+                int(getattr(evaluation, "item_disagreement_count", 0) or 0) > 0
+                or any(int(info.get("item_disagreement_count") or 0) > 0 for info in per_judge_results.values())
+            )
+            if not item_disagreement:
+                verdict_lists = [info.get("verdicts") or [] for info in per_judge_results.values()]
+                if verdict_lists and all(isinstance(vl, list) for vl in verdict_lists):
+                    max_items = max((len(vl) for vl in verdict_lists), default=0)
+                    for idx in range(max_items):
+                        item_vals = {
+                            bool(vl[idx].get("satisfied"))
+                            for vl in verdict_lists
+                            if idx < len(vl) and isinstance(vl[idx], dict)
+                        }
+                        if len(item_vals) > 1:
+                            item_disagreement = True
+                            break
+            judge_disagreement = bool(cell_level_disagreement or item_disagreement)
+        else:
+            judge_disagreement = False
+    else:
+        judge_score_mean = score_value
+        judge_disagreement = False
+
+    if judge_disagreement:
+        diagnostic_flags.append("judge_disagreement")
+
     return ScoredCell(
         record_kind="gold_cell",
         run_id=loaded_run.metadata.run_id,
@@ -1042,8 +1126,20 @@ def _score_atomic_checklist_cell(
         normalized_gold=normalized_gold,
         normalized_proposed=normalized_proposed,
         judge_model_id=evaluation.model_id,
+        judge_prompt_version=CHECKLIST_PROMPT_VERSION,
+        judge_results=per_judge_results,
+        judge_score_mean=judge_score_mean,
+        judge_disagreement=judge_disagreement,
+        diagnostic_flags=diagnostic_flags,
         diagnostics={
             "checklist_threshold": threshold,
+            "checklist_prompt_version": CHECKLIST_PROMPT_VERSION,
+            "faithfulness_flag": faithfulness_flag,
+            "faithfulness_reason": faithfulness_reason,
+            "raw_recall": raw_recall,
+            "checklist_judges": per_judge_results,
+            "item_disagreement_count": int(getattr(evaluation, "item_disagreement_count", 0) or 0),
+            "item_disagreement_rate": float(getattr(evaluation, "item_disagreement_rate", 0.0) or 0.0),
             "evidence": evidence_result.diagnostics,
         },
         selected_proposal_status=proposal.proposal_status,
@@ -1471,6 +1567,20 @@ def _first_evidence_excerpt(proposal: Any) -> str | None:
         if evidence_item.quote_text:
             return evidence_item.quote_text
     return None
+
+
+def _all_evidence_excerpts(proposal: Any, *, max_chars: int = 2000) -> str | None:
+    excerpts = [
+        str(evidence_item.quote_text).strip()
+        for evidence_item in proposal.evidence_items
+        if evidence_item.quote_text and str(evidence_item.quote_text).strip()
+    ]
+    if not excerpts:
+        return None
+    joined = "\n---\n".join(excerpts)
+    if len(joined) > max_chars:
+        return joined[:max_chars]
+    return joined
 
 
 def _is_correct_for_judge_verdict(verdict: str) -> bool | None:

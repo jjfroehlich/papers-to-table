@@ -15,6 +15,7 @@ from paper_eval.contracts import (
 )
 from paper_eval.errors import CliUsageError, ContractError, EvaluationError
 from paper_eval.controls import (
+    generate_claim_perturbation,
     generate_numeric_perturbation,
     generate_within_paper_distractor,
     load_gold_table_rows,
@@ -126,7 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
     controls.add_argument("--output-dir", type=Path, required=True, help="Directory for generated control CSVs.")
     controls.add_argument(
         "--kind",
-        choices=("within_paper_distractor", "numeric_perturbation", "all"),
+        choices=("within_paper_distractor", "numeric_perturbation", "claim_perturbation", "all"),
         default="all",
         help="Negative control type to generate (default: all).",
     )
@@ -374,15 +375,24 @@ def _handle_generate_controls(args: argparse.Namespace) -> int:
     output_dir = args.output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    kinds = (
-        ["within_paper_distractor", "numeric_perturbation"]
-        if args.kind == "all"
-        else [args.kind]
-    )
+    checklist_columns = [
+        col
+        for col in scored_columns
+        if col in schema.columns and schema.columns[col].grading_mode == "atomic_checklist"
+    ]
+    if args.kind == "all":
+        kinds = ["within_paper_distractor", "numeric_perturbation"]
+        if checklist_columns:
+            kinds.append("claim_perturbation")
+    else:
+        kinds = [args.kind]
     generated: dict[str, str] = {}
     for kind in kinds:
         if kind == "within_paper_distractor":
             control_rows = generate_within_paper_distractor(rows, scored_columns, seed=args.seed)
+        elif kind == "claim_perturbation":
+            target_claim_cols = checklist_columns or scored_columns
+            control_rows = generate_claim_perturbation(rows, target_claim_cols, seed=args.seed)
         else:
             control_rows = generate_numeric_perturbation(rows, scored_columns, seed=args.seed)
         out_path = write_negative_control_table(control_rows, fieldnames, output_dir / f"{kind}.csv")

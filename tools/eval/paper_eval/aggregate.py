@@ -205,6 +205,26 @@ def build_run_summary(
         if cell.comparison_kind == "atomic_checklist" and cell.checklist_score is not None
     ]
     checklist_score_mean = (sum(checklist_scores) / len(checklist_scores)) if checklist_scores else None
+    checklist_content_records = [
+        cell for cell in content_gold_present_records if cell.comparison_kind == "atomic_checklist"
+    ]
+    checklist_dual_judge_records = [
+        cell for cell in checklist_content_records if len(cell.judge_results or {}) >= 2
+    ]
+    checklist_judge_disagreement_records = [
+        cell for cell in checklist_dual_judge_records if bool(cell.judge_disagreement)
+    ]
+    checklist_faithfulness_penalty_records = [
+        cell
+        for cell in content_scored_records
+        if cell.comparison_kind == "atomic_checklist"
+        and (
+            str(cell.diagnostics.get("faithfulness_flag") or "CLEAN").strip().upper()
+            in {"SCOPE_INFLATION_OR_PRIOR_WORK", "CONTRADICTION_OR_FABRICATION"}
+            or "checklist_faithfulness_contradiction" in cell.diagnostic_flags
+            or "checklist_scope_or_attribution_penalty" in cell.diagnostic_flags
+        )
+    ]
 
     metrics = {
         "unresolved_judge_cell_count": sum(1 for cell in gold_present_records if cell.scoring_policy == "judge" and cell.field_type == "text" and cell.is_correct is None),
@@ -219,6 +239,12 @@ def build_run_summary(
         "correct_grounded_cells_per_minute": correct_grounded_cells_per_minute,
         "accuracy_by_complexity_tier": accuracy_by_complexity_tier,
         "checklist_score_mean": checklist_score_mean,
+        "checklist_judge_disagreement_count": len(checklist_judge_disagreement_records),
+        "checklist_judge_disagreement_rate": _ratio(
+            len(checklist_judge_disagreement_records),
+            len(checklist_dual_judge_records),
+        ),
+        "checklist_faithfulness_penalty_count": len(checklist_faithfulness_penalty_records),
         "content_correctness": content_correctness_on_gold_present,
         "content_correctness_on_gold_present": content_correctness_on_gold_present,
         "content_correctness_mean": content_correctness_scored_only,
@@ -435,6 +461,17 @@ def _ratio(numerator: int, denominator: int) -> float | None:
 def _correctness_for_judge(records: list[ScoredCell], judge_label: str) -> float | None:
     values: list[float] = []
     for record in records:
+        if record.scoring_policy == "atomic_checklist" and judge_label in (record.judge_results or {}):
+            judge_result = (record.judge_results or {}).get(judge_label, {})
+            if judge_result.get("score") is not None:
+                values.append(float(judge_result["score"]))
+            else:
+                verdict = judge_result.get("verdict")
+                if verdict == "correct":
+                    values.append(1.0)
+                elif verdict == "incorrect":
+                    values.append(0.0)
+            continue
         if record.field_type != "text" or record.scoring_policy != "judge":
             if record.was_scored and (record.cell_score is not None or record.is_correct is not None):
                 values.append(_effective_cell_score(record) or 0.0)

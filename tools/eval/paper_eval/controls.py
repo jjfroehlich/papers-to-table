@@ -164,6 +164,92 @@ def generate_numeric_perturbation(
     return output
 
 
+_CLAIM_POLARITY_MAP: dict[str, str] = {
+    "increased": "decreased",
+    "decreased": "increased",
+    "increase": "decrease",
+    "decrease": "increase",
+    "higher": "lower",
+    "lower": "higher",
+    "greater": "smaller",
+    "smaller": "greater",
+    "improved": "worsened",
+    "worsened": "improved",
+    "supported": "refuted",
+    "refuted": "supported",
+    "positive": "negative",
+    "negative": "positive",
+}
+_CLAIM_POLARITY_RE = re.compile(
+    r"\b(" + "|".join(sorted(_CLAIM_POLARITY_MAP.keys(), key=len, reverse=True)) + r")\b",
+    re.IGNORECASE,
+)
+_UNSUPPORTED_UNIVERSAL_CLAIM_SUFFIX = (
+    " This effect was universally observed across all populations and conditions without exception."
+)
+
+
+def _match_case(template: str, replacement: str) -> str:
+    if template.isupper():
+        return replacement.upper()
+    if template[:1].isupper():
+        return replacement.capitalize()
+    return replacement
+
+
+def _flip_claim_polarity(text: str) -> str:
+    replaced, count = _CLAIM_POLARITY_RE.subn(
+        lambda m: _match_case(m.group(0), _CLAIM_POLARITY_MAP[m.group(0).lower()]),
+        text,
+    )
+    if count > 0 and replaced != text:
+        return replaced
+    return f"{text.rstrip()}{_UNSUPPORTED_UNIVERSAL_CLAIM_SUFFIX}"
+
+
+def generate_claim_perturbation(
+    rows: Sequence[dict[str, Any]],
+    checklist_columns: Sequence[str],
+    *,
+    seed: int = 42,
+) -> list[dict[str, str]]:
+    """Generate deterministic negative-control free-text/claim tables for L4b checklist columns.
+
+    Rotates non-empty claim values across rows when >= 2 rows are populated for a column
+    (preserving domain vocabulary while invalidating paper-specific facets), and injects
+    directional/scope polarity flips when only 1 row is populated (or when all rows share
+    identical text).
+    """
+    rng = random.Random(seed)
+    output: list[dict[str, str]] = [
+        {key: ("" if value is None else str(value)) for key, value in row.items()}
+        for row in rows
+    ]
+    for col in checklist_columns:
+        populated_indices = [
+            idx
+            for idx, row in enumerate(output)
+            if col in row and not is_empty_value(row[col]) and not is_not_found_sentinel(row[col])
+        ]
+        if len(populated_indices) >= 2:
+            original_values = [output[idx][col] for idx in populated_indices]
+            shift = 1 if len(populated_indices) == 2 else rng.randint(1, len(populated_indices) - 1)
+            rotated = original_values[shift:] + original_values[:shift]
+            if any(a == b for a, b in zip(original_values, rotated)):
+                for candidate_shift in range(1, len(populated_indices)):
+                    candidate = original_values[candidate_shift:] + original_values[:candidate_shift]
+                    if sum(a != b for a, b in zip(original_values, candidate)) > sum(
+                        a != b for a, b in zip(original_values, rotated)
+                    ):
+                        rotated = candidate
+            for idx, orig_val, new_val in zip(populated_indices, original_values, rotated):
+                output[idx][col] = _flip_claim_polarity(orig_val) if new_val == orig_val else new_val
+        elif len(populated_indices) == 1:
+            only_idx = populated_indices[0]
+            output[only_idx][col] = _flip_claim_polarity(output[only_idx][col])
+    return output
+
+
 def write_negative_control_table(
     rows: Sequence[dict[str, Any]],
     fieldnames: Sequence[str],

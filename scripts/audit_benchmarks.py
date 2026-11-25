@@ -34,6 +34,7 @@ from paper_eval.contracts import (
     canonicalize_field_type,
 )
 from paper_eval.controls import (
+    generate_claim_perturbation,
     generate_numeric_perturbation,
     generate_within_paper_distractor,
     load_gold_table_rows,
@@ -302,9 +303,13 @@ def audit_dataset(dataset_dir: Path, *, generate_controls_flag: bool = False) ->
                     f"Schema asymmetry on categorical '{col}': schema.csv allowed_values={app_allowed} != eval_schema.json {eval_allowed}"
                 )
 
-    # 3c. Enforce table_gold.csv row_id hashes match generate_row_id(row_index, Title)
+    # 3c. Enforce table_gold.csv & table_template.csv row_id and metadata parity
     from backend.app.ids import generate_row_id
 
+    if len(template_df) != len(gold_df):
+        report["errors"].append(
+            f"Row count mismatch: table_template.csv has {len(template_df)} rows != table_gold.csv {len(gold_df)} rows"
+        )
     expected_row_ids: set[str] = set()
     for row_idx in range(len(gold_df)):
         row = gold_df.iloc[row_idx].to_dict()
@@ -315,6 +320,20 @@ def audit_dataset(dataset_dir: Path, *, generate_controls_flag: bool = False) ->
             report["errors"].append(
                 f"Stale row_id in table_gold.csv row {row_idx}: '{actual_rid}' != expected '{expected_rid}'"
             )
+        if row_idx < len(template_df):
+            t_row = template_df.iloc[row_idx].to_dict()
+            t_rid = str(t_row.get("row_id", "") or "").strip()
+            if t_rid != expected_rid:
+                report["errors"].append(
+                    f"Stale row_id in table_template.csv row {row_idx}: '{t_rid}' != expected '{expected_rid}'"
+                )
+            for meta_col in ("Title", "Authors", "Publication Year"):
+                g_val = str(row.get(meta_col, "") or "").strip()
+                t_val = str(t_row.get(meta_col, "") or "").strip()
+                if g_val != t_val:
+                    report["errors"].append(
+                        f"Metadata mismatch in row {row_idx} column '{meta_col}': template={t_val!r} != gold={g_val!r}"
+                    )
     for col, col_schema in eval_schema.columns.items():
         for ck_rid in (col_schema.cell_checklists or {}).keys():
             if ck_rid not in expected_row_ids:
@@ -494,6 +513,18 @@ def audit_dataset(dataset_dir: Path, *, generate_controls_flag: bool = False) ->
             gold_headers,
             controls_dir / "table_gold_numeric_perturbation.csv",
         )
+        checklist_columns = [
+            col
+            for col in eval_target_columns
+            if (eval_schema.columns.get(col) is not None and eval_schema.columns[col].grading_mode == "atomic_checklist")
+        ]
+        if checklist_columns:
+            claim_rows = generate_claim_perturbation(gold_rows, checklist_columns, seed=42)
+            write_negative_control_table(
+                claim_rows,
+                gold_headers,
+                controls_dir / "table_gold_claim_perturbation.csv",
+            )
 
     return report
 

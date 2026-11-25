@@ -13,21 +13,25 @@
     "Mean participant age (years)",
     "Female participants (N)",
     "Primary cue or task modality",
-    "Target claim verdict"
+    "Target claim verdict",
+    "Experiment-specific author conclusion",
+    "Stated methodological caveat or boundary condition"
   ],
-  "eligible_cell_count": 60,
+  "eligible_cell_count": 80,
   "pdf_count": 5,
   "matched_rows": 10,
-  "total_target_cells": 60,
+  "total_target_cells": 80,
   "not_found_cells": 8,
-  "not_found_rate": 0.1333,
+  "not_found_rate": 0.1,
   "complexity_tier_counts": {
     "L2": 40,
     "L3": 10,
-    "L4a": 10
+    "L4a": 10,
+    "L4b": 20
   },
   "grading_mode_counts": {
-    "deterministic": 60
+    "deterministic": 60,
+    "atomic_checklist": 20
   },
   "low_match_cells": [],
   "positive_gold_control": {
@@ -35,7 +39,7 @@
     "selective_precision": 1.0,
     "not_found_f1": 1.0,
     "false_answer_rate_on_not_found": 0.0,
-    "scored_cells": 60
+    "scored_cells": 80
   },
   "negative_control_within_paper_distractor": {
     "content_correctness": 0.13333333333333333,

@@ -189,6 +189,60 @@
         "Figure 10(a)": "Fig. 10a",
         "Fig 10(a)": "Fig. 10a"
       }
+    },
+    "Strengthening or deformation mechanism claim": {
+      "field_type": "text",
+      "scoring_policy": "atomic_checklist",
+      "complexity_tier": "L4b",
+      "grading_mode": "atomic_checklist",
+      "description": "Concise 1-3 sentence synthesis of the authors' mechanistic explanation linking the microstructure or processing route of the row's Target Alloy or Processing State to its strength-ductility behavior.",
+      "cell_checklists": {
+        "row_40b0edb45c66": [
+          "Excessive Al and Si addition (x = 25) converts the as-cast alloy into a single-phase BCC solid solution with large atomic-size mismatch and severe lattice distortion.",
+          "Strength increase is driven by BCC phase formation combined with solid-solution strengthening from dissolved Al and Si.",
+          "Yields a rapid rise in room-temperature compressive strength (1445 MPa yield, 2050 MPa fracture) at the cost of severely reduced plasticity (2.71% strain)."
+        ],
+        "row_656dd5a9d747": [
+          "Maintains a single-phase FCC solid solution that completely recrystallizes at 1000 °C into finer, randomly oriented grains with abundant annealing twins.",
+          "Combines solid-solution strengthening from Al/Si lattice distortion in the FCC lattice with annealing-induced recrystallization and internal stress release after cold rolling.",
+          "Restores high room-temperature tensile ductility (38.3% elongation) while achieving balanced moderate strength (261.5 MPa YS, 558.3 MPa UTS)."
+        ],
+        "row_5fdcb933657f": [
+          "Dual heterogeneous structure of partially recrystallized coarse (10-30 µm) and ultrafine (0.5-2 µm) FCC grains with stacking faults plus fully coherent L12 nanoprecipitates (24.2 vol.%, 0.011% misfit).",
+          "Strengthened primarily by precipitation hardening (~1115 MPa) and hetero-deformation-induced (HDI) hardening (~800 MPa), while nano-spaced stacking faults, Lomer-Cottrell locks, and low-misfit coherent interfaces relieve stress concentration.",
+          "Achieves ultrahigh room-temperature tensile strength (~2.0 GPa YS, ~2.2 GPa UTS) coupled with a high work-hardening rate and 13% uniform elongation."
+        ],
+        "row_07bb8827fbf6": [
+          "Bimodal FCC microstructure of melt-pool-boundary ultrafine grains (~1.08 µm) and coarse grains with coarsened Al3(Sc,Zr) precipitates, reduced solute Mg, and spherical gas pores exceeding 10-130 µm.",
+          "Strengthened by combined Hall-Petch, Mg solid-solution, Orowan Al3(Sc,Zr) precipitation, and dislocation mechanisms, but degraded by excessive-energy gas-trapping porosity, in situ aging precipitate coarsening, and residual stress recovery.",
+          "Produces 358 MPa YS, 388 MPa UTS, and 13.2% elongation—lower in strength and ductility than the optimal d = 0.06 mm sample."
+        ],
+        "row_853772fb24ea": [
+          "Fully recrystallized (~30-35 µm grain size) disordered single-phase BCC solid solution with no B2 ordering.",
+          "Deforms by BCC dislocation glide forming numerous kink bands and macroscopically localized deformation zones surrounded by intact regions, creating stress concentrators that promote earlier crack formation.",
+          "Yields moderate room-temperature strength (650 MPa YS), steady strain hardening to 700 MPa UTS, and ductile dimpled fracture at 37.2% elongation."
+        ],
+        "row_7a81d4639196": [
+          "Near-fully dense (99.8%), crack-free, textureless equiaxed FCC alpha-Al microstructure (0.91 µm average grain size) containing coherent CaB6 nanoparticles plus minor Al2Cu/Al2CuMg phases.",
+          "Coherent CaB6 heterogeneous nucleation and grain-boundary Zener pinning drive a columnar-to-equiaxed transition eliminating cracking, while Hall-Petch grain refinement and CaB6/Al2Cu precipitation hardening provide strength.",
+          "Achieves high as-built room-temperature strength (348 MPa YS, 391 MPa UTS) with 12.6% total elongation at fracture."
+        ],
+        "row_6a3adc61868b": [
+          "Refined HCP alpha-Zn matrix containing needle-shaped CuZn4 and LiZn4 intermetallic precipitates along grain boundaries/matrix, high GND density (2.07x10^14 m^-2), and small LPBF pores.",
+          "Strengthened additively by Li/Cu solid-solution lattice distortion, CuZn4/LiZn4 second-phase precipitation, Hall-Petch grain refinement, and dislocation entanglement, whereas hard LiZn4 needles and pores initiate fracture.",
+          "Delivers high as-built tensile strength (260 MPa YS, 296 MPa UTS) but low ductility (3.6% elongation) with brittle cleavage fracture."
+        ],
+        "row_44d3f374f48c": [
+          "Heat-treated HCP alpha-Zn matrix with lower CuZn4/LiZn4 precipitate concentration transformed from needle-like to island-like morphology, slight grain growth, LAGB recovery, and fewer/smaller pores.",
+          "Thermal diffusion/dissolution of Li and Cu into the Zn matrix, microstructural recovery reducing residual stress and dislocation density, and needle-to-island precipitate spheroidization relieve local stress concentration.",
+          "Trades reduced yield strength (156 MPa) and UTS (201 MPa) for more than doubled tensile elongation (8.3% vs 3.6% as-built)."
+        ],
+        "row_9c52150d6c40": [
+          "Fully austenitic (FCC), >99.9% dense microstructure free of lack-of-fusion defects, featuring elongated epitaxial grains with strong <101> texture, fine 0.48 µm solidification cells with Mo segregation, and higher dislocation density.",
+          "Dislocation pile-up at fine, Mo-segregated cell boundaries raises yield strength, while cell-boundary pile-ups and favorable <101> grain orientation promote deformation twinning that sustains steady strain hardening.",
+          "Delivers high room-temperature yield strength (539 MPa), UTS (606 MPa), and high transgranular ductile elongation to fracture (61%)."
+        ]
+      }
     }
   }
 }
