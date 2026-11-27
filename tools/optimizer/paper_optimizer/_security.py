@@ -602,7 +602,7 @@ def _output_budget_baseline(path):
     root, limits = policy
     path = no_links(path)
     root = no_links(root)
-    if not path.is_relative_to(root):
+    if not Path(native_path(path)).is_relative_to(Path(native_path(root))):
         raise SecurityPolicyError("Write outside the active run output root")
     native_target = native_path(path)
     total = 0

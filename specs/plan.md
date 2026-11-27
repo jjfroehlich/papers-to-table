@@ -4,8 +4,9 @@ This file is the current technical direction and near-term roadmap. It is not a 
 
 ## Technical Direction
 
-- Keep the main app local-first, browser-first, config-first, and **strictly domain- and publisher-general** (driven by table schemas and document structure, never hardcoded journal names or single-domain heuristics).
-- Keep run bundles as the cross-tool contract between main app, eval, optimizer, review, and export.
+- Keep the main app local-first, browser-first, config-first, and **strictly domain-, publisher-, and task-shape-general** (driven by user schemas and document structure, without hardcoded journal names, single-domain heuristics, or brittle task-type mode switches).
+- Keep operator-facing surfaces minimal: users supply `table`, `schema.csv` (`column_name`, `description`, and optional `field_type` / `allowed_values`), and `pdfs/` plus a lean `config.json`, without needing internal mode flags such as `answer_mode`.
+- Keep run bundles as the cross-tool contract between main app, eval, optimizer, review, and export, including exact local model quantization and weight-file basename provenance.
 - Keep eval file-driven and separate from extraction, using deterministic normalizers across `L1`–`L4a` (`86.9%` of canonical benchmark cells) and 2-part recall + faithfulness `atomic_checklist_v2` scoring on `L4b` synthesis & author-claim cells (`13.1%`).
 - Keep optimizer orchestration-only and explicit about suites (`smoke_suite` `50`, `dev_fast_suite` `115`, `dev_check_suite` `345`, `dev_suite` `393`, `holdout_suite` `273`, `full_suite` `666`), strictly disjoint `DEV` vs. `HOLDOUT` splits, raw winners, recommended defaults, and trust caveats.
 - Keep LM Studio provider behavior conservative: serialized access by default, deterministic extraction sampling (`temperature: 0.0`, `reasoning_effort: "none"`), explicit readiness failure, and visible degraded-mode truth.
@@ -14,14 +15,23 @@ This file is the current technical direction and near-term roadmap. It is not a 
 
 ## Near-Term Roadmap
 
-### Workstream 1 — Release Plots, Flagship Showcases & Platform Verification (Priority 0 — CPU / Release)
-- **Programmatic Release Figures (`paper-optimizer docs-plots`):** Batch 4b (`0.8738` paired `DEV`, `+3.38 pp`, `p=0.0074`), blind `holdout_suite` (`0.8270` on `qwen/qwen3.8-27b`, `+13.25 pp` over `google/gemma-4-26b-a4b`), and `recall_rescue_enabled=False` are now verified. Complete any remaining release-chart baselines (`google/gemma-4-e4b` + optional external commercial/local agents), then generate the final docs/README PNG+SVG figures programmatically without manual Illustrator post-processing.
-- **End-to-End Showcases & Accurate UI Visuals:** reuse canonical corpora for 1–2 "Reproduce & Extend a Published Meta-Analysis" showcases (e.g., COVID-19 CT cohorts, road-ecology wildlife crossings, or mechanical alloys) paired with refreshed browser screenshots (and an optional future screengrab video) of the real React review UI.
-- **Cross-Platform & Live Free-Text Validation:** validate the Batch 2–4 free-text / author-claim (`L4b`) extraction and `atomic_checklist_v2` judge upgrades on `dev_suite` (`393` cells / `48` `L4b` cells), run the manually dispatched macOS native security workflow, and verify Linux browser/Docling/OCR integration.
+### Workstream 1 — Canonical App Simplification, Generality & Doc Sync (Priority 0 — CPU + `dev_suite` Check)
+- **Eliminate `answer_mode` & Task-Type Prompt Hardcoding:** replace 3-way `concise`/`synthesis`/`narrative` prompt branching, author-claim-specific prompt text, and benchmark-specific `system.md` parentheticals with one universal schema-driven prompt; adapt React review editors/typography dynamically from text length and quote count; remove `answer_mode` and `L4b` benchmark jargon from starter CSVs and user guides.
+- **Universal Paper-Prefix Context & Uniform Retrieval:** place compact paper `Section Outline` + `Abstract` in the KV-cached paper-level prompt prefix so every cell sees whole-paper structure (including omitted `Methods`) without `answer_mode` slot-stealing, and apply backmatter (`References`/`Acknowledgments`) downweighting universally across all fields.
+- **Subsystem & Config Hygiene:** fix `_heuristic_profile()` in `style_profiles.py` so empty template columns (`n == 0`) do not inject contradictory `Expected length: single_value` + `Value shape: free text` guidance; consolidate duplicate `prompt_bundles/` to one canonical `default` bundle; auto-detect multi-row scoping columns; support pipe-delimited `yes|no` `allowed_values`; alias `retrieval.mode = "hybrid"`; trim `app/config.example.json` to essential operator keys; and fix doc drift (`configuration.md` `48 MP`, `prepare-schema.md`, `architecture.md`, `optimizer.md`).
 
-### Workstream 2 — Iterative & Auto-Optimization Loop Readiness (Priority 1 — Post-Release)
-- Use the deterministic 3-stage funnel (`CPU unit + offline recall@12` -> `dev_fast_suite` [`115` high-headroom det cells, ~20 min] -> `dev_check_suite` [`345` det cells, ~65–70 min] -> `holdout_suite` locked until release) with `python scripts/papers_to_table.py optimizer diff` paired cell-flip + guardrail gating (`wins - losses`, `evidence_grounding_precision`, `not_found_f1`, `false_answer_rate_on_not_found`).
-- Re-evaluate selected pre-November-2026 confounded ideas (`D3` visual-column override, `E2` scoped max/best prompt guidance, evidence-grounded candidate selection/normalization) or conditional `B1b` candidate memory only when residual `DEV` error counts justify them, while preserving structural rejections (`A3` line-splitting, `B1` blind prompt injection, authoritative batching).
+### Workstream 2 — Skills Modernization (`agent-kit` & `local-app`) (Priority 0 — CPU, Parallelizable)
+- **Multi-Row & Synthesis Readiness in `papers-to-table-agent-kit`:** allow explicit many-to-one `row_id -> pdf_id` mappings in `scaffold_benchmark_run.py` (unblocking multi-experiment and multi-condition datasets), ignore benchmark `controls/` and `eval_schema.json` during companion discovery, update `SKILL.md` with jargon-free multi-fact synthesis and 3-state closed-world `no` vs. blank guidance, and sync `review_app` multi-line editing and multi-quote display.
+- **Align `papers-to-table-local-app` & Tool Docs:** update `local-app` config/diagnostics references for current VRAM-tiered LM Studio defaults and sync `docs/tools/papers-to-table-*.md`.
+
+### Workstream 3 — Quantization Provenance & Minimal Convincing Benchmark (Priority 1 — GPU & External Agents)
+- **Automatic Quantization Capture:** record LM Studio model quantization (`Q4_K_M`, `MXFP4`, `Q4_0`), GGUF basename, size, and vision quantization in `run.json`, Eval/Optimizer summaries, and publication plots.
+- **Open-Weights Provider Breadth (`full_suite`, `666` cells, `n=1`):** benchmark `thinkingmachines/inkling-2-mini` (`26.4B`, `Q4_K_M`, `18.27 GiB` @ `16k` ctx) and `mistralai/ministral-3-14b-reasoning` (`14B`, `Q4_K_M`) alongside Qwen and Gemma (`smoke_suite` gate -> `full_suite`).
+- **Leak-Proof Local & Frontier Agent Comparison (`n=1` × `9` datasets = `666` cells):** stage whitelist-only blind workspaces outside the repo (`table_template.csv`, `schema.csv`, `pdfs/`), run post-hoc transcript/hash/canary audits, compare same-weights local agent (`Codex App` + local `qwen/qwen3.8-27b` @ `32k` ctx) and frontier cloud agents (`Codex App` with `GPT-6.2 Sol` Vanilla + `Agent Kit`; `Antigravity` with `Gemini 4 Neon` Vanilla), and refresh `README.md` and `docs/` plots from the June 2026 3-dataset figures to the unified 9-dataset release pack.
+
+### Workstream 4 — Retrieval Experiments, Flagship Showcases & Cross-Platform CI (Priority 2)
+- **Hybrid BM25 + Local Embedding RRF Experiment:** run a `<30s` Stage-0 offline `recall@12` comparison on the 31 cached `DEV` PDFs fusing BM25 with local `bge-small-en-v1.5` / `nomic-embed-text-v1.5` embeddings via RRF against regex-free BM25 before deciding whether an embedding step merits a `dev_suite` GPU test.
+- **Showcases & Cross-Platform Verification:** build 1–2 "Reproduce & Extend a Published Meta-Analysis" showcases with refreshed React UI screenshots, run the macOS native security workflow, and verify Linux browser/Docling/OCR integration.
 
 ## Deferred / Not Now
 

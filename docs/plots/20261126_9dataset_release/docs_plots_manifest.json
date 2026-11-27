@@ -1,0 +1,38 @@
+{
+  "output_dir": "d:\\02_Code\\01_Projects\\papers-to-table\\docs\\plots\\20261126_9dataset_release",
+  "generated": {
+    "scores_all_candidates": [
+      "d:\\02_Code\\01_Projects\\papers-to-table\\docs\\plots\\20261126_9dataset_release\\9dataset_scores_all_candidates.png",
+      "d:\\02_Code\\01_Projects\\papers-to-table\\docs\\plots\\20261126_9dataset_release\\9dataset_scores_all_candidates.svg"
+    ],
+    "main_plot_readme": [
+      "d:\\02_Code\\01_Projects\\papers-to-table\\docs\\plots\\20261126_9dataset_release\\9dataset_main_plot_readme.png",
+      "d:\\02_Code\\01_Projects\\papers-to-table\\docs\\plots\\20261126_9dataset_release\\9dataset_main_plot_readme.svg"
+    ],
+    "score_vs_runtime": [
+      "d:\\02_Code\\01_Projects\\papers-to-table\\docs\\plots\\20261126_9dataset_release\\9dataset_score_vs_runtime.png",
+      "d:\\02_Code\\01_Projects\\papers-to-table\\docs\\plots\\20261126_9dataset_release\\9dataset_score_vs_runtime.svg"
+    ],
+    "per_dataset_breakdown": [
+      "d:\\02_Code\\01_Projects\\papers-to-table\\docs\\plots\\20261126_9dataset_release\\9dataset_per_dataset_breakdown.png",
+      "d:\\02_Code\\01_Projects\\papers-to-table\\docs\\plots\\20261126_9dataset_release\\9dataset_per_dataset_breakdown.svg"
+    ]
+  },
+  "models": {
+    "qwen38_27b": {
+      "weighted_mean_pct": 83.89,
+      "runtime_minutes": 169.3,
+      "scored_cells": 571
+    },
+    "gemma4_26b": {
+      "weighted_mean_pct": 72.08,
+      "runtime_minutes": 132.6,
+      "scored_cells": 620
+    },
+    "gemma4_e4b": {
+      "weighted_mean_pct": 63.19,
+      "runtime_minutes": 120.2,
+      "scored_cells": 621
+    }
+  }
+}

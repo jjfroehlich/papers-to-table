@@ -385,3 +385,40 @@ def test_security_policy_error_subclasses_value_error():
     assert issubclass(SecurityPolicyError, ValueError)
     with pytest.raises(SecurityPolicyError):
         safe_id('../bad')
+
+
+def test_output_budget_baseline_handles_windows_extended_prefix(tmp_path):
+    import os
+    from backend.app._security import _output_budget_baseline, native_path, output_budget
+
+    run_root = tmp_path / 'run'
+    run_root.mkdir()
+    target = run_root / 'parsed' / 'doc.json'
+    target.parent.mkdir()
+    target.write_text('{}', encoding='utf-8')
+
+    limits = ResourceLimits(output_bytes=1024 * 1024)
+    if os.name == 'nt':
+        extended_target = Path('\\\\?\\' + str(target.resolve()))
+        extended_root = Path('\\\\?\\' + str(run_root.resolve()))
+        # Plain root with \\?\ target
+        token = output_budget.set((run_root, limits))
+        try:
+            baseline = _output_budget_baseline(extended_target)
+            assert baseline is not None and baseline[0] == 0
+        finally:
+            output_budget.reset(token)
+        # \\?\ root with plain target
+        token = output_budget.set((extended_root, limits))
+        try:
+            baseline = _output_budget_baseline(target)
+            assert baseline is not None and baseline[0] == 0
+        finally:
+            output_budget.reset(token)
+    else:
+        token = output_budget.set((run_root, limits))
+        try:
+            baseline = _output_budget_baseline(Path(native_path(target)))
+            assert baseline is not None and baseline[0] == 0
+        finally:
+            output_budget.reset(token)

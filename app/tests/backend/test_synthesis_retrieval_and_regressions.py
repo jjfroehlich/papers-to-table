@@ -474,6 +474,25 @@ class TestBatch1Regressions:
         )
         assert _extract_title_from_lines(raw_page_text) == "Adaptive Thermal Buffering in Distributed Microgrids"
 
+        from backend.app.metadata import extract_matching_metadata
+
+        meta_blocks = [
+            {"block_id": f"j{i}", "block_type": "heading", "page_number": 1, "reading_order": i, "text": line}
+            for i, line in enumerate(
+                (
+                    "Editor: Jane Q. Reviewer, University of Example",
+                    "Academic Editor: John D. Editor, Research Institute",
+                    "Edited by: Maria Example",
+                    "Reviewed by: Alex Example",
+                    "Citation: Doe et al. (2025)",
+                    "Data availability: All data are in the supplement.",
+                    "Adaptive Thermal Buffering in Distributed Microgrids",
+                )
+            )
+        ]
+        meta = extract_matching_metadata({"blocks": meta_blocks, "full_text": "\n".join(b["text"] for b in meta_blocks)})
+        assert meta.title == "Adaptive Thermal Buffering in Distributed Microgrids"
+
     def test_shared_security_atomic_bytes_and_output_budget_on_long_windows_path(
         self, tmp_path: pathlib.Path
     ) -> None:

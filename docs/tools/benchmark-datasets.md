@@ -39,6 +39,16 @@ Each canonical dataset under `benchmark_datasets/` carries:
 
 Nearly 87% of target cells (`579 / 666`) are graded deterministically (unit/percent/dispersion-normalized numbers with numeric/interval tolerances, canonical categories + aliases, order-insensitive `multi_value` sets with contiguous numeric range coalescing, booleans including mixed-outcome closed-world protocol-absence checks, `NOT_FOUND` abstention strictly separated from `L4a` `"not_addressed"` claim verdicts, and deterministic figure-panel rules), while the remaining `87` synthesis & author-claim cells (`L4b`, marked `answer_mode=synthesis`) are graded with `atomic_checklist_v2`, combining continuous fractional facet recall across 2–4 paper-specific `cell_checklists` items with an explicit faithfulness/attribution check (penalizing contradiction, fabrication, prior-work misattribution, or scope inflation) and mean per-item multi-judge consensus.
 
+### 9-Dataset Local Model Comparison (November 2026)
+
+![9-dataset local model comparison and controls](../plots/20261126_9dataset_release/9dataset_scores_all_candidates.png)
+
+*Content correctness across all 9 canonical datasets (`5` `DEV` + `4` `HOLDOUT`, `atomic_checklist_v2` 2-judge `L4b` panel on RTX 3090, `temperature=0.0`). `qwen/qwen3.8-27b` achieves `84.1%` unweighted 9-domain mean (`83.9%` cell-weighted, `95.6%` evidence grounding precision) ahead of `google/gemma-4-26b-a4b` (`73.2%` unweighted / `72.1%` cell-weighted) and `google/gemma-4-e4b` (`63.1%` / `63.2%`). Negative controls separate cleanly: within-paper distractor averages `15.6%` and `L4b` claim perturbation scores `0.0%` across all 5 `DEV` datasets.*
+
+![Per-dataset 9-domain breakdown across DEV and HOLDOUT](../plots/20261126_9dataset_release/9dataset_per_dataset_breakdown.png)
+
+*Per-dataset content correctness across all 5 `DEV` and 4 `HOLDOUT` domains (`qwen/qwen3.8-27b`, `google/gemma-4-26b-a4b`, and `google/gemma-4-e4b`).*
+
 ## Controls
 
 Active optimizer studies wire per-dataset positive and negative controls directly from each dataset directory:

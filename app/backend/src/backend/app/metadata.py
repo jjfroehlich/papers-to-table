@@ -25,7 +25,8 @@ _TITLE_JUNK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "front_matter_footnote",
         re.compile(
             r"^\s*(?:present\s+address|current\s+address|competing\s+interests|funding|"
-            r"author\s+contributions|acknowledg(?:e)?ments?)\s*:",
+            r"author\s+contributions|acknowledg(?:e)?ments?|"
+            r"(?:academic\s+)?editor|edited\s+by|reviewed\s+by|citation|data\s+availability)\s*:",
             re.IGNORECASE,
         ),
     ),
