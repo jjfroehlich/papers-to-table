@@ -503,6 +503,46 @@ def _build_run_metadata(
                 ("model", "id"),
             ),
         ),
+        text_model_quantization=_first_present(
+            run_payload,
+            run_summary_payload,
+            reviewer_summary_payload,
+            config_payload,
+            keys=(
+                ("provider_text_model_quantization",),
+                ("text_model_quantization",),
+            ),
+        ),
+        text_model_file=_first_present(
+            run_payload,
+            run_summary_payload,
+            reviewer_summary_payload,
+            config_payload,
+            keys=(
+                ("provider_text_model_file",),
+                ("text_model_file",),
+            ),
+        ),
+        text_model_params=_first_present(
+            run_payload,
+            run_summary_payload,
+            reviewer_summary_payload,
+            config_payload,
+            keys=(
+                ("provider_text_model_params",),
+                ("text_model_params",),
+            ),
+        ),
+        text_model_size_bytes=_first_present_int(
+            run_payload,
+            run_summary_payload,
+            reviewer_summary_payload,
+            config_payload,
+            keys=(
+                ("provider_text_model_size_bytes",),
+                ("text_model_size_bytes",),
+            ),
+        ),
         vision_model_id=_first_present(
             run_payload,
             config_payload,
@@ -511,6 +551,16 @@ def _build_run_metadata(
                 ("vision_model_id",),
                 ("provider", "vision_model_id"),
                 ("vision_model", "id"),
+            ),
+        ),
+        vision_model_quantization=_first_present(
+            run_payload,
+            run_summary_payload,
+            reviewer_summary_payload,
+            config_payload,
+            keys=(
+                ("provider_vision_model_quantization",),
+                ("vision_model_quantization",),
             ),
         ),
         parser_identity=_first_present(

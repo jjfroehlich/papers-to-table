@@ -86,6 +86,9 @@ class PlotCandidate:
     failed: bool = False
     failure_text: str = "failed"
     position: float | None = None
+    quantization: str | None = None
+    model_file: str | None = None
+    model_params: str | None = None
 
     @property
     def mean_score(self) -> float | None:
@@ -256,6 +259,21 @@ def clean_model_display_name(raw_name: str, overrides: dict[str, str] | None = N
     if leaf.lower().startswith("llama"):
         return "Llama" + leaf[5:]
     return leaf[0].upper() + leaf[1:] if leaf else "Unknown"
+
+
+def format_candidate_label(
+    base_label: str,
+    *,
+    quantization: str | None = None,
+    include_quantization: bool = False,
+) -> str:
+    """Optionally append a compact quantization badge to a candidate display label."""
+    if not include_quantization or not quantization:
+        return base_label
+    quant = str(quantization).strip()
+    if not quant or quant.casefold() in base_label.casefold():
+        return base_label
+    return f"{base_label}\n({quant})"
 
 
 def _family_colors(family: str) -> dict[str, str]:
@@ -960,6 +978,7 @@ def _load_experiment_candidates(
     *,
     primary_metric: str = "content_correctness",
     display_names: dict[str, str] | None = None,
+    include_quantization_in_labels: bool = False,
 ) -> tuple[dict[str, PlotCandidate], dict[str, dict[str, float]], dict[str, Any]]:
     """Read results.csv, replicate_results.csv, benchmark_summary.csv, and suite_summary.csv."""
     results_dir = experiment_dir / "results"
@@ -985,6 +1004,7 @@ def _load_experiment_candidates(
 
     # Group replicate-level scores per candidate when available
     replicate_scores_by_cid: dict[str, list[float]] = {}
+    replicate_provenance_by_cid: dict[str, dict[str, str | None]] = {}
     benchmark_ids_seen: set[str] = set()
     replicate_indices_seen: set[str] = set()
     for row in replicate_rows:
@@ -1000,18 +1020,37 @@ def _load_experiment_candidates(
         score = _extract_score(row)
         if score is not None:
             replicate_scores_by_cid.setdefault(cid, []).append(score)
+        if cid not in replicate_provenance_by_cid:
+            quant = str(row.get("text_model_quantization") or "").strip() or None
+            mfile = str(row.get("text_model_file") or "").strip() or None
+            mparams = str(row.get("text_model_params") or "").strip() or None
+            if quant or mfile or mparams:
+                replicate_provenance_by_cid[cid] = {
+                    "quantization": quant,
+                    "model_file": mfile,
+                    "model_params": mparams,
+                }
 
     # Aggregate runtime & suite-level score per candidate from results.csv
     candidates: dict[str, PlotCandidate] = {}
+    candidate_provenance: dict[str, dict[str, Any]] = {}
     scored_cells_total: int | None = None
     for row in results_rows:
         cid = str(row.get("candidate_id") or "").strip()
         if not cid:
             continue
         model_id = str(row.get("text_model_id") or cid).strip()
-        label = clean_model_display_name(
-            (display_names or {}).get(cid) or model_id,
-            overrides=display_names,
+        rep_prov = replicate_provenance_by_cid.get(cid, {})
+        quantization = str(row.get("text_model_quantization") or "").strip() or rep_prov.get("quantization")
+        model_file = str(row.get("text_model_file") or "").strip() or rep_prov.get("model_file")
+        model_params = str(row.get("text_model_params") or "").strip() or rep_prov.get("model_params")
+        label = format_candidate_label(
+            clean_model_display_name(
+                (display_names or {}).get(cid) or model_id,
+                overrides=display_names,
+            ),
+            quantization=quantization,
+            include_quantization=include_quantization_in_labels,
         )
         family = _infer_family(row)
         agg_score = _extract_score(row)
@@ -1031,7 +1070,16 @@ def _load_experiment_candidates(
             scores=scores,
             runtime_minutes=runtime_min,
             failed=failed,
+            quantization=quantization,
+            model_file=model_file,
+            model_params=model_params,
         )
+        candidate_provenance[cid] = {
+            "text_model_id": model_id,
+            "quantization": quantization,
+            "model_file": model_file,
+            "model_params": model_params,
+        }
         cells_val = _safe_float(row.get("suite.scored_cell_count_total")) or _safe_float(row.get("diagnostic.scored_cell_count"))
         if cells_val is not None:
             scored_cells_total = max(scored_cells_total or 0, int(cells_val))
@@ -1059,6 +1107,7 @@ def _load_experiment_candidates(
         "replicate_count": max(1, len(replicate_indices_seen)),
         "scored_cells_total": scored_cells_total,
         "suite_weighted_means": suite_weighted_means,
+        "candidate_provenance": candidate_provenance,
     }
     return candidates, per_benchmark, meta
 
@@ -1160,6 +1209,7 @@ def render_docs_plot_pack(
         experiment_dir,
         primary_metric=str(spec.get("primary_metric") or primary_metric),
         display_names=display_names,
+        include_quantization_in_labels=bool(spec.get("include_quantization_in_labels", False)),
     )
     if not loaded and not spec.get("groups"):
         raise ValueError(f"No candidate results found in {experiment_dir / 'results'}")
@@ -1318,6 +1368,7 @@ def render_docs_plot_pack(
         "replicate_count": meta.get("replicate_count", 1),
         "point_label": point_label,
         "scored_cells_total": meta.get("scored_cells_total"),
+        "candidate_provenance": meta.get("candidate_provenance", {}),
     }
     (output_dir / "docs_plots_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest

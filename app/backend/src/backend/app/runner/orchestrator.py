@@ -452,6 +452,16 @@ class _PipelineRun:
             self.run_data["structured_output_fallback_used"] = self.provider_mode.structured_output_fallback_used
             self.run_data["vision_structured_output_mode"] = self.provider_mode.vision_structured_output_mode
             self.run_data["vision_structured_output_reason"] = self.provider_mode.vision_structured_output_reason
+            mm = self.provider_mode.model_management if isinstance(self.provider_mode.model_management, dict) else {}
+            text_mm = mm.get("text_model") if isinstance(mm.get("text_model"), dict) else {}
+            vision_mm = mm.get("vision_model") if isinstance(mm.get("vision_model"), dict) else {}
+            if text_mm:
+                self.run_data["provider_text_model_quantization"] = text_mm.get("quantization")
+                self.run_data["provider_text_model_file"] = text_mm.get("model_file_basename")
+                self.run_data["provider_text_model_params"] = text_mm.get("params_string")
+                self.run_data["provider_text_model_size_bytes"] = text_mm.get("size_bytes")
+            if vision_mm:
+                self.run_data["provider_vision_model_quantization"] = vision_mm.get("quantization")
             write_json(get_provider_mode_path(self.output_dir, self.run_id), self.provider_mode.model_dump())
             caps = self.provider_mode.capabilities
             if caps and getattr(caps, "structured_output_mode", None) == "json_object":
@@ -1153,6 +1163,16 @@ class _PipelineRun:
             self.run_data["structured_output_fallback_used"] = runtime_caps.structured_output_mode in ("json_object", "none")
             self.run_data["vision_structured_output_mode"] = self.provider_mode.vision_structured_output_mode
             self.run_data["vision_structured_output_reason"] = self.provider_mode.vision_structured_output_reason
+            mm = self.provider_mode.model_management if isinstance(self.provider_mode.model_management, dict) else {}
+            text_mm = mm.get("text_model") if isinstance(mm.get("text_model"), dict) else {}
+            vision_mm = mm.get("vision_model") if isinstance(mm.get("vision_model"), dict) else {}
+            if text_mm:
+                self.run_data["provider_text_model_quantization"] = text_mm.get("quantization")
+                self.run_data["provider_text_model_file"] = text_mm.get("model_file_basename")
+                self.run_data["provider_text_model_params"] = text_mm.get("params_string")
+                self.run_data["provider_text_model_size_bytes"] = text_mm.get("size_bytes")
+            if vision_mm:
+                self.run_data["provider_vision_model_quantization"] = vision_mm.get("quantization")
             write_json(get_provider_mode_path(self.output_dir, self.run_id), self.provider_mode.model_dump())
 
         self.run_data["proposals_generated"] = self.proposals_generated
@@ -1289,7 +1309,12 @@ class _PipelineRun:
                 "provider_locality": self.run_data.get("provider_locality"),
                 "provider_mode": self.run_data.get("provider_mode"),
                 "provider_text_model_id": self.run_data.get("provider_text_model_id"),
+                "provider_text_model_quantization": self.run_data.get("provider_text_model_quantization"),
+                "provider_text_model_file": self.run_data.get("provider_text_model_file"),
+                "provider_text_model_params": self.run_data.get("provider_text_model_params"),
+                "provider_text_model_size_bytes": self.run_data.get("provider_text_model_size_bytes"),
                 "provider_vision_model_id": self.run_data.get("provider_vision_model_id"),
+                "provider_vision_model_quantization": self.run_data.get("provider_vision_model_quantization"),
                 "structured_output_mode": self.run_data.get("structured_output_mode"),
                 "structured_output_reason": self.run_data.get("structured_output_reason"),
                 "structured_output_fallback_used": bool(

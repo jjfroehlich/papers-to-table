@@ -102,7 +102,12 @@ class RunMetadata:
     run_mode: str | None = None
     provider_token: str | None = None
     text_model_id: str | None = None
+    text_model_quantization: str | None = None
+    text_model_file: str | None = None
+    text_model_params: str | None = None
+    text_model_size_bytes: int | None = None
     vision_model_id: str | None = None
+    vision_model_quantization: str | None = None
     parser_identity: str | None = None
     parser_version: str | None = None
     prompt_version: str | None = None
@@ -148,7 +153,12 @@ class RunMetadata:
             "provider_token": self.provider_token,
             "model_id": self.text_model_id,
             "text_model_id": self.text_model_id,
+            "text_model_quantization": self.text_model_quantization,
+            "text_model_file": self.text_model_file,
+            "text_model_params": self.text_model_params,
+            "text_model_size_bytes": self.text_model_size_bytes,
             "vision_model_id": self.vision_model_id,
+            "vision_model_quantization": self.vision_model_quantization,
             "parser_identity": self.parser_identity,
             "parser_version": self.parser_version,
             "parser_identity_version": _join_identity_and_version(self.parser_identity, self.parser_version),
@@ -451,6 +461,7 @@ class JudgeRecord:
     judge_temperature: float
     judge_verdict: str
     judge_input_hash: str
+    judge_quantization: str | None = None
     rationale_label: str | None = None
     request_tokens: int | None = None
     response_tokens: int | None = None

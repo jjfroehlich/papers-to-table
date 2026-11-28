@@ -61,11 +61,16 @@ def get_initial_run_data(
         "provider_locality": config.provider.locality,
         "provider_mode": "unknown",
         "provider_text_model_id": config.provider.text_model.model_id,
+        "provider_text_model_quantization": None,
+        "provider_text_model_file": None,
+        "provider_text_model_params": None,
+        "provider_text_model_size_bytes": None,
         "provider_text_working_context_budget": config.provider.text_model.working_context_budget,
         "provider_text_load_context_length": config.provider.text_model.required_load_context_length,
         "provider_vision_model_id": (
             config.provider.vision_model.model_id if config.provider.vision_model else None
         ),
+        "provider_vision_model_quantization": None,
         "provider_vision_load_context_length": (
             config.provider.vision_model.load_context_length if config.provider.vision_model else None
         ),

@@ -64,6 +64,6 @@ def test_ministral_policy_has_reasoning_and_instruct_defaults() -> None:
     instruct = resolve_model_request_policy("mistralai/ministral-3-3b-instruct")
 
     assert reasoning.family == "ministral_reasoning"
-    assert reasoning.request_defaults == {"temperature": 0.0}
+    assert reasoning.request_defaults == {"temperature": 0.0, "reasoning_effort": "none"}
     assert instruct.family == "ministral_instruct"
     assert instruct.request_defaults == {"temperature": 0.0}

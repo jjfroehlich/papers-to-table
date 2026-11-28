@@ -610,9 +610,11 @@ def _build_judge_summary(records: Iterable[ScoredCell]) -> dict[str, object]:
     request_failed: dict[str, int] = {}
     unclear_counts: dict[str, int] = {}
     verdict_counts: dict[str, dict[str, int]] = {}
+    quantizations: dict[str, str | None] = {}
     for label in labels:
         response_modes[label] = {}
         verdict_counts[label] = {}
+        quantizations[label] = None
         request_failed[label] = _judge_flag_count(records_list, label, "error_message")
         unclear_counts[label] = _judge_verdict_count(records_list, label, "unclear")
     for label in labels:
@@ -620,6 +622,9 @@ def _build_judge_summary(records: Iterable[ScoredCell]) -> dict[str, object]:
             result = (record.judge_results or {}).get(label, {})
             mode = result.get("response_mode")
             verdict = result.get("verdict")
+            quant = result.get("judge_quantization")
+            if quant and quantizations[label] is None:
+                quantizations[label] = str(quant)
             if mode:
                 response_modes[label][str(mode)] = response_modes[label].get(str(mode), 0) + 1
             if verdict:
@@ -633,6 +638,7 @@ def _build_judge_summary(records: Iterable[ScoredCell]) -> dict[str, object]:
         "unclear_count": unclear_counts,
         "response_modes": response_modes,
         "verdict_counts": verdict_counts,
+        "judge_quantizations": quantizations,
     }
 
 

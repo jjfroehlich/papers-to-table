@@ -32,6 +32,42 @@ class _LMStudioModelManagementMixin:
             return None
         return parsed if parsed > 0 else None
 
+    @staticmethod
+    def _normalize_optional_str(value: Any) -> Optional[str]:
+        if not isinstance(value, str):
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    @classmethod
+    def _normalize_quantization(cls, value: Any) -> Optional[str]:
+        if isinstance(value, dict):
+            return cls._normalize_optional_str(value.get("name"))
+        return cls._normalize_optional_str(value)
+
+    @staticmethod
+    def _safe_basename(value: Any) -> Optional[str]:
+        if not isinstance(value, str):
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        parts = [part for part in cleaned.replace("\\", "/").split("/") if part]
+        if not parts:
+            return None
+        base = parts[-1].strip()
+        if not base or base in {".", ".."} or base.endswith(":"):
+            return None
+        return base
+
+    @classmethod
+    def _extract_model_file_basename(cls, model_entry: dict[str, Any]) -> Optional[str]:
+        for key in ("selected_variant", "selectedVariant", "path"):
+            base = cls._safe_basename(model_entry.get(key))
+            if base:
+                return base
+        return None
+
     @classmethod
     def _loaded_instance_context_length(cls, instance: dict[str, Any]) -> Optional[int]:
         config = instance.get("config") or {}
@@ -335,6 +371,11 @@ class _LMStudioModelManagementMixin:
             "loaded_instance_context_length": None,
             "existing_loaded_instances": [],
             "max_context_length": None,
+            "quantization": None,
+            "model_file_basename": None,
+            "params_string": None,
+            "size_bytes": None,
+            "architecture": None,
             "actual_load_config": None,
             "load_time_seconds": None,
             "status": "pending",
@@ -357,6 +398,19 @@ class _LMStudioModelManagementMixin:
 
         report["existing_loaded_instances"] = self._loaded_instance_summaries(model_entry)
         report["max_context_length"] = self._coerce_positive_int(model_entry.get("max_context_length"))
+        report["quantization"] = self._normalize_quantization(model_entry.get("quantization"))
+        report["model_file_basename"] = self._extract_model_file_basename(model_entry)
+        report["params_string"] = self._normalize_optional_str(
+            model_entry.get("params_string")
+            if model_entry.get("params_string") is not None
+            else model_entry.get("paramsString")
+        )
+        report["size_bytes"] = self._coerce_positive_int(
+            model_entry.get("size_bytes")
+            if model_entry.get("size_bytes") is not None
+            else model_entry.get("sizeBytes")
+        )
+        report["architecture"] = self._normalize_optional_str(model_entry.get("architecture"))
 
         if (
             required_load_context is not None

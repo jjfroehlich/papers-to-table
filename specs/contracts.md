@@ -52,7 +52,7 @@ One main-app run writes one run bundle rooted at `{output_dir}/{run_id}/`. The b
 
 Required stable files:
 
-- `run.json`
+- `run.json` (carries `provider_text_model_quantization`, safe basename-only `provider_text_model_file`, `provider_text_model_params`, `provider_text_model_size_bytes`, and `provider_vision_model_quantization` when exposed by LM Studio `/api/v1/models`, mirrored into `summaries/run_summary.json` and `summaries/reviewer_summary.json`)
 - `proposals/proposals.jsonl`
 
 Stable files when produced:

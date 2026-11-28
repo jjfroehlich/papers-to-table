@@ -92,6 +92,11 @@ class CandidateResult:
     suite_id: str | None = None
     replicate_index: int | None = None
     replicate_id: str | None = None
+    text_model_quantization: str | None = None
+    text_model_file: str | None = None
+    text_model_params: str | None = None
+    text_model_size_bytes: int | None = None
+    vision_model_quantization: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

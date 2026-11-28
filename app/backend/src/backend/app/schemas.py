@@ -204,7 +204,12 @@ class RunSummary(BaseModel):
     provider_locality: Optional[ProviderLocality] = None
     provider_mode: Optional[str] = None
     provider_text_model_id: Optional[str] = None
+    provider_text_model_quantization: Optional[str] = None
+    provider_text_model_file: Optional[str] = None
+    provider_text_model_params: Optional[str] = None
+    provider_text_model_size_bytes: Optional[int] = None
     provider_vision_model_id: Optional[str] = None
+    provider_vision_model_quantization: Optional[str] = None
     structured_output_mode: Optional[str] = None
     structured_output_reason: Optional[str] = None
     structured_output_fallback_used: bool = False
@@ -257,7 +262,12 @@ class ReviewerSummary(BaseModel):
     provider_locality: Optional[ProviderLocality] = None
     provider_mode: Optional[str] = None
     provider_text_model_id: Optional[str] = None
+    provider_text_model_quantization: Optional[str] = None
+    provider_text_model_file: Optional[str] = None
+    provider_text_model_params: Optional[str] = None
+    provider_text_model_size_bytes: Optional[int] = None
     provider_vision_model_id: Optional[str] = None
+    provider_vision_model_quantization: Optional[str] = None
     structured_output_mode: Optional[str] = None
     structured_output_reason: Optional[str] = None
     structured_output_fallback_used: bool = False

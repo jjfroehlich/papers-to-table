@@ -1375,6 +1375,7 @@ def _execute_pending_judge_cells(
                     "verdict": judge_response.verdict,
                     "configured_model_id": judge_config.model_id,
                     "resolved_model_id": judge_record.judge_resolved_model_id,
+                    "judge_quantization": judge_record.judge_quantization,
                     "response_mode": judge_record.judge_response_mode,
                     "prompt_version": judge_request.prompt_version,
                     "prompt_hash": judge_request.prompt_hash,

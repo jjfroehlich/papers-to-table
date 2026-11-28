@@ -793,9 +793,14 @@ class RunTelemetry:
                 "provider_locality": data.get("provider_locality"),
                 "provider_mode": data.get("provider_mode"),
                 "provider_text_model_id": data.get("provider_text_model_id"),
+                "provider_text_model_quantization": data.get("provider_text_model_quantization"),
+                "provider_text_model_file": data.get("provider_text_model_file"),
+                "provider_text_model_params": data.get("provider_text_model_params"),
+                "provider_text_model_size_bytes": data.get("provider_text_model_size_bytes"),
                 "provider_text_working_context_budget": data.get("provider_text_working_context_budget"),
                 "provider_text_load_context_length": data.get("provider_text_load_context_length"),
                 "provider_vision_model_id": data.get("provider_vision_model_id"),
+                "provider_vision_model_quantization": data.get("provider_vision_model_quantization"),
                 "provider_vision_load_context_length": data.get("provider_vision_load_context_length"),
                 "structured_output_mode": data.get("structured_output_mode"),
                 "structured_output_reason": data.get("structured_output_reason"),
@@ -1070,6 +1075,19 @@ class RunTelemetry:
             run_dir,
             provider_model_management_path,
         )
+        text_mm = model_management_report.get("text_model")
+        if isinstance(text_mm, dict):
+            if text_mm.get("quantization") is not None:
+                data["provider_text_model_quantization"] = text_mm.get("quantization")
+            if text_mm.get("model_file_basename") is not None:
+                data["provider_text_model_file"] = text_mm.get("model_file_basename")
+            if text_mm.get("params_string") is not None:
+                data["provider_text_model_params"] = text_mm.get("params_string")
+            if text_mm.get("size_bytes") is not None:
+                data["provider_text_model_size_bytes"] = text_mm.get("size_bytes")
+        vision_mm = model_management_report.get("vision_model")
+        if isinstance(vision_mm, dict) and vision_mm.get("quantization") is not None:
+            data["provider_vision_model_quantization"] = vision_mm.get("quantization")
 
         trace_records: list[dict] = []
         if provider_obj is not None:

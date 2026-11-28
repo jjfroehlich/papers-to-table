@@ -360,6 +360,11 @@ def judge_record_from_result(
         judge_temperature=judge_config.temperature,
         judge_verdict=judge_response.verdict,
         judge_input_hash=judge_request.input_hash,
+        judge_quantization=(
+            judge_response.metadata.get("judge_quantization")
+            if isinstance(judge_response.metadata, dict)
+            else None
+        ),
         rationale_label=judge_response.rationale_label,
         request_tokens=usage.get("prompt_tokens"),
         response_tokens=usage.get("completion_tokens"),
@@ -393,6 +398,31 @@ class LMStudioTextJudge:
         )
         self._lock_path = os.environ.get("PAPER_TO_TABLE_LM_STUDIO_LOCK_PATH") or _default_lm_studio_lock_path(api_base)
         self._last_lock_wait_ms = 0.0
+        self._cached_model_quantization: str | None = None
+
+    @staticmethod
+    def _normalize_quantization(value: Any) -> str | None:
+        if isinstance(value, dict):
+            name = value.get("name")
+            if isinstance(name, str) and name.strip():
+                return name.strip()
+            return None
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        return None
+
+    def _lookup_model_quantization(self, model_id: str) -> str | None:
+        if self._cached_model_quantization is not None:
+            return self._cached_model_quantization
+        try:
+            models_payload = self._list_rest_models()
+        except Exception:
+            return None
+        requested = self._find_requested_model(models_payload, model_id)
+        if requested is None:
+            return None
+        self._cached_model_quantization = self._normalize_quantization(requested.get("quantization"))
+        return self._cached_model_quantization
 
     def judge(self, judge_request: JudgeRequest) -> JudgeResponse:
         self._ensure_model_loaded(self._judge_config.model_id)
@@ -464,6 +494,7 @@ class LMStudioTextJudge:
                     "provider": self._judge_config.provider,
                     "configured_model_id": self._judge_config.model_id,
                     "resolved_model_id": response_payload.get("model"),
+                    "judge_quantization": self._cached_model_quantization,
                     "usage": response_payload.get("usage", {}),
                     "judge_response_mode": mode,
                     "structured_output_fallback_used": mode != modes[0],
@@ -550,6 +581,7 @@ class LMStudioTextJudge:
                 verdicts=verdicts,
                 score=score,
                 model_id=resolved_model,
+                judge_quantization=self._cached_model_quantization,
                 faithfulness_flag=faithfulness_flag,
                 faithfulness_reason=faithfulness_reason,
                 raw_recall=raw_recall,
@@ -559,6 +591,9 @@ class LMStudioTextJudge:
 
     def _ensure_model_loaded(self, model_id: str) -> None:
         models_payload = self._list_rest_models()
+        requested = self._find_requested_model(models_payload, model_id)
+        if requested is not None:
+            self._cached_model_quantization = self._normalize_quantization(requested.get("quantization"))
         unload_plan = self._plan_model_unloads(models_payload, model_id)
         for unload_item in unload_plan:
             try:
@@ -837,6 +872,7 @@ class ChecklistEvaluation:
     verdicts: list[ChecklistItemVerdict]
     score: float
     model_id: str | None = None
+    judge_quantization: str | None = None
     error_message: str | None = None
     faithfulness_flag: str = FAITHFULNESS_FLAG_CLEAN
     faithfulness_reason: str = ""

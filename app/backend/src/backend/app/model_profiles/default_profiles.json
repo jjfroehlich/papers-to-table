@@ -90,12 +90,32 @@
       }
     },
     {
+      "match": {"contains": "inkling"},
+      "policy": {
+        "family": "inkling_non_thinking_schema",
+        "preferred_structured_mode": "json_schema",
+        "require_json_keyword": true,
+        "disable_thinking_reminder": true,
+        "omit_max_tokens_for_structured": false,
+        "fast_abort_malformed_json_attempts": 3,
+        "retry_malformed_structured_response": true,
+        "request_defaults": {
+          "temperature": 0.0,
+          "reasoning_effort": "none"
+        },
+        "chat_template_kwargs_defaults": {
+          "enable_thinking": false
+        }
+      }
+    },
+    {
       "match": {"all_contains": ["ministral", "reasoning"]},
       "policy": {
         "family": "ministral_reasoning",
         "preferred_structured_mode": "json_schema",
         "request_defaults": {
-          "temperature": 0.0
+          "temperature": 0.0,
+          "reasoning_effort": "none"
         }
       }
     },
