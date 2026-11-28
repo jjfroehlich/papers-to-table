@@ -107,14 +107,14 @@ Preserve supplied schema meaning. Meaning-preserving wording clarification is al
 
 Before scaffolding or extracting any cells:
 
-1. Resolve the authoritative baseline before treating any cell as blank. Recursively inventory compatible CSV/XLSX tables in the dataset, including files in `archive`, `complete`, `original`, or similarly named folders. Compare schema target columns and overlapping row identities; filenames and the name `table_template.csv` do not establish authority. Never use protected benchmark gold such as `table_gold.csv` as an extraction baseline.
+1. Resolve the authoritative baseline before treating any cell as blank. Recursively inventory compatible CSV/XLSX tables in the dataset, including files in `archive`, `complete`, `original`, or similarly named folders. Compare schema target columns and overlapping row identities; filenames and the name `table_template.csv` do not establish authority. Never use protected benchmark gold (`table_gold.csv` or `controls/table_gold_*.csv`) or benchmark metadata (`eval_schema.json`, `audit_report.json`, `SOURCES.md`) as an extraction baseline.
 2. If a companion contains populated target values that the selected template lacks or contradicts, stop before creating the run. Ask which table is authoritative, or use the user's already explicit choice with `--authoritative-table PATH` and `--authoritative-sheet SHEET` when needed. Use `--allow-template-only` only after the user independently confirms that companion values should be disregarded. Do not infer that blanks are intentional.
 3. Inspect the effective baseline headers, schema, row identifiers, populated target cells, and PDF inventory. Report the counts of blank and populated target cells and choose the extraction mode deliberately.
-4. Match every input PDF to its table row from publication identity: use DOI when available, then normalized title, authors, and year from the PDF front matter. Account for preprint/published-title variants and filename abbreviations. A filename similarity or shared row/PDF order is not sufficient evidence of identity.
-5. Write the canonical PDF stem into an explicit `pdf_id` column for each matched row before running the scaffold. Every input PDF must map to exactly one row. A larger source table may contain table-only rows with blank `pdf_id`; those rows remain preserved but are not extraction targets for the supplied PDF set.
-6. Stop and surface unresolved or competing matches instead of assigning them. Use `--allow-positional-pdf-fallback` only as an explicit escape hatch when there are no explicit mappings, row and PDF counts are equal, and the one-to-one order was independently verified.
+4. Match every input PDF to its table row(s) from publication identity: use DOI when available, then normalized title, authors, and year from the PDF front matter. Account for preprint/published-title variants and filename abbreviations. A filename similarity or shared row/PDF order is not sufficient evidence of identity.
+5. Write the canonical PDF stem into an explicit `pdf_id` column for each matched row before running the scaffold. Every input PDF must map to at least one row. Multiple rows may explicitly share the same `pdf_id` when a single paper contributes multiple experiments, conditions, materials, or entities; identify the row-scoping columns (such as experiment, condition, alloy, species, or construct) that distinguish rows sharing a PDF. A larger source table may contain table-only rows with blank `pdf_id`; those rows remain preserved but are not extraction targets for the supplied PDF set.
+6. Stop and surface unresolved or competing matches instead of assigning them. Use `--allow-positional-pdf-fallback` only as an explicit one-to-one escape hatch when there are no explicit mappings, row and PDF counts are equal, and the one-to-one order was independently verified.
 
-The scaffold enforces this contract and fails before creating a run when baseline authority is unresolved or a PDF is unused, unknown, or assigned more than once. It writes `extraction/baseline_manifest.json` with source paths, hashes, candidate assessments, preserved-cell counts, and any explicit template-only override. Its JSON result reports baseline status, mapping mode, mapped and table-only rows, extraction mode, and blank/populated/eligible target-cell counts for the PDF-mapped extraction scope, plus source-table and table-only target-cell totals. Schema CSVs may encode categorical `allowed_values` as either a JSON array or a pipe-delimited string; the scaffold normalizes both to arrays.
+The scaffold enforces this contract and fails before creating a run when baseline authority is unresolved or a PDF is unused or unknown (or when positional fallback is not strictly one-to-one). It writes `extraction/baseline_manifest.json` with source paths, hashes, candidate assessments, preserved-cell counts, and any explicit template-only override. Its JSON result reports baseline status, mapping mode, mapped rows, `unique_mapped_pdfs`, table-only rows, extraction mode, and blank/populated/eligible target-cell counts for the PDF-mapped extraction scope, plus source-table and table-only target-cell totals. Schema CSVs may encode categorical `allowed_values` as either a JSON array or a pipe-delimited string; the scaffold normalizes both to arrays.
 
 For the `extraction/review_input.json` example and optional identity fields, read [Authoring JSON](references/extraction_workflow.md#authoring-json).
 
@@ -132,12 +132,17 @@ Avoid boilerplate rationales such as `Extracted from the provided PDF evidence f
 
 Use a cell-by-cell loop. For each target cell, record provenance as you extract the value:
 
-1. Confirm the row's source PDF before reading evidence. Evidence from one paper must not support another row.
-2. Confirm present-study ownership. Do not classify the current assay from background, previous-study, comparison-only, or future-option passages.
-3. Locate the narrowest source support for that column: a sentence, table row/cell, caption phrase, figure label plus caption, or page-local context.
-4. Write only the evidence needed for that cell in the proposal's `evidence` array. Do not attach a paper-level evidence bundle to unrelated columns.
-5. Write a concise `rationale` that names the source fact, proposed value, column, and extraction decision. If you mapped to an allowed schema value, say what source wording was normalized.
-6. For no-data proposals, cite the source that establishes absence or scope, and make the rationale explain why the cell should stay blank or be marked no-data.
+1. Confirm the row's source PDF and row scope before reading evidence. Evidence from one paper must not support another row. When multiple rows share a `pdf_id`, anchor every extraction to that row's distinguishing entity, experiment, condition, or sample columns so values from one experiment or condition do not bleed into sibling rows from the same paper.
+2. Confirm present-study ownership. Do not classify the current assay or result from background, previous-study, comparison-only, or future-option passages.
+3. Match output granularity to the column schema:
+   - Use concise, atomic values by default (numbers, units, short terms, or exact categorical labels).
+   - When a column description asks for claims, mechanisms, protocols, main findings, or limitations, synthesize 1–3 clear, attributed sentences that explicitly separate present-study findings from cited prior work, and attach 2–3 targeted verbatim quotes covering the key facts in the synthesis.
+4. Locate the narrowest source support for that column: a sentence, table row/cell, caption phrase, figure label plus caption, or page-local context.
+5. Write only the evidence needed for that cell in the proposal's `evidence` array. Do not attach a paper-level evidence bundle to unrelated columns.
+6. Write a concise `rationale` that names the source fact, proposed value, column, and extraction decision. If you mapped to an allowed schema value, say what source wording was normalized.
+7. Distinguish closed-world negative answers from open-world missing data:
+   - On closed-world categorical columns with explicit `allowed_values` (such as `yes|no`), when a documented audit of the relevant methods, protocol, results, and supplement establishes that the feature/step was not performed or not present, author the exact allowed value (for example `no`, never `"no (inferred)"`) together with `absence_inference` in `reason_codes` and an audit rationale.
+   - On open-world fields (or when the paper genuinely omits the information or the field is not applicable), leave the cell blank with `proposal_status="no_data"`, cite the source scope checked, and explain in `rationale` why the value is unstated or not applicable.
 
 Use one explicit authoring path in `reason_codes`:
 
@@ -145,7 +150,7 @@ Use one explicit authoring path in `reason_codes`:
 - `calculation`: record the reviewer-readable formula in `calculation`; every operand must have evidence from compatible assay stages, populations, units, and QC states.
 - `figure_estimate`: cite the rendered panel with `figure_ref`, page, caption and/or panel region, use `numeric_value_form="approximate"`, and keep the value approximate.
 - `protocol_inference`: explain the protocol logic and route the proposal to reviewer attention.
-- `absence_inference`: use only after a documented, field-specific audit of the relevant methods, protocol, supplement, primer/oligo tables, and figures. Record the audited scope in rationale/evidence. For schemas that request it, author `no (inferred)`; normalized proposals carry an `absence_inference` diagnostic and require review attention.
+- `absence_inference`: use only after a documented, field-specific audit of the relevant methods, protocol, supplement, tables, and figures. Record the audited scope in `rationale` and `evidence`. On `yes|no` or other closed-world categorical columns, use the exact `allowed_values` entry (e.g. `no`, not `"no (inferred)"`); normalized proposals carry an `absence_inference` diagnostic and require review attention.
 
 For numeric values, use `numeric_value_form` as `exact`, `range`, or `approximate`. A `number` field must receive a finite JSON number, not a formatted string. A categorical field must exactly match one of its `allowed_values`.
 

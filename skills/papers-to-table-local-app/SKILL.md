@@ -31,7 +31,8 @@ Use this skill when a user wants structured table values extracted from scientif
 
 - papers-to-table repo or installed command surface is available
 - config JSON exists and points to valid table/schema/PDF inputs
-- provider is configured (typically local LM Studio for current default path)
+- provider is configured (typically local LM Studio on `http://localhost:1234` with a VRAM-appropriate model: `qwen/qwen3.8-27b` `Q4_K_M` default for 24 GB VRAM, `google/gemma-4-26b-a4b` `Q4_K_M` fast 24 GB MoE, or `google/gemma-4-e4b` `Q4_K_M` for `<16 GB`, loaded with `load_context_length: 16384`; pair a vision-capable `provider.vision_model.model_id` whenever `text_model` is text-only and figure review is enabled)
+- on Windows, keep `output_dir` short (for example `./runs` or a short root path) to avoid 260-character path limits during run-bundle writes
 
 ## Setup check
 
@@ -47,9 +48,11 @@ Use this skill when a user wants structured table values extracted from scientif
 - schema file (config or `--schema-path` override)
 - PDF directory (config or `--pdf-dir` override)
 
-## Schema guidance
+## Schema and multi-row guidance
 
 Schema descriptions are converted into extraction prompts. Preserve supplied schema semantics. Inspect vague wording, missing units, overloaded concepts, and unclear evidence criteria. Wording clarification may correct spelling or restate an already explicit definition without changing its meaning; prefer leaving clear supplied text intact and document any clarification in a task-specific copy.
+
+When multiple table rows map to the same PDF (for example multiple experiments, conditions, or materials in one paper), verify that distinguishing pre-filled columns exist; the app auto-detects pre-filled non-metadata distinguishing columns for row scoping, or you can pin them explicitly with `is_row_scope` in the schema or `matching.row_scope_columns` in the config.
 
 Changing units, allowed categories, thresholds, evidence criteria, the target concept, population, assay stage, or how absence is interpreted changes the extraction contract. Surface the proposed change before dependent extraction; use an already authorized choice when it covers the change, otherwise obtain the user's decision. Do not silently select an interpretation or let an LLM rewrite material ambiguity away. Resolve material ambiguity before dependent extraction; continue independent file inventory, provider/readiness checks, and other preflight work while the decision is pending. Use a task-specific schema/config copy after resolution, preserving the original.
 

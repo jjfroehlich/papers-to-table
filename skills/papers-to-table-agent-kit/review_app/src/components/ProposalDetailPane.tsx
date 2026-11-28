@@ -23,7 +23,17 @@ interface Props {
   onDiagnosticsOpenChange?: (open: boolean) => void
 }
 
-function EvidenceCard({ item, isSelected, onClick }: { item: EvidenceItem; isSelected: boolean; onClick: () => void }) {
+function EvidenceCard({
+  item,
+  isSelected,
+  onClick,
+  indexLabel,
+}: {
+  item: EvidenceItem
+  isSelected: boolean
+  onClick: () => void
+  indexLabel?: string
+}) {
   return (
     <button
       onClick={onClick}
@@ -32,6 +42,11 @@ function EvidenceCard({ item, isSelected, onClick }: { item: EvidenceItem; isSel
       }`}
     >
       <div className="flex flex-wrap items-center gap-2">
+        {indexLabel && (
+          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">
+            {indexLabel}
+          </span>
+        )}
         <EvidenceSourceTag sourceType={item.source_type} />
         {item.page_number != null && <span className="text-[11px] font-medium text-slate-500">p.{item.page_number}</span>}
         {['direct_quote', 'approximate_highlight', 'quote_plus_page'].includes(item.source_type) && (
@@ -396,6 +411,8 @@ export function ProposalDetailPane({ proposalId, runId, outputDir, selectedEvide
   const rowAuthors = (rowContext['Authors'] as string | undefined) ?? (rowContext['authors'] as string | undefined)
   const rowYear =
     (rowContext['Publication Year'] as string | number | undefined) ?? (rowContext['year'] as string | number | undefined)
+  const displayValue = proposalConclusionLabel(proposal)
+  const isProseValue = displayValue.length > 80 || displayValue.includes('\n')
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white">
@@ -410,7 +427,13 @@ export function ProposalDetailPane({ proposalId, runId, outputDir, selectedEvide
 
           <section className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Value</p>
-              <p className="mt-1.5 text-xl font-semibold leading-tight text-slate-950">{proposalConclusionLabel(proposal)}</p>
+              <p
+                className={`mt-1.5 whitespace-pre-wrap break-words text-slate-950 ${
+                  isProseValue ? 'text-base leading-relaxed font-medium' : 'text-xl font-semibold leading-tight'
+                }`}
+              >
+                {displayValue}
+              </p>
           </section>
 
           {proposal.is_verify_mode && (proposal.existing_value != null || rowContext[proposal.column_name] !== undefined) && (
@@ -451,8 +474,14 @@ export function ProposalDetailPane({ proposalId, runId, outputDir, selectedEvide
                   No formal evidence items were persisted for this proposal.
                 </div>
               )}
-              {evidence.map((item) => (
-                <EvidenceCard key={item.evidence_id} item={item} isSelected={selectedEvidenceId === item.evidence_id} onClick={() => onEvidenceSelect(item.evidence_id)} />
+              {evidence.map((item, idx) => (
+                <EvidenceCard
+                  key={item.evidence_id}
+                  item={item}
+                  indexLabel={evidence.length > 1 ? `Quote ${idx + 1}` : undefined}
+                  isSelected={selectedEvidenceId === item.evidence_id}
+                  onClick={() => onEvidenceSelect(item.evidence_id)}
+                />
               ))}
             </div>
           </section>

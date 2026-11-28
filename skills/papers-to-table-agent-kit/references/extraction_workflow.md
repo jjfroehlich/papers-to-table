@@ -17,7 +17,7 @@ python skills/papers-to-table-agent-kit/scripts/scaffold_benchmark_run.py --data
 
 For XLSX, add `--authoritative-sheet SHEET_NAME` when needed. `--allow-template-only` is a deliberate override for cases where the user has confirmed that companion values must be disregarded. The scaffold writes `extraction/baseline_manifest.json`; retain it with the run and verify its hashes during validation.
 
-If—and only if—the positional conditions above are satisfied, add `--allow-positional-pdf-fallback`. The default scaffold fails closed if any supplied PDF lacks an explicit row mapping. It also rejects unknown and duplicate mappings before creating run artifacts.
+If—and only if—the one-to-one positional conditions above are satisfied, add `--allow-positional-pdf-fallback`. The default scaffold fails closed if any supplied PDF lacks an explicit row mapping or if a row references an unknown PDF before creating run artifacts. Explicit many-to-one mappings (multiple rows sharing the same `pdf_id` for distinct experiments, conditions, or entities in one paper) are supported; `--allow-positional-pdf-fallback` remains strictly one-to-one. Protected benchmark gold tables (`table_gold.csv`, `controls/table_gold_*.csv`) and benchmark metadata (`eval_schema.json`, `audit_report.json`, `SOURCES.md`) are automatically ignored during companion-table discovery.
 
 The scaffold writes `extraction/review_input.json` with:
 
@@ -28,7 +28,7 @@ The scaffold writes `extraction/review_input.json` with:
 - rows and columns inferred from the template/schema
 - empty `proposals`
 
-Its command result also reports the mapping mode, mapped and table-only row counts, and total, blank, populated, and eligible target-cell counts for PDF-mapped rows. Separate source-table and table-only target-cell totals make a larger preserved table explicit without treating its unmatched rows as extraction work. CSV schemas accept `allowed_values` as either JSON arrays (for example `["yes", "no"]`) or pipe-delimited text (`yes|no`); both become arrays in `review_input.json`.
+Its command result also reports the mapping mode, `mapped_rows`, `unique_mapped_pdfs`, `unmapped_rows` (table-only rows), and total, blank, populated, and eligible target-cell counts for PDF-mapped rows. Separate source-table and table-only target-cell totals make a larger preserved table explicit without treating its unmatched rows as extraction work. CSV schemas accept `allowed_values` as either JSON arrays (for example `["yes", "no"]`) or pipe-delimited text (`yes|no`); both become arrays in `review_input.json`.
 
 After scaffold, append evidence-backed proposals. Keep every non-empty effective-baseline target value in `rows[].values` so the review table shows it. The scaffold copies approved input PDFs, tables and schemas into `inputs/`; an explicit authoritative source is merged into the run-local `extraction/authoritative_baseline.csv` with its original path and hash recorded in the manifest.
 
@@ -87,7 +87,13 @@ If IDs are absent, `build_review_package.py` generates stable deterministic IDs.
 
 ## After Scaffolding
 
-Author proposals using the cell-by-cell loop and auditable shared-evidence contract in [SKILL.md](../SKILL.md#evidence-and-rationale-authoring-loop). For flagged or deliberate reuse, read [Shared evidence](shared_evidence.md). Use the commands below for validation/build and the root Completion Gate for handoff. Do not treat this reference as a separate completion contract.
+Author proposals using the cell-by-cell loop and auditable shared-evidence contract in [SKILL.md](../SKILL.md#evidence-and-rationale-authoring-loop):
+
+- **Multi-row PDF scoping:** When multiple rows share a `pdf_id`, scope every cell extraction to the row's distinguishing experiment, condition, material, or entity columns so evidence from one sub-study does not leak into sibling rows.
+- **Schema-driven granularity:** Produce concise values by default; when a column asks for claims, mechanisms, protocols, findings, or limitations, write 1–3 clear attributed sentences that separate present-study results from cited prior work and attach 2–3 targeted verbatim quotes.
+- **Closed-world `no` vs. open-world `no_data`:** On closed-world categorical columns (such as `yes|no`), emit the exact allowed value (`no`, never `"no (inferred)"`) with `reason_codes: ["absence_inference"]` after a documented audit; reserve blank/`proposal_status: "no_data"` for open-world or genuinely unstated/not-applicable fields.
+
+For flagged or deliberate reuse, read [Shared evidence](shared_evidence.md). Use the commands below for validation/build and the root Completion Gate for handoff. Do not treat this reference as a separate completion contract.
 
 For generated artifact fields, review interaction, and decision exports, see [Review/Export Normalization](review_export_normalization.md).
 

@@ -343,7 +343,7 @@ export function ReviewTableView({
               {tableData.columns.map((column, index) => (
                 <th
                   key={column.name}
-                  className={`border-b border-r border-slate-200 px-2 py-2 ${index === 0 ? 'sticky left-0 z-30 w-32 min-w-32 max-w-32 bg-slate-50' : 'min-w-36'}`}
+                  className={`border-b border-r border-slate-200 px-2 py-2 ${index === 0 ? 'sticky left-0 z-30 w-32 min-w-32 max-w-32 bg-slate-50' : 'min-w-36 max-w-72'}`}
                   title={column.description ?? column.name}
                 >
                   <span className="block truncate">{column.name}</span>
@@ -362,7 +362,7 @@ export function ReviewTableView({
                   return (
                     <td
                       key={`${row.row_id}-${column.name}`}
-                      className={`border-b border-r border-slate-100 align-top ${index === 0 ? 'sticky left-0 z-10 bg-white shadow-[6px_0_14px_rgba(15,23,42,0.04)]' : ''}`}
+                      className={`border-b border-r border-slate-100 align-top ${index === 0 ? 'sticky left-0 z-10 bg-white shadow-[6px_0_14px_rgba(15,23,42,0.04)]' : 'max-w-72'}`}
                     >
                       <button
                         onMouseDown={(event) => handleCellMouseDown(event, rowIndex, index)}
@@ -389,7 +389,7 @@ export function ReviewTableView({
                         data-proposal-id={proposal?.proposal_id}
                         aria-pressed={isMultiSelected}
                       >
-                        <span className="line-clamp-2 min-h-8 text-[12px] font-medium leading-4">{displayCellValue(cell)}</span>
+                        <span className="line-clamp-3 min-h-8 break-words text-[12px] font-medium leading-4">{displayCellValue(cell)}</span>
                         {proposal && (
                           <span className="mt-1 flex h-4 items-center gap-0.5">
                             <ReviewStatusIndicator decision={proposal.latest_decision?.decision ?? null} size="xs" />

@@ -1121,7 +1121,7 @@ def test_scaffold_positional_mapping_is_an_explicit_equal_count_fallback() -> No
         shutil.rmtree(tmp_path, ignore_errors=True)
 
 
-def test_scaffold_allows_table_only_rows_but_rejects_duplicate_pdf_assignment() -> None:
+def test_scaffold_allows_table_only_rows_and_explicit_many_to_one_pdf_mapping() -> None:
     tmp_path = make_workspace("scaffold_partial_dataset")
     try:
         dataset_dir = tmp_path / "dataset"
@@ -1159,6 +1159,7 @@ def test_scaffold_allows_table_only_rows_but_rejects_duplicate_pdf_assignment() 
         payload = json.loads((run_dir / "extraction" / "review_input.json").read_text(encoding="utf-8"))
 
         assert result["mapped_rows"] == 2
+        assert result["unique_mapped_pdfs"] == 2
         assert result["unmapped_rows"] == 1
         assert result["populated_target_cells"] == 1
         assert result["blank_target_cells"] == 1
@@ -1169,23 +1170,119 @@ def test_scaffold_allows_table_only_rows_but_rejects_duplicate_pdf_assignment() 
         assert payload["extraction_mode"] == "fill_and_verify"
         assert payload["rows"][2]["pdf_id"] is None
 
+        # Multi-row explicit many-to-one mapping (2 PDFs -> 4 rows) succeeds when every PDF is mapped.
         write_csv(
             table_path,
             [
-                {"row_id": "row_1", "pdf_id": "paper_a", "Title": "Paper A", "Finding": ""},
-                {"row_id": "row_2", "pdf_id": "paper_a", "Title": "Duplicate", "Finding": ""},
+                {"row_id": "row_1", "pdf_id": "paper_a", "Title": "Paper A", "Experiment": "Exp 1", "Finding": ""},
+                {"row_id": "row_2", "pdf_id": "paper_a", "Title": "Paper A", "Experiment": "Exp 2", "Finding": ""},
+                {"row_id": "row_3", "pdf_id": "paper_b", "Title": "Paper B", "Experiment": "Exp 1", "Finding": ""},
+                {"row_id": "row_4", "pdf_id": "paper_b", "Title": "Paper B", "Experiment": "Exp 2", "Finding": ""},
             ],
-            ["row_id", "pdf_id", "Title", "Finding"],
+            ["row_id", "pdf_id", "Title", "Experiment", "Finding"],
         )
-        duplicate_run = tmp_path / "duplicate_run"
+        multi_row_run = tmp_path / "multi_row_run"
+        multi_result = json.loads(
+            run_cmd(
+                str(SCAFFOLD_SCRIPT),
+                "--dataset-dir",
+                str(dataset_dir),
+                "--run",
+                str(multi_row_run),
+                "--json",
+            ).stdout
+        )
+        multi_payload = json.loads((multi_row_run / "extraction" / "review_input.json").read_text(encoding="utf-8"))
+        assert multi_result["mapping_mode"] == "explicit"
+        assert multi_result["pdfs"] == 2
+        assert multi_result["rows"] == 4
+        assert multi_result["mapped_rows"] == 4
+        assert multi_result["unique_mapped_pdfs"] == 2
+        assert multi_result["unmapped_rows"] == 0
+        assert multi_result["unused_pdfs"] == 0
+        assert [row["pdf_id"] for row in multi_payload["rows"]] == ["paper_a", "paper_a", "paper_b", "paper_b"]
+
+        # Positional fallback remains strictly 1:1 and fails when row count != PDF count.
+        write_csv(
+            table_path,
+            [
+                {"row_id": "row_1", "Title": "Paper A", "Finding": ""},
+                {"row_id": "row_2", "Title": "Paper A (Exp 2)", "Finding": ""},
+                {"row_id": "row_3", "Title": "Paper B", "Finding": ""},
+            ],
+            ["row_id", "Title", "Finding"],
+        )
+        positional_run = tmp_path / "positional_mismatch_run"
         completed = subprocess.run(
-            [sys.executable, str(SCAFFOLD_SCRIPT), "--dataset-dir", str(dataset_dir), "--run", str(duplicate_run)],
+            [
+                sys.executable,
+                str(SCAFFOLD_SCRIPT),
+                "--dataset-dir",
+                str(dataset_dir),
+                "--run",
+                str(positional_run),
+                "--allow-positional-pdf-fallback",
+            ],
             text=True,
             capture_output=True,
         )
         assert completed.returncode == 1
-        assert "duplicate assignments" in completed.stderr
-        assert not duplicate_run.exists()
+        assert "Positional PDF fallback requires exactly one table row per PDF" in completed.stderr
+        assert not positional_run.exists()
+    finally:
+        shutil.rmtree(tmp_path, ignore_errors=True)
+
+
+def test_scaffold_excludes_protected_controls_and_benchmark_metadata_files() -> None:
+    tmp_path = make_workspace("scaffold_protected_controls")
+    try:
+        dataset_dir = tmp_path / "dataset"
+        write_dummy_pdf(dataset_dir / "pdfs" / "paper_a.pdf", "Paper A")
+        write_csv(
+            dataset_dir / "table_template.csv",
+            [{"row_id": "row_1", "pdf_id": "paper_a", "Title": "Paper A", "Finding": ""}],
+            ["row_id", "pdf_id", "Title", "Finding"],
+        )
+        write_csv(
+            dataset_dir / "schema.csv",
+            [{"column_name": "Finding", "field_type": "text"}],
+            ["column_name", "field_type"],
+        )
+        # Protected gold tables and benchmark metadata must not trigger companion-table blocking.
+        write_csv(
+            dataset_dir / "table_gold.csv",
+            [{"row_id": "row_1", "pdf_id": "paper_a", "Title": "Paper A", "Finding": "gold answer"}],
+            ["row_id", "pdf_id", "Title", "Finding"],
+        )
+        write_csv(
+            dataset_dir / "controls" / "table_gold_within_paper_distractor.csv",
+            [{"row_id": "row_1", "pdf_id": "paper_a", "Title": "Paper A", "Finding": "distractor"}],
+            ["row_id", "pdf_id", "Title", "Finding"],
+        )
+        write_csv(
+            dataset_dir / "controls" / "table_gold_claim_perturbation.csv",
+            [{"row_id": "row_1", "pdf_id": "paper_a", "Title": "Paper A", "Finding": "perturbed"}],
+            ["row_id", "pdf_id", "Title", "Finding"],
+        )
+        (dataset_dir / "eval_schema.json").write_text('{"columns": []}\n', encoding="utf-8")
+        (dataset_dir / "audit_report.json").write_text('{"ok": true}\n', encoding="utf-8")
+        (dataset_dir / "SOURCES.md").write_text("# Sources\n", encoding="utf-8")
+
+        run_dir = tmp_path / "review_run"
+        result = json.loads(
+            run_cmd(str(SCAFFOLD_SCRIPT), "--dataset-dir", str(dataset_dir), "--run", str(run_dir), "--json").stdout
+        )
+        manifest = json.loads((run_dir / "extraction" / "baseline_manifest.json").read_text(encoding="utf-8"))
+
+        assert result["baseline_status"] == "template_verified_no_missing_companion_values"
+        assert result["companion_candidate_count"] == 0
+        ignored = {Path(item["path"]).name: item["status"] for item in manifest["companion_tables"]}
+        assert ignored["table_gold.csv"] == "protected_benchmark_gold_ignored"
+        assert ignored["table_gold_within_paper_distractor.csv"] == "protected_benchmark_gold_ignored"
+        assert ignored["table_gold_claim_perturbation.csv"] == "protected_benchmark_gold_ignored"
+        assert "eval_schema.json" not in ignored
+        assert "audit_report.json" not in ignored
+        assert "SOURCES.md" not in ignored
     finally:
         shutil.rmtree(tmp_path, ignore_errors=True)
 

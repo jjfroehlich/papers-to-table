@@ -233,13 +233,157 @@ def _load_matched_row_indices(run_dir: Path) -> set[int] | None:
     return matched_row_indices
 
 
+def _load_agent_kit_pdf_page_text(run_dir: Path, review_input: dict[str, Any]) -> dict[str, dict[int, dict[str, str]]]:
+    pdfs = review_input.get("pdfs")
+    if not isinstance(pdfs, list) or not pdfs:
+        return {}
+    page_text_by_pdf: dict[str, dict[int, dict[str, str]]] = {}
+    for entry in pdfs:
+        if not isinstance(entry, dict):
+            continue
+        pdf_id = _required_text(entry.get("pdf_id"))
+        rel_path = _required_text(entry.get("path"))
+        if not pdf_id or not rel_path:
+            continue
+        try:
+            pdf_path = owned_reference(run_dir, rel_path)
+        except Exception:
+            continue
+        if not pdf_path.exists() or not pdf_path.is_file():
+            continue
+        pages = _extract_pdf_page_text(pdf_path)
+        if pages:
+            page_text_by_pdf[pdf_id] = pages
+    return page_text_by_pdf
+
+
+def _extract_pdf_page_text(pdf_path: Path) -> dict[int, dict[str, str]]:
+    try:
+        import fitz  # type: ignore[import-not-found]
+    except Exception:
+        fitz = None
+    if fitz is not None:
+        pages: dict[int, dict[str, str]] = {}
+        try:
+            with fitz.open(str(pdf_path)) as doc:
+                for page_index, page in enumerate(doc, start=1):
+                    text = str(page.get_text("text") or "").strip()
+                    if text:
+                        pages[page_index] = {"source_text": text, "normalized_source_text": " ".join(text.split())}
+            return pages
+        except Exception:
+            return {}
+    try:
+        from pypdf import PdfReader  # type: ignore[import-not-found]
+    except Exception:
+        return {}
+    pages = {}
+    try:
+        reader = PdfReader(str(pdf_path))
+        for page_index, page in enumerate(reader.pages, start=1):
+            text = str(page.extract_text() or "").strip()
+            if text:
+                pages[page_index] = {"source_text": text, "normalized_source_text": " ".join(text.split())}
+    except Exception:
+        return {}
+    return pages
+
+
+def load_agent_kit_run(run_dir: Path) -> LoadedRun:
+    run_dir = no_links(run_dir)
+    for item in run_dir.rglob("*"):
+        no_links(item)
+    if not run_dir.exists():
+        raise ContractError(f"Agent-kit run directory does not exist: {run_dir}")
+    if not run_dir.is_dir():
+        raise ContractError(f"Agent-kit run path is not a directory: {run_dir}")
+
+    proposals_file = run_dir / "extraction" / "proposals.jsonl"
+    if not proposals_file.exists():
+        raise ContractError(
+            f"Agent-kit run '{run_dir}' is missing required artifact file: extraction/proposals.jsonl"
+        )
+
+    evidence_file = run_dir / "extraction" / "evidence.jsonl"
+    summary_payload = _load_optional_json(run_dir / "extraction" / "extraction_summary.json")
+    review_input_payload = _load_optional_json(run_dir / "extraction" / "review_input.json")
+    warnings: list[str] = []
+    if not evidence_file.exists():
+        warnings.append("Optional artifact file not found: extraction/evidence.jsonl")
+
+    parsed_page_text_by_pdf = _load_agent_kit_pdf_page_text(run_dir, review_input_payload)
+    page_text_by_pdf = {
+        pdf_id: {
+            page_num: entry["source_text"]
+            for page_num, entry in pages.items()
+            if entry.get("source_text")
+        }
+        for pdf_id, pages in parsed_page_text_by_pdf.items()
+    }
+
+    sidecar_evidence: dict[str, dict[str, Any]] = {}
+    if evidence_file.exists():
+        with no_links(evidence_file).open("r", encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    payload = json.loads(line)
+                except JSONDecodeError as exc:
+                    raise ContractError(f"Invalid JSON in {evidence_file}: {exc.msg}") from exc
+                _validate_supported_schema_version(
+                    kind="evidence artifact",
+                    version=_required_text(payload.get("evidence_schema_version")),
+                    supported_versions=_SUPPORTED_EVIDENCE_SCHEMA_VERSIONS,
+                )
+                _enrich_evidence_payload_with_source_text(payload, parsed_page_text_by_pdf)
+                evidence_id = _required_text(payload.get("evidence_id") or payload.get("id"))
+                if evidence_id:
+                    sidecar_evidence[evidence_id] = payload
+
+    run_id = (
+        _required_text(summary_payload.get("run_id"))
+        or _required_text(review_input_payload.get("run_id"))
+        or run_dir.name
+    )
+    safe_id(run_id)
+
+    proposals = _load_proposals(
+        run_dir,
+        run_id,
+        sidecar_evidence,
+        parsed_page_text_by_pdf,
+        proposal_path=proposals_file,
+    )
+    metadata = RunMetadata(
+        run_id=run_id,
+        run_dir=run_dir,
+        artifact_schema_version="agent_kit_run_bundle",
+        run_mode="agent_kit",
+        extras={
+            "extraction_summary": summary_payload,
+            "review_input_present": bool(review_input_payload),
+        },
+    )
+    return LoadedRun(
+        run_dir=run_dir,
+        metadata=metadata,
+        proposals=proposals,
+        page_text_by_pdf=page_text_by_pdf,
+        contract_warnings=warnings,
+    )
+
+
 def _load_proposals(
     run_dir: Path,
     default_run_id: str,
     sidecar_evidence: dict[str, dict[str, Any]],
     parsed_page_text_by_pdf: dict[str, dict[int, dict[str, str]]],
+    *,
+    proposal_path: Path | None = None,
 ) -> list[ProposalRecord]:
-    proposal_path = run_dir / "proposals" / "proposals.jsonl"
+    proposal_path = proposal_path or (run_dir / "proposals" / "proposals.jsonl")
     proposals: list[ProposalRecord] = []
     with no_links(proposal_path).open("r", encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, start=1):

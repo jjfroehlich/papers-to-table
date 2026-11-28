@@ -17,8 +17,8 @@ Hand the agent your PDFs, table, and column descriptions. It returns a filled CS
 ## What Your Agent Will Do
 
 1. Read your table and schema, asking you to clarify anything ambiguous.
-2. Match PDFs to table rows and flag uncertain matches.
-3. Extract missing values along with supporting quotes, page numbers, and explanations.
+2. Match PDFs to table rows (including multi-row tables where one paper contributes multiple experiments, conditions, or materials) and flag uncertain matches.
+3. Extract missing values—matching schema granularity from concise values to multi-sentence attributed syntheses, and distinguishing closed-world negative answers (`no` from `allowed_values`) from open-world missing data—along with supporting quotes, page numbers, and explanations.
 4. Deliver an agent-extracted CSV—and, if you ask for review, open the browser workspace and export a separate reviewed CSV of accepted cells.
 
 You don't need to edit internal JSON files or run helper scripts yourself. (You can ask for CSV-only output, though skipping the evidence package means browser review won't be available.)
@@ -27,7 +27,7 @@ You don't need to edit internal JSON files or run helper scripts yourself. (You 
 
 ![Agent Kit browser review workspace](../screenshots/agent-kit-review-workspace.png)
 
-Compare each proposed value against its quoted passage and source PDF, then accept, edit, or reject it. The workspace supports search, per-cell drafts, typed editors, PDF fit/focus controls, bulk selection (`Ctrl/Cmd`-click, `Shift`-click, or drag), **Undo last action**, and a before/after export preview. Exporting writes a new reviewed CSV without touching your original table.
+Compare each proposed value against its quoted passages (numbered `Quote 1`, `Quote 2`, … when multiple quotes support a cell) and source PDF, then accept, edit, or reject it. The workspace supports search, per-cell drafts, typed and length-adaptive multiline editors, 3-line table previews, PDF fit/focus controls, bulk selection (`Ctrl/Cmd`-click, `Shift`-click, or drag), **Undo last action**, and a before/after export preview. Exporting writes a new reviewed CSV without touching your original table.
 
 ## Installation
 

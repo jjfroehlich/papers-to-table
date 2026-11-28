@@ -26,8 +26,8 @@ Or copy `skills/papers-to-table-local-app/` (including `references/`) into your 
 
 ## What Your Agent Will Do
 
-1. Check the app install, inputs, schema, and local model readiness.
-2. Clarify ambiguous column definitions and flag setup blockers before running.
+1. Check the app install, inputs, schema, and local model readiness (typically LM Studio with `load_context_length: 16384` and a VRAM-appropriate model: `qwen/qwen3.8-27b` `Q4_K_M` default for 24 GB VRAM, `google/gemma-4-26b-a4b` `Q4_K_M` fast 24 GB MoE, or `google/gemma-4-e4b` `Q4_K_M` for `<16 GB`, with a paired vision model when `text_model` is text-only).
+2. Clarify ambiguous column definitions, verify row-scoping columns when multiple rows share one PDF, keep Windows `output_dir` paths concise, and flag setup blockers before running.
 3. Run extraction and inspect proposals, evidence, and warnings.
 4. Open browser review for you—or auto-export if you explicitly authorized `--accept-all`.
 5. Report output paths and any unresolved issues.

@@ -25,7 +25,7 @@ from paper_eval.external_loader import load_external_result
 from paper_eval.gold_loader import load_gold
 from paper_eval.judge import ConsensusChecklistJudge, LMStudioTextJudge
 from paper_eval.output_paths import create_output_layout
-from paper_eval.run_loader import discover_run_directories, load_run
+from paper_eval.run_loader import discover_run_directories, load_agent_kit_run, load_run
 from paper_eval.schema_loader import load_schema
 from paper_eval.score import score_run
 from paper_eval.writers import (
@@ -54,6 +54,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         type=Path,
         help="Path to an external filled result table to score against the gold table.",
+    )
+    evaluate.add_argument(
+        "--agent-kit-run",
+        dest="agent_kit_runs",
+        action="append",
+        default=[],
+        type=Path,
+        help="Path to an Agent Kit run directory (containing extraction/proposals.jsonl and extraction/evidence.jsonl).",
     )
     evaluate.add_argument("--gold", type=Path, required=True, help="Path to the gold CSV or XLSX file.")
     evaluate.add_argument(
@@ -167,10 +175,12 @@ def _handle_evaluate(args: argparse.Namespace) -> int:
             if col_schema.grading_mode is None:
                 col_schema.scoring_policy = "deterministic"
                 col_schema.grading_mode = "deterministic"
+    agent_kit_dirs = [Path(path).resolve() for path in getattr(args, "agent_kit_runs", None) or []]
+    external_result_paths = [Path(path).resolve() for path in args.external_results]
     run_dirs = discover_run_directories(
         [Path(path).resolve() for path in args.runs],
         args.runs_root.resolve() if args.runs_root else None,
-        allow_empty=bool(args.external_results),
+        allow_empty=bool(external_result_paths or agent_kit_dirs),
     )
     judge_configs = build_judge_configs(args)
     text_judges = build_text_judges(judge_configs)
@@ -182,15 +192,20 @@ def _handle_evaluate(args: argparse.Namespace) -> int:
     run_summary_paths: list[str] = []
     scored_cells_paths: list[str] = []
     judge_records_paths: list[str] = []
-    for loaded_run_input in [*run_dirs, *[Path(path).resolve() for path in args.external_results]]:
+    tagged_inputs: list[tuple[str, Path]] = [
+        *[("main", path) for path in run_dirs],
+        *[("agent_kit", path) for path in agent_kit_dirs],
+        *[("external", path) for path in external_result_paths],
+    ]
+    for input_kind, loaded_run_input in tagged_inputs:
         score_result = None
-        is_external_result = loaded_run_input in [Path(path).resolve() for path in args.external_results]
         try:
-            loaded_run = (
-                load_external_result(loaded_run_input, run_id=None, schema=schema)
-                if is_external_result
-                else load_run(loaded_run_input)
-            )
+            if input_kind == "external":
+                loaded_run = load_external_result(loaded_run_input, run_id=None, schema=schema)
+            elif input_kind == "agent_kit":
+                loaded_run = load_agent_kit_run(loaded_run_input)
+            else:
+                loaded_run = load_run(loaded_run_input)
             cache_key = None
             if loaded_run.matched_row_indices is not None:
                 cache_key = tuple(sorted(loaded_run.matched_row_indices))

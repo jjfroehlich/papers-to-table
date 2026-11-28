@@ -19,6 +19,7 @@ SCRATCH_ROOT_MARKER = ".papers_to_table_scratch_root"
 SCRATCH_RUN_MARKER = ".papers_to_table_scratch"
 EXTRACTION_MODES = {"fill_blanks", "fill_and_verify"}
 PROTECTED_BENCHMARK_TABLES = {"table_gold.csv"}
+PROTECTED_BENCHMARK_METADATA_FILES = {"eval_schema.json", "audit_report.json", "sources.md"}
 
 
 def read_csv(path: Path) -> tuple[list[str], list[dict[str, str]]]:
@@ -148,12 +149,24 @@ def _discover_companion_tables(
     excluded_roots = [path.resolve() for path in (run_dir, output_root) if path is not None]
     assessments: list[dict[str, object]] = []
     for path in sorted(dataset_dir.rglob("*")):
-        if not path.is_file() or path.suffix.lower() not in {".csv", ".xlsx"}:
+        if not path.is_file():
+            continue
+        name_lower = path.name.casefold()
+        if name_lower in PROTECTED_BENCHMARK_METADATA_FILES:
+            continue
+        if path.suffix.lower() not in {".csv", ".xlsx"}:
             continue
         resolved = path.resolve()
         if resolved == table_path.resolve() or (schema_path is not None and resolved == schema_path.resolve()):
             continue
-        if path.name.casefold() in PROTECTED_BENCHMARK_TABLES:
+        rel_parts = tuple(part.casefold() for part in path.relative_to(dataset_dir).parts)
+        is_protected_control_gold = (
+            len(rel_parts) >= 2
+            and rel_parts[0] == "controls"
+            and name_lower.startswith("table_gold_")
+            and path.suffix.lower() == ".csv"
+        )
+        if name_lower in PROTECTED_BENCHMARK_TABLES or is_protected_control_gold:
             assessments.append({"path": str(resolved), "status": "protected_benchmark_gold_ignored"})
             continue
         if any(root == resolved or root in resolved.parents for root in excluded_roots):
@@ -302,10 +315,12 @@ def assign_row_pdf_ids(
         mapping_mode = "explicit"
 
     assigned = [pdf_id for pdf_id in row_pdf_ids if pdf_id]
-    duplicates = sorted(pdf_id for pdf_id in set(assigned) if assigned.count(pdf_id) > 1)
-    if duplicates:
-        raise ValueError(f"Each PDF may map to at most one row; duplicate assignments: {duplicates}")
-    unused_pdf_ids = sorted({str(pdf["pdf_id"]) for pdf in pdf_entries} - set(assigned))
+    unique_assigned = set(assigned)
+    if allow_positional_pdf_fallback:
+        duplicates = sorted(pdf_id for pdf_id in unique_assigned if assigned.count(pdf_id) > 1)
+        if duplicates:
+            raise ValueError(f"Positional PDF fallback requires unique one-to-one assignments; duplicates: {duplicates}")
+    unused_pdf_ids = sorted({str(pdf["pdf_id"]) for pdf in pdf_entries} - unique_assigned)
     if unused_pdf_ids:
         preview = ", ".join(unused_pdf_ids[:8])
         suffix = "..." if len(unused_pdf_ids) > 8 else ""
@@ -318,6 +333,7 @@ def assign_row_pdf_ids(
     return row_pdf_ids, {
         "mapping_mode": mapping_mode,
         "mapped_rows": len(assigned),
+        "unique_mapped_pdfs": len(unique_assigned),
         "unmapped_rows": len(table_rows) - len(assigned),
         "unused_pdfs": len(unused_pdf_ids),
     }
@@ -624,8 +640,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Scaffolded incomplete review input: {result['review_input']}")
         print(f"PDFs: {result['pdfs']} Rows: {result['rows']} Columns: {result['columns']}")
         print(
-            f"Mapping: {result['mapping_mode']} ({result['mapped_rows']} mapped rows, "
-            f"{result['unmapped_rows']} table-only rows)"
+            f"Mapping: {result['mapping_mode']} ({result['mapped_rows']} mapped rows across "
+            f"{result['unique_mapped_pdfs']} PDFs, {result['unmapped_rows']} table-only rows)"
         )
         print(
             f"Target cells: {result['blank_target_cells']} blank, "
