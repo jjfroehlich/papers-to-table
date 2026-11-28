@@ -10,7 +10,7 @@ from typing import Any, Optional
 from ..artifacts import hash_json_data
 from ..prompts import get_prompt_bundle, load_prompt_text, render_prompt_template
 from ..retrieval import RetrievalResult
-from ..schemas import AnswerMode, NumericValueForm, SchemaFieldType
+from ..schemas import NumericValueForm, SchemaFieldType
 from ..style_profiles import StyleProfile
 from .models import CandidateAnswer, _coerce_text_value
 
@@ -356,6 +356,111 @@ def _format_row_scope_block(row_scope_context: Optional[dict[str, str]]) -> str:
     )
 
 
+_PREFIX_ABSTRACT_HEADING_RE = re.compile(r"^(?:abstract|summary)\b", re.IGNORECASE)
+_PREFIX_ABSTRACT_INLINE_RE = re.compile(r"^abstract\s*[:.\-\s]", re.IGNORECASE)
+_PREFIX_TABLE_LABEL_RE = re.compile(r"^\s*(?:supplementary\s+)?table\s+[A-Za-z0-9]+", re.IGNORECASE)
+
+
+def build_paper_prefix_orientation(
+    doc_dict: Optional[dict],
+    *,
+    max_outline_items: int = 24,
+    max_outline_chars: int = 600,
+    max_abstract_chars: int = 1800,
+) -> str:
+    """Build a compact KV-cacheable paper orientation block (Section Outline + Abstract).
+
+    Placed inside `$row_block` alongside Title/Authors/Publication Year so every cell
+    for the same paper shares the exact same prefix without stealing retrieval slots.
+    """
+    if not isinstance(doc_dict, dict):
+        return ""
+
+    blocks = doc_dict.get("blocks") or []
+    sorted_blocks = sorted(
+        (b for b in blocks if isinstance(b, dict)),
+        key=lambda b: (int(b.get("page_number", 1) or 1), int(b.get("reading_order", 0) or 0)),
+    )
+
+    outline_items: list[str] = []
+    seen_outline: set[str] = set()
+
+    def _add_outline(label: str) -> None:
+        cleaned = re.sub(r"\s+", " ", label).strip()
+        if not cleaned or len(cleaned) > 100:
+            cleaned = cleaned[:97].rstrip() + "..." if cleaned else ""
+        if not cleaned:
+            return
+        key = cleaned.casefold()
+        if key in seen_outline or len(outline_items) >= max_outline_items:
+            return
+        seen_outline.add(key)
+        outline_items.append(cleaned)
+
+    abstract_parts: list[str] = []
+    in_abstract_section = False
+    abstract_paras_seen = 0
+
+    for block in sorted_blocks:
+        btype = str(block.get("block_type") or "").strip().lower()
+        text = str(block.get("text") or "").strip()
+        page_num = int(block.get("page_number", 1) or 1)
+        if not text:
+            continue
+
+        if btype in {"heading", "section_heading"}:
+            heading_line = text.splitlines()[0].strip()
+            _add_outline(heading_line)
+            in_abstract_section = page_num <= 2 and len(heading_line) <= 40 and bool(
+                _PREFIX_ABSTRACT_HEADING_RE.match(heading_line)
+            )
+            abstract_paras_seen = 0
+        elif btype == "abstract":
+            abstract_parts.append(text)
+        elif btype == "paragraph" and page_num <= 2:
+            if in_abstract_section and abstract_paras_seen < 4:
+                abstract_parts.append(text)
+                abstract_paras_seen += 1
+            elif page_num == 1 and not abstract_parts and _PREFIX_ABSTRACT_INLINE_RE.match(text):
+                abstract_parts.append(text)
+                abstract_paras_seen += 1
+        elif btype == "table_region":
+            first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+            if first_line and _PREFIX_TABLE_LABEL_RE.match(first_line):
+                _add_outline(first_line)
+        elif btype == "caption":
+            first_line = text.splitlines()[0].strip()
+            if first_line and _PREFIX_TABLE_LABEL_RE.match(first_line):
+                _add_outline(first_line)
+
+    for figure in doc_dict.get("figures") or []:
+        if not isinstance(figure, dict):
+            continue
+        fig_ref = str(figure.get("figure_id") or figure.get("id") or "").strip()
+        caption = str(figure.get("caption_text") or figure.get("caption") or "").strip()
+        if fig_ref and caption:
+            first_sentence = re.split(r"(?<=[.!?])\s+", caption, maxsplit=1)[0].strip()
+            label = first_sentence if first_sentence.casefold().startswith(fig_ref.casefold()) else f"{fig_ref}: {first_sentence}"
+            _add_outline(label)
+        elif fig_ref:
+            _add_outline(fig_ref)
+
+    sections: list[str] = []
+    if outline_items:
+        outline_str = " | ".join(outline_items)
+        if len(outline_str) > max_outline_chars:
+            outline_str = outline_str[: max_outline_chars - 3].rstrip(" |") + "..."
+        sections.append(f"  Section Outline: {outline_str}")
+
+    if abstract_parts:
+        abstract_str = re.sub(r"\s+", " ", " ".join(abstract_parts)).strip()
+        if len(abstract_str) > max_abstract_chars:
+            abstract_str = abstract_str[: max_abstract_chars - 3].rstrip() + "..."
+        sections.append(f"  Abstract: {abstract_str}")
+
+    return "\n".join(sections)
+
+
 def build_text_extraction_prompt(
     column_name: str,
     column_description: str,
@@ -367,20 +472,22 @@ def build_text_extraction_prompt(
     whole_document_text: Optional[str] = None,
     is_verify_mode: bool = False,
     existing_value: Optional[str] = None,
-    is_long_text: bool = False,
-    answer_mode: Optional[AnswerMode | str] = None,
+    doc_dict: Optional[dict] = None,
     rationale_mode: str = "all_proposals",
     row_scope_context: Optional[dict[str, str]] = None,
     prompt_bundle_name: Optional[str] = None,
     prompt_bundle_path: Optional[str] = None,
 ) -> list[dict]:
-    """Build the text-model extraction prompt (T053, T053a, T057a)."""
+    """Build the text-model extraction prompt (T053, T053a)."""
 
-    # Row context (paper-level metadata — kept at top as KV-cacheable shared prefix)
+    # Row context (paper-level metadata + compact orientation — KV-cacheable shared prefix)
     row_lines = []
     for key in ("Title", "Authors", "Publication Year"):
         if key in row_context and row_context[key]:
             row_lines.append(f"  {key}: {row_context[key]}")
+    orientation_block = build_paper_prefix_orientation(doc_dict)
+    if orientation_block:
+        row_lines.append(orientation_block)
     row_block = "\n".join(row_lines) if row_lines else "  (no row metadata)"
     row_scope_block = _format_row_scope_block(row_scope_context)
 
@@ -392,45 +499,7 @@ def build_text_extraction_prompt(
             "contradicts, or is ambiguous about it."
         )
 
-    effective_mode: AnswerMode
-    if isinstance(answer_mode, AnswerMode):
-        effective_mode = answer_mode
-    elif answer_mode is not None and str(answer_mode).strip():
-        effective_mode = AnswerMode(str(answer_mode).strip().lower())
-    elif is_long_text:
-        effective_mode = resolve_answer_mode(column_name, column_description, field_type=field_type)
-        if effective_mode == AnswerMode.concise:
-            effective_mode = AnswerMode.narrative
-    else:
-        effective_mode = AnswerMode.concise
-
-    # T057a: synthesis vs. unabridged narrative guidance
     long_text_note = ""
-    if effective_mode == AnswerMode.synthesis:
-        long_text_note = (
-            "\nAnswer style (synthesis): Write 1-3 information-dense factual sentences (~20-65 words) "
-            "capturing (a) the core claim, mechanism, or recommendation requested by the column description, "
-            "(b) key comparative or quantitative support or trade-offs when reported, and "
-            "(c) explicit scope boundaries or author hedging. Do not return a bare single-word label, "
-            "and avoid filler meta-commentary such as 'The paper states that...'.\n"
-            "- Author-claim attribution: Extract claims, findings, mechanisms, or recommendations made by "
-            "the authors of THIS study about their own work — never report cited prior-work background "
-            "statements from the Introduction (e.g., 'Previous studies showed...') as this paper's finding.\n"
-            "- Recommendation and limitation honesty: If the field asks for an explicit author "
-            "recommendation, implication, or limitation and the paper only reports descriptive results "
-            "without making one, return proposed_value=null and state='unclear' rather than inventing advice.\n"
-            "- Multi-quote grounding: Return 2-3 verbatim direct_quote items in quotes[] when distinct "
-            "pillars of the synthesis come from different sentences or sections."
-        )
-    elif effective_mode == AnswerMode.narrative:
-        long_text_note = (
-            "\nThis field expects a longer narrative answer. "
-            "Return the full extracted text without truncation. "
-            "Do not summarize to a single sentence unless the paper only contains a sentence.\n"
-            "- Multi-quote grounding: Return 2-3 verbatim direct_quote items in quotes[] when distinct "
-            "pillars of the answer come from different sentences or sections."
-        )
-
     style_block = _build_style_guidance(style_profile)
     field_contract = _build_field_contract(field_type, allowed_values)
     context_block = _build_context_block(retrieval)
@@ -681,82 +750,8 @@ def build_figure_planner_prompt(
 
 
 # ---------------------------------------------------------------------------
-# Field-type helpers (T057a)
+# Field-type helpers
 # ---------------------------------------------------------------------------
-
-_NARRATIVE_COLUMN_NAME_PATTERN = re.compile(
-    r"\b(abstract|notes|comments?|discussion|narrative|limitations|full\s+text)\b",
-    re.IGNORECASE,
-)
-
-_SYNTHESIS_COLUMN_NAME_PATTERN = re.compile(
-    r"\b(summary|conclusions?|rationale|key\s+findings?|main\s+findings?|findings?|"
-    r"main\s+.*?\bclaim|author\s+claims?|central\s+claims?|primary\s+claims?|"
-    r"key\s+.*?\bmechanism|mechanism|recommendation|implications?|trade[\s-]?offs?|"
-    r"contributions?|novelty|advantages?|bottlenecks?|analysis\s+output|"
-    r"takeaway)\b",
-    re.IGNORECASE,
-)
-
-_SYNTHESIS_DESCRIPTION_PATTERN = re.compile(
-    r"\b(concise\s+synthesis|factual\s+synthesis|1[\s–-]+2\s+sentences?|2[\s–-]+3\s+sentences?|"
-    r"multi[\s-]?sentence|concise\s+summary|author\s+claims?|central\s+claims?|"
-    r"primary\s+claims?|trade[\s-]?offs?)\b",
-    re.IGNORECASE,
-)
-
-
-def resolve_answer_mode(
-    column_name: str,
-    column_description: str = "",
-    field_type: Optional[SchemaFieldType | str] = None,
-    explicit_answer_mode: Optional[AnswerMode | str] = None,
-    is_row_scope: bool = False,
-) -> AnswerMode:
-    """Resolve whether a field expects concise cell values, 1-2 sentence synthesis, or full narrative."""
-    coerced_type: Optional[SchemaFieldType] = None
-    if isinstance(field_type, SchemaFieldType):
-        coerced_type = field_type
-    elif field_type:
-        try:
-            coerced_type = SchemaFieldType(str(field_type).strip().lower())
-        except ValueError:
-            coerced_type = None
-
-    if is_row_scope or coerced_type in {
-        SchemaFieldType.number,
-        SchemaFieldType.categorical,
-        SchemaFieldType.boolean,
-    }:
-        return AnswerMode.concise
-
-    if isinstance(explicit_answer_mode, AnswerMode):
-        return explicit_answer_mode
-    if explicit_answer_mode is not None and str(explicit_answer_mode).strip():
-        return AnswerMode(str(explicit_answer_mode).strip().lower())
-
-    col = str(column_name or "")
-    desc = str(column_description or "")
-    if _NARRATIVE_COLUMN_NAME_PATTERN.search(col):
-        return AnswerMode.narrative
-    if _SYNTHESIS_COLUMN_NAME_PATTERN.search(col) or _SYNTHESIS_DESCRIPTION_PATTERN.search(desc):
-        return AnswerMode.synthesis
-    return AnswerMode.concise
-
-
-def is_long_text_field(
-    column_name: str,
-    column_description: str = "",
-    field_type: Optional[SchemaFieldType] = None,
-    answer_mode: Optional[AnswerMode | str] = None,
-) -> bool:
-    """Return True for synthesis and narrative fields (never structured or short entity/method columns)."""
-    return resolve_answer_mode(
-        column_name,
-        column_description,
-        field_type=field_type,
-        explicit_answer_mode=answer_mode,
-    ) in {AnswerMode.synthesis, AnswerMode.narrative}
 
 
 def _normalize_numeric_value_form(

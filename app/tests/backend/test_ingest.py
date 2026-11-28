@@ -110,28 +110,21 @@ class TestLoadSchema:
                 "field_type": None,
                 "allowed_values": None,
                 "is_row_scope": False,
-                "answer_mode": None,
             }
         ]
 
-    def test_loads_and_validates_answer_mode_from_csv(self, tmp_path: pathlib.Path):
-        schema_path = tmp_path / "schema_mode.csv"
+    def test_silently_ignores_legacy_answer_mode_and_parses_pipe_allowed_values(self, tmp_path: pathlib.Path):
+        schema_path = tmp_path / "schema_legacy_mode.csv"
         schema_path.write_text(
-            "column_name,description,field_type,answer_mode\n"
-            "Main improvement claim,Concise synthesis of mechanism,text,synthesis\n",
+            "column_name,description,field_type,allowed_values,answer_mode\n"
+            "Main improvement claim,Concise synthesis of mechanism,text,,synthesis\n"
+            "Randomized,Whether the trial was randomized,categorical,yes|no,bogus_legacy_mode\n",
             encoding="utf-8",
         )
         schema = load_schema(str(schema_path), str(tmp_path / "table.csv"))
-        assert schema[0]["answer_mode"] == "synthesis"
-
-        bad_path = tmp_path / "schema_bad_mode.csv"
-        bad_path.write_text(
-            "column_name,description,field_type,answer_mode\n"
-            "Species,Organism,text,bogus_mode\n",
-            encoding="utf-8",
-        )
-        with pytest.raises(ValueError, match="Unsupported schema answer_mode"):
-            load_schema(str(bad_path), str(tmp_path / "table.csv"))
+        assert "answer_mode" not in schema[0]
+        assert "answer_mode" not in schema[1]
+        assert schema[1]["allowed_values"] == ["yes", "no"]
 
     def test_schema_csv_cp1252_fallback(self, tmp_path: pathlib.Path):
         schema_path = tmp_path / "schema.csv"

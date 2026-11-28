@@ -37,7 +37,7 @@ bash scripts/test-optimizer-tool.sh
 
 ### Compare Models
 
-Use this command to rank a fixed model list while holding prompts, retrieval, and extraction features constant across the 5-dataset `DEV` suite (`355` cells, keeping `holdout_suite` isolated).
+Use this command to rank a fixed model list while holding prompts, retrieval, and extraction features constant across the 5-dataset `DEV` suite (`393` cells, keeping `holdout_suite` isolated).
 
 The preset is `tools/optimizer/configs/compare_models.json` (or `tools/optimizer/configs/benchmark_suites.json` for direct suite studies with `paper-optimizer compare`). Model request settings come from `app/backend/src/backend/app/model_profiles/default_profiles.json`; explicit Optimizer settings can override them for comparisons. The wrapper delegates to `tools/optimizer/scripts/compare_models.sh`.
 
@@ -74,7 +74,7 @@ Options:
 
 - `--label LABEL`: set the run-directory label under `tools/optimizer/runs`.
 - `--model MODEL_ID`: choose the model. Default: `qwen/qwen3.8-27b` (use `google/gemma-4-26b-a4b` for faster 24 GB checks or `google/gemma-4-e4b` on `<16 GB` VRAM).
-- `--suite SUITE_ID`: choose a suite from `benchmark_suites.json`. Default: `dev_fast_suite` (`smoke_suite` `50` cells, `dev_fast_suite` `115` cells, `dev_check_suite` `345` cells, or `dev_suite` `355` cells).
+- `--suite SUITE_ID`: choose a suite from `benchmark_suites.json`. Default: `dev_fast_suite` (`smoke_suite` `50` cells, `dev_fast_suite` `115` cells, `dev_check_suite` `345` cells, or `dev_suite` `393` cells).
 - `--benchmark-id BENCHMARK_ID`: optional single-dataset override (e.g. `genome_editing_tools_det` or `multi_experiment_claims`).
 - `--allow-holdout`: explicitly opt in to running a holdout benchmark or suite (blocked by default during dev checks).
 - `--help`: show command help.
@@ -158,8 +158,8 @@ The checked-in routine full-benchmark (`replicates: 1` deterministic single pass
 | Stage | Routine Candidates | Notes |
 |---|---:|---|
 | model compare | 3 | Active RTX 3090 Pareto-frontier local models (`qwen/qwen3.8-27b`, `google/gemma-4-26b-a4b`, `google/gemma-4-e4b`). |
-| prompt compare | 2 | `default` versus `checklist_guided`; `context_balanced` is excluded from the routine preset. |
-| retrieval compare | 2 | `hybrid_experimental` top-k 8 and `lexical` top-k 12 only. |
+| prompt compare | 1+ | Canonical `default` bundle; compare custom experimental bundles via `prompt.bundle_path`. |
+| retrieval compare | 2 | `hybrid` top-k 8 and `lexical` top-k 12 only. |
 | extraction feature compare | 3 | Top retrieval seed only; compares recall rescue alone, recall rescue + whole-document context, and recall rescue + figure review. |
 
 ### Historical Runtime Reference
@@ -210,14 +210,14 @@ Common config areas:
 
 ## Benchmark Datasets, Suites, And Replicate Policy
 
-The checked-in suite config (`tools/optimizer/configs/benchmark_suites.json`) partitions all 9 canonical benchmark datasets into strictly disjoint `DEV` (`355` cells across `31` PDFs) and `HOLDOUT` (`273` cells across `26` PDFs) suites:
+The checked-in suite config (`tools/optimizer/configs/benchmark_suites.json`) partitions all 9 canonical benchmark datasets into strictly disjoint `DEV` (`393` cells across `31` PDFs) and `HOLDOUT` (`273` cells across `26` PDFs) suites:
 
 - `smoke_suite` (`50` det + visual cells, `0` judge calls, ~11.5 min on `qwen/qwen3.8-27b`): fast crash/vision/regression sanity check (`genome_editing_tools_det`).
 - `dev_fast_suite` (`115` high-headroom det cells, `0` judge calls, ~20–25 min on `qwen/qwen3.8-27b` or ~13 min on `google/gemma-4-26b-a4b`): default `dev-check` Stage-1 inner-loop screen (`multi_experiment_claims` + `massively_parallel_reporter_assays_det`).
 - `dev_check_suite` (`345` det cells across all 5 `DEV` domains, `0` judge calls, ~65–70 min on `qwen/qwen3.8-27b`): Stage-2 promotion suite for ablations and default changes.
-- `dev_suite` (`355` cells across all 5 `DEV` domains): `dev_check_suite` plus `10` `L4b` atomic-checklist synthesis cells (2-judge consensus).
+- `dev_suite` (`393` cells across all 5 `DEV` domains): `dev_check_suite` plus `48` `L4b` atomic-checklist synthesis cells (2-judge consensus).
 - `holdout_suite` (`273` cells across 4 unseen domains: `road_ecology_crossings`, `electrochemical_energy_storage`, `spatial_transcriptomics`, `single_cell_transcriptomics`): locked cross-domain generalization suite.
-- `full_suite` (`628` cells across all 9 canonical datasets): release reporting suite.
+- `full_suite` (`666` cells across all 9 canonical datasets): release reporting suite.
 
 **Replicate policy:** Local extraction at `temperature: 0.0` is empirically deterministic (`Δ = 0.0000` across repeated `DEV` runs on `qwen/qwen3.8-27b`), so iterative local ablations and multi-domain model comparisons run a **single pass (`replicates: 1`)** across the multi-domain suite instead of repeating identical deterministic passes. Reserve multi-replicate runs (`replicates: 3`) for stochastic external/commercial agents or explicit non-zero-temperature checks.
 

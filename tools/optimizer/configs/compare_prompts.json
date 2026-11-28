@@ -4,7 +4,7 @@
   "operator_todo": {
     "notes": [
       "full_benchmark.sh materializes this config onto the winner of the preceding model-compare stage.",
-      "Bounded prompt comparison: default vs checklist_guided with retrieval settings frozen.",
+      "Bounded prompt comparison template: compares default against any custom bundle supplied via prompt.bundle_path with retrieval settings frozen.",
       "Uses deterministic single-pass execution (replicates.count=1, temperature=0.0) and keeps figure_review_enabled=false through this phase before the feature stage explicitly tests it."
     ]
   },
@@ -50,33 +50,11 @@
         "extraction_rationale_mode": "all_proposals",
         "extraction_concise_value_guard_enabled": true
       }
-    },
-    {
-      "prompt_bundle_id": "checklist_guided",
-      "text_model_id": "qwen/qwen3.8-27b",
-      "vision_model_id": "qwen/qwen3.8-27b",
-      "optimizer_knobs": {
-        "retrieval_mode": "hybrid_experimental",
-        "retrieval_top_k": 12,
-        "retrieval_max_neighbor_chunks": 4,
-        "recall_rescue_enabled": false,
-        "whole_document_mode": false,
-        "whole_document_max_chars": 20000,
-        "parser_allow_basic_fallback": true,
-        "style_profiles_enabled": true,
-        "style_profiles_generation_mode": "heuristic",
-        "style_profiles_max_examples": 3,
-        "figure_review_enabled": false,
-        "figure_review_skip_when_strong_text_evidence": true,
-        "extraction_rationale_mode": "all_proposals",
-        "extraction_concise_value_guard_enabled": true
-      }
     }
   ],
   "search_space": {
     "prompt_bundle_ids": [
-      "default",
-      "checklist_guided"
+      "default"
     ],
     "text_model_ids": [
       "qwen/qwen3.8-27b"

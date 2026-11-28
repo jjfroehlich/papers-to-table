@@ -267,7 +267,7 @@ def test_compare_prompts_tracks_bounded_prompt_bundles() -> None:
     payload = json.loads((repo_root / "configs" / "compare_prompts.json").read_text(encoding="utf-8"))
 
     prompt_ids = {candidate["prompt_bundle_id"] for candidate in payload["compare_candidates"]}
-    assert prompt_ids == {"default", "checklist_guided"}
+    assert prompt_ids == {"default"}
     assert set(payload["search_space"]["prompt_bundle_ids"]) == prompt_ids
 
 

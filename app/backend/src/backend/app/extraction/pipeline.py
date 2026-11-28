@@ -24,7 +24,6 @@ from ..proposal_semantics import (
 from ..provider import ProviderAdapter
 from ..retrieval import RetrievalResult
 from ..schemas import (
-    AnswerMode,
     EvidenceSourceType,
     EvidenceStatus,
     NumericValueForm,
@@ -85,8 +84,6 @@ from .prompts import (
     build_text_extraction_prompt,
     build_whole_document_context,
     get_prompt_identity,
-    is_long_text_field,
-    resolve_answer_mode,
 )
 
 
@@ -119,7 +116,7 @@ class _CellExtractor:
     vision_model_id: Optional[str] = None,
     is_verify_mode: bool = False,
     existing_value: Optional[str] = None,
-    recall_rescue_enabled: bool = True,
+    recall_rescue_enabled: bool = False,
     whole_document_mode: bool = False,
     whole_document_max_chars: int = 12000,
     provider_mode_str: str = "unknown",
@@ -135,7 +132,6 @@ class _CellExtractor:
     max_candidate_selection_calls_per_cell: int = 1,
     rationale_mode: str = "all_proposals",
     row_scope_context: Optional[dict[str, str]] = None,
-    answer_mode: Optional[AnswerMode | str] = None,
     concise_value_guard_enabled: bool = True,
     stats_sink: Optional[dict[str, object]] = None,
     retrieval_cache: Optional[dict[tuple[str, str, bool, bool], Any]] = None,
@@ -178,7 +174,6 @@ class _CellExtractor:
         self.max_candidate_selection_calls_per_cell = max_candidate_selection_calls_per_cell
         self.rationale_mode = rationale_mode
         self.row_scope_context = dict(row_scope_context) if row_scope_context else None
-        self.explicit_answer_mode = answer_mode
         self.concise_value_guard_enabled = concise_value_guard_enabled
         self.stats_sink = stats_sink
         self.retrieval_cache = retrieval_cache
@@ -244,13 +239,7 @@ class _CellExtractor:
         self.masked_working_table_path = self.artifact_context.get("masked_working_table_path")
         self.masked_working_table_hash = self.artifact_context.get("masked_working_table_hash")
 
-        self.answer_mode = resolve_answer_mode(
-            self.column_name,
-            self.column_description,
-            field_type=self.field_type,
-            explicit_answer_mode=self.explicit_answer_mode,
-        )
-        self.long_text = self.answer_mode in {AnswerMode.synthesis, AnswerMode.narrative}
+        self.long_text = self.field_type in {None, SchemaFieldType.text}
         self.response_schema, self.response_schema_profile = _select_text_extraction_schema(self.caps)
         self.metadata_resolution = resolve_metadata_field(self.column_name, self.column_description, self.doc_dict)
 
@@ -455,15 +444,14 @@ class _CellExtractor:
             allowed_values=self.allowed_values,
             is_verify_mode=self.is_verify_mode,
             existing_value=self.existing_value,
-            is_long_text=self.long_text,
-            answer_mode=self.answer_mode,
+            doc_dict=self.doc_dict,
             rationale_mode=self.rationale_mode,
             row_scope_context=self.row_scope_context,
             prompt_bundle_name=self.prompt_bundle_name,
             prompt_bundle_path=self.prompt_bundle_path,
         )
 
-        # T057a: long text fields get more tokens
+        # Text fields get a generous token budget for multi-sentence summaries or claims
         max_tokens = 4096 if self.long_text else 2048
 
         try:
@@ -598,7 +586,6 @@ class _CellExtractor:
                     row_scope_context=self.row_scope_context,
                     row_id=self.row_id,
                     field_type=self.field_type.value if hasattr(self.field_type, "value") else self.field_type,
-                    answer_mode=self.answer_mode.value if hasattr(self.answer_mode, "value") else self.answer_mode,
                 )
                 rescue_stats = rescue_retrieval.stats if isinstance(rescue_retrieval.stats, dict) else {}
                 self.recall_rescue_retrieval_ms += float(rescue_stats.get("total_ms", 0.0) or 0.0)
@@ -629,8 +616,7 @@ class _CellExtractor:
                 whole_document_text=whole_document_text,
                 is_verify_mode=self.is_verify_mode,
                 existing_value=self.existing_value,
-                is_long_text=self.long_text,
-                answer_mode=self.answer_mode,
+                doc_dict=self.doc_dict,
                 rationale_mode=self.rationale_mode,
                 row_scope_context=self.row_scope_context,
                 prompt_bundle_name=self.prompt_bundle_name,
@@ -1418,7 +1404,7 @@ async def extract_cell(
     vision_model_id: Optional[str] = None,
     is_verify_mode: bool = False,
     existing_value: Optional[str] = None,
-    recall_rescue_enabled: bool = True,
+    recall_rescue_enabled: bool = False,
     whole_document_mode: bool = False,
     whole_document_max_chars: int = 12000,
     provider_mode_str: str = "unknown",
@@ -1434,7 +1420,6 @@ async def extract_cell(
     max_candidate_selection_calls_per_cell: int = 1,
     rationale_mode: str = "all_proposals",
     row_scope_context: Optional[dict[str, str]] = None,
-    answer_mode: Optional[AnswerMode | str] = None,
     concise_value_guard_enabled: bool = True,
     stats_sink: Optional[dict[str, object]] = None,
     retrieval_cache: Optional[dict[tuple[str, str, bool, bool], Any]] = None,
@@ -1484,7 +1469,6 @@ async def extract_cell(
         max_candidate_selection_calls_per_cell=max_candidate_selection_calls_per_cell,
         rationale_mode=rationale_mode,
         row_scope_context=row_scope_context,
-        answer_mode=answer_mode,
         concise_value_guard_enabled=concise_value_guard_enabled,
         stats_sink=stats_sink,
         retrieval_cache=retrieval_cache,

@@ -95,7 +95,7 @@ class MatchingConfig(BaseModel):
 
 class StyleProfileConfig(BaseModel):
     enabled: bool = True
-    generation_mode: Literal["heuristic", "llm"] = "heuristic"
+    generation_mode: Literal["heuristic"] = "heuristic"
     max_examples: int = 3
     normal_mode_behavior: str = 'sample_rows'
     eval_mode_behavior: str = 'masked_rows'
@@ -129,7 +129,7 @@ class StyleProfileConfig(BaseModel):
 
 
 class RetrievalConfig(BaseModel):
-    mode: str = 'hybrid_experimental'
+    mode: str = 'hybrid'
     top_k: int = 12
     max_neighbor_chunks: int = Field(default=4, ge=0)
     recall_rescue_enabled: bool = False
@@ -153,7 +153,7 @@ class RetrievalConfig(BaseModel):
         elif 'strategy' in normalized:
             normalized.pop('strategy')
 
-        mode = str(raw_mode or 'hybrid_experimental').strip().lower()
+        mode = str(raw_mode or 'hybrid').strip().lower()
         normalized['mode'] = LEGACY_RETRIEVAL_MODE_ALIASES.get(mode, mode)
         return normalized
 

@@ -109,19 +109,25 @@ class StyleProfile(BaseModel):
 # Default / heuristic profile (used when LLM is unavailable)
 # ---------------------------------------------------------------------------
 
-def _heuristic_profile(column_name: str, filled_values: list[str]) -> StyleProfile:
-    """Build a safe heuristic profile without LLM calls."""
-    now = datetime.now(timezone.utc).isoformat()
+def _heuristic_profile(column_name: str, filled_values: list[str]) -> Optional[StyleProfile]:
+    """Build a safe heuristic profile without LLM calls.
+
+    Returns None when the column has no pre-filled values so empty template
+    columns do not inject misleading default length/shape instructions.
+    """
     n = len(filled_values)
+    if n == 0:
+        return None
+    now = datetime.now(timezone.utc).isoformat()
 
     # Basic heuristic type detection
     numeric_count = sum(
         1 for v in filled_values
         if v.strip().lstrip("-+").replace(".", "", 1).replace(",", "", 1).isdigit()
     )
-    is_mostly_numeric = n > 0 and numeric_count / n >= 0.6
+    is_mostly_numeric = numeric_count / n >= 0.6
 
-    avg_len = sum(len(v) for v in filled_values) / max(n, 1)
+    avg_len = sum(len(v) for v in filled_values) / n
     if avg_len < 20:
         expected_length = "single_value"
     elif avg_len < 100:
@@ -132,8 +138,6 @@ def _heuristic_profile(column_name: str, filled_values: list[str]) -> StyleProfi
         expected_length = "long"
 
     field_type_guess = "numeric" if is_mostly_numeric else "text"
-    if n == 0:
-        field_type_guess = "unknown"
 
     return StyleProfile(
         column_name=column_name,
@@ -151,100 +155,22 @@ def _heuristic_profile(column_name: str, filled_values: list[str]) -> StyleProfi
     )
 
 
-# ---------------------------------------------------------------------------
-# LLM-assisted profile generation (T042)
-# ---------------------------------------------------------------------------
-
-def _build_style_prompt(column_name: str, description: str, filled_values: list[str]) -> str:
-    # Limit to avoid bloating the context; T044: never include more values than needed
-    sample = filled_values[:10]
-    sample_text = "\n".join(f"  - {v}" for v in sample)
-    return (
-        f"Column: {column_name}\n"
-        f"Description: {description}\n\n"
-        f"Sample existing values (for FORMAT ANALYSIS ONLY — do not use as semantic answers):\n"
-        f"{sample_text}\n\n"
-        "Analyse the FORMAT, LENGTH, TONE, UNITS, and VALUE SHAPE of the sample values. "
-        "Return ONLY a JSON object with these fields:\n"
-        '  "field_type_guess": one of numeric/text/categorical/boolean/range/date/percentage/mixed/unknown\n'
-        '  "expected_length": one of single_value/short/medium/long\n'
-        '  "tone": one of technical/formal/neutral/informal\n'
-        '  "detail_level": one of high/medium/low\n'
-        '  "value_shape": brief string describing structural pattern (e.g. "single number with unit")\n'
-        '  "unit_style": unit convention or null\n'
-        '  "format_notes": any extra format notes or null\n'
-        '  "example_risk": one of none/low/medium/high (risk if raw values were used as semantic answers)\n'
-        "Return only the JSON object, no other text."
-    )
-
-
 async def generate_style_profile(
     column_name: str,
     description: str,
     filled_values: list[str],
-    provider: Optional[object] = None,  # ProviderAdapter from provider.py
+    provider: Optional[object] = None,
     model_id: Optional[str] = None,
     prompt_bundle_name: Optional[str] = None,
     prompt_bundle_path: Optional[str] = None,
-) -> StyleProfile:
-    """Generate a style profile for a column.
+) -> Optional[StyleProfile]:
+    """Generate a deterministic zero-LLM heuristic style profile for a column.
 
-    When a live provider is available, uses the LLM for richer analysis.
-    Falls back to heuristic analysis when provider is None or unavailable.
-
-    T044: raw filled_values are passed to the LLM for FORMAT analysis only.
-    They are NOT included in the persisted StyleProfile (no-leakage).
+    Returns None when no non-empty pre-filled values exist for the column.
+    Raw filled_values are never persisted in StyleProfile (no-leakage).
     """
-    now = datetime.now(timezone.utc).isoformat()
-    n = len([v for v in filled_values if v.strip()])
-
-    # Only pass non-empty values to the LLM
+    del description, provider, model_id, prompt_bundle_name, prompt_bundle_path
     nonempty = [v.strip() for v in filled_values if v.strip()]
-
-    if provider is not None and nonempty:
-        try:
-            import json
-
-            prompt = _build_style_prompt(column_name, description, nonempty)
-            request_kwargs = {
-                "system": load_prompt_text(
-                    "style_profile_system",
-                    bundle=prompt_bundle_name,
-                    bundle_path=prompt_bundle_path,
-                ),
-                "user": prompt,
-                "max_tokens": 512,
-            }
-            if model_id:
-                request_kwargs["model_id"] = model_id
-            response_text = await provider.text_complete_raw(**request_kwargs)
-            # Parse the JSON response
-            # Strip markdown code fences if present
-            cleaned = response_text.strip()
-            if cleaned.startswith("```"):
-                lines = cleaned.split("\n")
-                lines = [l for l in lines if not l.startswith("```")]
-                cleaned = "\n".join(lines).strip()
-            data = json.loads(cleaned)
-
-            return StyleProfile(
-                column_name=column_name,
-                field_type_guess=str(data.get("field_type_guess", "unknown")),
-                expected_length=str(data.get("expected_length", "short")),
-                tone=str(data.get("tone", "neutral")),
-                detail_level=str(data.get("detail_level", "medium")),
-                value_shape=str(data.get("value_shape", "free text")),
-                unit_style=data.get("unit_style") or None,
-                format_notes=data.get("format_notes") or None,
-                example_risk=str(data.get("example_risk", "none")),
-                generated_at=now,
-                source_column_count=n,
-                provider_mode="live_llm",
-            )
-        except Exception:
-            # Fall through to heuristic
-            pass
-
     return _heuristic_profile(column_name, nonempty)
 
 
@@ -344,7 +270,8 @@ async def run_style_profiles_stage(
             prompt_bundle_name=prompt_bundle_name,
             prompt_bundle_path=prompt_bundle_path,
         )
-        persist_style_profile(run_dir, profile)
-        profiles[col_name] = profile
+        if profile is not None:
+            persist_style_profile(run_dir, profile)
+            profiles[col_name] = profile
 
     return profiles

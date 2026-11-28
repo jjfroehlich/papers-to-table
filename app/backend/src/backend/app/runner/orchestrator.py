@@ -23,11 +23,12 @@ from ..artifacts import (
     write_json,
 )
 from ..config import RunConfig
-from ..extraction import get_prompt_identity, load_proposals, resolve_answer_mode
+from ..extraction import get_prompt_identity, load_proposals
 from ..ids import generate_cell_id, row_id_for_run
 from ..ingest import (
     build_eval_snapshot_dataframe,
     create_masked_working_dataframe,
+    detect_multi_row_scope_columns,
     extract_row_scope_context,
     get_target_columns,
     infer_candidate_scope_columns,
@@ -739,6 +740,11 @@ class _PipelineRun:
                 self.run_stats["counters"]["matched_pdfs"] += 1
         self.telemetry.save_run(self.run_data)
 
+        self.effective_row_scope_columns = detect_multi_row_scope_columns(
+            self.extraction_df,
+            self.match_results,
+            existing_scope_columns=self.explicit_row_scope_columns,
+        )
         self.style_profile_mode, style_profile_source, style_profile_benchmark_safe = self.config.style_profiles.resolve_behavior(
             self.run_data["run_mode"]
         )
@@ -755,14 +761,12 @@ class _PipelineRun:
         if self.style_profile_mode == "disabled":
             self.style_profiles = {}
         else:
-            use_llm_for_style = self.config.style_profiles.generation_mode == "llm"
-            style_provider = self.provider if use_llm_for_style else None
             self.style_profiles = await self.facade.run_style_profiles_stage(
                 run_dir=self.run_dir,
                 df=self.style_profile_df,
                 schema=self.schema,
-                provider=style_provider,  # None → heuristic mode (default)
-                model_id=self.text_model_id if style_provider is not None else None,
+                provider=None,
+                model_id=None,
                 prompt_bundle_name=self.config.prompt.bundle,
                 prompt_bundle_path=self.run_data.get("prompt_bundle_path") or self.config.prompt.bundle_path,
             )
@@ -872,7 +876,7 @@ class _PipelineRun:
 
         row_scope_context = extract_row_scope_context(
             row_dict,
-            explicit_scope_columns=self.explicit_row_scope_columns,
+            explicit_scope_columns=getattr(self, "effective_row_scope_columns", self.explicit_row_scope_columns),
             target_columns=self.target_columns,
             current_column=col_name,
         )
@@ -894,14 +898,6 @@ class _PipelineRun:
         col_field_type = raw_field_type.value if hasattr(raw_field_type, "value") else (str(raw_field_type) if raw_field_type else None)
         if col_field_type:
             retrieval_kwargs["field_type"] = col_field_type
-        resolved_answer_mode = resolve_answer_mode(
-            col_name,
-            col_desc,
-            field_type=raw_field_type,
-            explicit_answer_mode=col_def.get("answer_mode"),
-            is_row_scope=bool(col_def.get("is_row_scope")),
-        )
-        retrieval_kwargs["answer_mode"] = resolved_answer_mode.value
         if row_scope_context:
             retrieval_kwargs["row_scope_context"] = row_scope_context
             retrieval_kwargs["row_id"] = row_id
@@ -1035,7 +1031,6 @@ class _PipelineRun:
             max_candidate_selection_calls_per_cell=self.config.extraction.max_candidate_selection_calls_per_cell,
             rationale_mode=self.config.extraction.rationale_mode,
             row_scope_context=row_scope_context or None,
-            answer_mode=col_def.get("answer_mode"),
             concise_value_guard_enabled=self.config.extraction.concise_value_guard_enabled,
             stats_sink=cell_stats,
             retrieval_cache=retrieval_cache,

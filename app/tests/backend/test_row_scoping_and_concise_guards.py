@@ -14,11 +14,11 @@ from backend.app.extraction import (
     build_figure_planner_prompt,
     build_text_extraction_prompt,
     extract_cell,
-    is_long_text_field,
 )
 from backend.app.extraction.models import CandidateAnswer
 from backend.app.ingest import (
     create_masked_working_dataframe,
+    detect_multi_row_scope_columns,
     extract_row_scope_context,
     get_eligible_cells,
     get_target_columns,
@@ -369,44 +369,30 @@ def test_prompt_builders_include_row_scope_after_shared_paper_prefix() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_is_long_text_field_narrows_to_narrative_columns_only() -> None:
-    from backend.app.extraction import resolve_answer_mode
-    from backend.app.schemas import AnswerMode
-
-    assert is_long_text_field("Commercial gDNA extraction kit", "Describe the kit used.") is False
-    assert is_long_text_field("Assay method", "Method protocol for genotyping.") is False
-    assert is_long_text_field("Sample size", "Summary of total N across cohorts.", field_type=SchemaFieldType.number) is False
-    assert is_long_text_field("Summary", "Short count", field_type=SchemaFieldType.categorical) is False
-    assert is_long_text_field("Summary", "Main study summary") is True
-    assert is_long_text_field("Key findings", "Primary findings") is True
-    assert is_long_text_field("Notes", "Reviewer notes") is True
-
-    # L4b synthesis columns resolve to AnswerMode.synthesis; narrative columns resolve to AnswerMode.narrative
-    for l4b_col in (
-        "Main improvement claim",
-        "Key crossing-use finding",
-        "Management recommendation",
-        "Key electrochemical mechanism",
-        "Main analysis output",
-        "Key spatial domain or cell-type finding",
-        "Key biological or technical finding",
-    ):
-        assert resolve_answer_mode(l4b_col, field_type=SchemaFieldType.text) == AnswerMode.synthesis
-        assert is_long_text_field(l4b_col, field_type=SchemaFieldType.text) is True
-
-    # Domain-specific protocol columns opt into synthesis explicitly via schema answer_mode
-    assert resolve_answer_mode("RNA library protocol", field_type=SchemaFieldType.text) == AnswerMode.concise
-    assert (
-        resolve_answer_mode(
-            "RNA library protocol",
-            field_type=SchemaFieldType.text,
-            explicit_answer_mode="synthesis",
-        )
-        == AnswerMode.synthesis
+def test_detect_multi_row_scope_columns_auto_detects_distinguishing_prefilled_columns() -> None:
+    df = pd.DataFrame(
+        [
+            {"Title": "Alloy Study", "Authors": "Doe", "Publication Year": "2025", "Alloy": "Ti-6Al-4V", "Yield Strength": ""},
+            {"Title": "Alloy Study", "Authors": "Doe", "Publication Year": "2025", "Alloy": "Ti-5553", "Yield Strength": ""},
+        ]
     )
-
-    assert resolve_answer_mode("Abstract", field_type=SchemaFieldType.text) == AnswerMode.narrative
-    assert resolve_answer_mode("Target Claim", field_type=SchemaFieldType.text, is_row_scope=True) == AnswerMode.concise
+    match = MatchResult(
+        pdf_id="pdf_alloy",
+        pdf_path="alloy.pdf",
+        outcome=MatchOutcome.matched,
+        matched_row_index=0,
+        matched_row_indices=[0, 1],
+        matched_row_title="Alloy Study",
+        score=0.95,
+        runner_up_score=0.1,
+        reasoning="matched",
+        blocked=False,
+        matched_at="2026-01-01T00:00:00Z",
+    )
+    detected = detect_multi_row_scope_columns(df, [match])
+    assert detected == ["Alloy"]
+    # Explicit columns stay first and are deduplicated
+    assert detect_multi_row_scope_columns(df, [match], existing_scope_columns=["Alloy"]) == ["Alloy"]
 
 
 def test_apply_concise_value_guard_abstention_and_prose_leakage() -> None:

@@ -13,9 +13,9 @@ Browser and headless runs use the same backend executor.
 4. Match extracted paper metadata to table rows. Explicit DOI fields and DOI-shaped Link/URL values are normalized first; exact and near-complete titles then use both token overlap and shorter-title containment, with ambiguity checks still applied. A DOI whose candidate row sharply contradicts the extracted title keeps weighted evidence but not the automatic identifier-match floor, so an unrelated front-matter DOI cannot override a near-exact title.
 5. Stage a new row for each unmatched PDF, using available title, author, year, and DOI metadata. Matching artifacts keep that case counted as unmatched and staged-new rather than relabeling it as an existing-row match; extraction is nevertheless unblocked against the staged row index.
 6. Build or load a prepared index for each paper, splitting large Markdown tables into 8-row header-bound subtables and propagating 2-level hierarchical section breadcrumbs (e.g. `Experiment 2 > Participants`).
-7. Retrieve relevant text, table, caption, and figure chunks for each eligible cell (incorporating `is_row_scope` context when multiple rows map to the same PDF).
-8. Build one style profile per column when enabled. Filled cells guide a model-generated profile; otherwise the app uses heuristic or schema-only guidance.
-9. Build and send each cell prompt through the configured provider adapter.
+7. Retrieve relevant text, table, caption, and figure chunks for each eligible cell (incorporating explicit or auto-detected row-scoping context when multiple rows map to the same PDF, with universal backmatter downweighting).
+8. Build deterministic zero-LLM heuristic style profiles for columns that have pre-filled cells when enabled; columns with `0` pre-filled cells inject no style block.
+9. Build and send each cell prompt through the configured provider adapter, sharing a KV-cacheable paper-level prefix (`Title`, `Authors`, `Publication Year`, compact `Section Outline`, and `Abstract`) across all cells of the same PDF.
 10. If evidence is weak or missing, optionally run one recall-rescue pass. It may use bounded whole-document context when configured.
 11. Parse, validate, and format-normalize the structured response.
 12. Optionally review relevant figures with the vision path.
@@ -56,7 +56,7 @@ flowchart TD
   PF --> PARSE["Parse PDFs"]
   PARSE --> MATCH["Match PDFs to rows"]
   MATCH --> ROWS["Append unmatched PDF rows<br/>when needed"]
-  ROWS --> STYP["Generate style profiles<br/>(text model or heuristic fallback)"]
+  ROWS --> STYP["Generate heuristic style profiles<br/>(zero LLM calls; skipped if column empty)"]
   STYP --> RET["Retrieve relevant text,<br/>tables, captions, figures"]
   RET --> PROMPT["Build per-cell extraction prompts"]
   PROMPT --> LLM["Call text model via provider adapter<br/>(LM Studio / compatible OpenAI API)"]

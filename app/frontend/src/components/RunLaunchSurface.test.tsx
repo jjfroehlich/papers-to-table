@@ -108,7 +108,7 @@ describe('RunLaunchSurface', () => {
     expect(screen.getByRole('button', { name: /Start run/i })).toBeDisabled()
   })
 
-  it('downloads starter schema CSV with answer_mode column and concise + synthesis examples', async () => {
+  it('downloads starter schema CSV without answer_mode column', async () => {
     let capturedBlob: Blob | null = null
     const originalCreateObjectURL = URL.createObjectURL
     const originalRevokeObjectURL = URL.revokeObjectURL
@@ -125,10 +125,11 @@ describe('RunLaunchSurface', () => {
 
       expect(capturedBlob).not.toBeNull()
       const csvText = await capturedBlob!.text()
-      expect(csvText).toContain('column_name,description,field_type,answer_mode')
-      expect(csvText).toContain('Species,Species used in the reported experiments.,text,concise')
+      expect(csvText).toContain('column_name,description,field_type')
+      expect(csvText).not.toContain('answer_mode')
+      expect(csvText).toContain('Species,Species used in the reported experiments.,text')
       expect(csvText).toContain(
-        "Main author claim,Concise 1-3 sentence synthesis of the authors' primary conclusion and scope.,text,synthesis"
+        "Main author claim,Concise 1-3 sentence synthesis of the authors' primary conclusion and scope.,text"
       )
     } finally {
       clickSpy.mockRestore()

@@ -131,21 +131,8 @@ def _parse_bool_flag(value: object) -> bool:
     return text in {"true", "1", "yes", "y"}
 
 
-_VALID_ANSWER_MODES = {"concise", "synthesis", "narrative"}
-
-
-def _normalize_answer_mode(value: object) -> Optional[str]:
-    text = str(value or "").strip().lower()
-    if not text or text in {"nan", "none"}:
-        return None
-    if text not in _VALID_ANSWER_MODES:
-        raise ValueError(
-            f"Unsupported schema answer_mode '{value}'; expected one of {sorted(_VALID_ANSWER_MODES)}"
-        )
-    return text
-
-
 def _schema_row_to_dict(row: dict) -> dict:
+    # Legacy 'answer_mode' columns in older schema CSVs are intentionally ignored.
     field_type = str(row.get("field_type", "") or "").strip() or None
     description = _normalize_cell_text(
         row.get("description")
@@ -158,7 +145,6 @@ def _schema_row_to_dict(row: dict) -> dict:
         "field_type": field_type,
         "allowed_values": _normalize_allowed_values(row.get("allowed_values")),
         "is_row_scope": _parse_bool_flag(row.get("is_row_scope") if "is_row_scope" in row else row.get("row_scope")),
-        "answer_mode": _normalize_answer_mode(row.get("answer_mode")),
     }
 
 
@@ -180,7 +166,6 @@ def _load_inline_schema_from_table(table_path: str) -> list[dict]:
                 "field_type": None,
                 "allowed_values": None,
                 "is_row_scope": False,
-                "answer_mode": None,
             }
         )
     return schema
@@ -324,6 +309,54 @@ def infer_candidate_scope_columns(
             continue
         candidates.append(col_str)
     return candidates
+
+
+def detect_multi_row_scope_columns(
+    df: pd.DataFrame,
+    match_results: list[object],
+    *,
+    existing_scope_columns: Optional[list[str]] = None,
+) -> list[str]:
+    """Auto-detect pre-filled non-metadata columns that distinguish rows sharing a PDF.
+
+    Runs on the extraction DataFrame (already masked in eval_mode so target
+    columns cannot leak) and preserves explicit scope columns first.
+    """
+    ordered: list[str] = list(existing_scope_columns or ())
+    seen: set[str] = set(ordered)
+
+    multi_row_groups: list[list[int]] = []
+    for mr in match_results or []:
+        if isinstance(mr, dict):
+            blocked = bool(mr.get("blocked"))
+            indices = mr.get("matched_row_indices")
+        else:
+            blocked = bool(getattr(mr, "blocked", False))
+            indices = getattr(mr, "matched_row_indices", None)
+        if blocked or not isinstance(indices, list) or len(indices) <= 1:
+            continue
+        valid_indices = [int(i) for i in indices if isinstance(i, int) and 0 <= i < len(df)]
+        if len(valid_indices) > 1:
+            multi_row_groups.append(valid_indices)
+
+    if not multi_row_groups:
+        return ordered
+
+    for col in df.columns:
+        col_str = str(col)
+        if col_str in seen or col_str in REQUIRED_METADATA_COLS or col_str in _ROW_SCOPE_AUTO_EXCLUDE:
+            continue
+        distinguishes_group = False
+        for group in multi_row_groups:
+            values = [str(df.iloc[idx].get(col_str, "") or "").strip() for idx in group]
+            if all(v and not is_trivial_placeholder(v) for v in values) and len(set(values)) > 1:
+                distinguishes_group = True
+                break
+        if distinguishes_group:
+            seen.add(col_str)
+            ordered.append(col_str)
+
+    return ordered
 
 
 def extract_row_scope_context(

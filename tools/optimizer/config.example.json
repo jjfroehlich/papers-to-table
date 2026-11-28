@@ -31,7 +31,7 @@
       }
     },
     {
-      "prompt_bundle_id": "context_balanced",
+      "prompt_bundle_id": "default",
       "text_model_id": "REPLACE_TEXT_MODEL_B",
       "vision_model_id": null,
       "optimizer_knobs": {
@@ -47,9 +47,7 @@
   ],
   "search_space": {
     "prompt_bundle_ids": [
-      "default",
-      "context_balanced",
-      "checklist_guided"
+      "default"
     ],
     "text_model_ids": [
       "REPLACE_TEXT_MODEL_A",

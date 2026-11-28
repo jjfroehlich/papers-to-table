@@ -109,7 +109,7 @@ async def prepare_rerun(parent: Path, output_dir: str, request: dict, limits=Non
     schema_buffer = io.StringIO(newline='')
     schema_writer = csv.DictWriter(
         schema_buffer,
-        fieldnames=['column_name', 'description', 'field_type', 'allowed_values', 'is_row_scope', 'answer_mode'],
+        fieldnames=['column_name', 'description', 'field_type', 'allowed_values', 'is_row_scope'],
         extrasaction='ignore',
     )
     schema_writer.writeheader()
@@ -118,7 +118,6 @@ async def prepare_rerun(parent: Path, output_dir: str, request: dict, limits=Non
             **field,
             'allowed_values': json.dumps(field['allowed_values']) if field.get('allowed_values') else '',
             'is_row_scope': 'true' if field.get('is_row_scope') else '',
-            'answer_mode': field.get('answer_mode') or '',
         })
     schema_target = contained(child, 'inputs/resources/schema_path.csv')
     _atomic_bytes(schema_target, schema_buffer.getvalue().encode('utf-8'))

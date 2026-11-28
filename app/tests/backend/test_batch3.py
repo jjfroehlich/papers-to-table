@@ -44,7 +44,6 @@ from backend.app.extraction import (
     find_approximate_highlight_regions,
     find_exact_highlight_regions,
     get_prompt_identity,
-    is_long_text_field,
     load_evidence,
     load_proposals,
     make_blocked_proposal,
@@ -268,8 +267,7 @@ class TestStyleProfileSchema:
 
     def test_heuristic_profile_empty_column(self):
         profile = _heuristic_profile("Empty", [])
-        assert profile.field_type_guess == "unknown"
-        assert profile.source_column_count == 0
+        assert profile is None
 
     def test_no_raw_values_in_profile(self):
         """T044: raw cell values must NOT be stored in the profile."""
@@ -279,45 +277,23 @@ class TestStyleProfileSchema:
         assert "SECRET_DATA_12345" not in dumped
         assert "Tibial defect" not in dumped
 
-    def test_long_text_field_detection(self):
-        assert is_long_text_field("Abstract", "The abstract of the paper")
-        assert is_long_text_field("Summary", "Main study summary")
-        assert is_long_text_field("Main improvement claim", "Concise synthesis of mechanism")
-        assert not is_long_text_field("Commercial gDNA extraction kit", "Named commercial kit used")
-        assert not is_long_text_field("Species", "Animal species used in the study")
-
     async def test_generate_style_profile_no_provider(self):
-        """T042: falls back to heuristic when provider is None."""
+        """T042: uses deterministic heuristic mode."""
         profile = await generate_style_profile(
             "Integration site", "Where the scaffold was implanted", ["Tibial", "Femoral"],
             provider=None
         )
+        assert profile is not None
         assert profile.provider_mode == "heuristic"
         assert profile.column_name == "Integration site"
 
-    async def test_generate_style_profile_with_mock_provider(self):
-        """T042: uses LLM when provider is available."""
-        mock_provider = AsyncMock()
-        mock_provider.text_complete_raw = AsyncMock(return_value=json.dumps({
-            "field_type_guess": "categorical",
-            "expected_length": "short",
-            "tone": "technical",
-            "detail_level": "medium",
-            "value_shape": "anatomical site name",
-            "unit_style": None,
-            "format_notes": None,
-            "example_risk": "low",
-        }))
+    async def test_generate_style_profile_returns_none_for_empty_column(self):
+        """Empty template columns return None so no misleading style guidance is injected."""
         profile = await generate_style_profile(
-            "Integration site", "Site of implantation", ["Tibial", "Femoral"],
-            provider=mock_provider
+            "Integration site", "Site of implantation", [],
+            provider=None,
         )
-        assert profile.provider_mode == "live_llm"
-        assert profile.field_type_guess == "categorical"
-        # No raw values in profile
-        dumped = json.dumps(profile.model_dump())
-        assert "Tibial" not in dumped
-        assert "Femoral" not in dumped
+        assert profile is None
 
     def test_persist_and_load_style_profile(self, run_dir: pathlib.Path):
         """T043: style profiles persisted and loadable."""
@@ -685,7 +661,7 @@ class TestRetrievalChunks:
             retrieval_mode="hybrid_experimental",
         )
 
-        assert result.mode == "hybrid_experimental"
+        assert result.mode == "hybrid"
         assert result.policy["scoring_profile"] == "bm25_plus_token_coverage"
         assert result.stats["candidate_chunk_count"] >= result.stats["selected_chunk_count"]
 
@@ -766,18 +742,18 @@ class TestRetrievalChunks:
         index_path = get_prepared_retrieval_index_path(
             run_dir,
             "paper_test",
-            "hybrid_experimental",
+            "hybrid",
         )
         payload = json.loads(index_path.read_text(encoding="utf-8"))
 
         assert index_path.exists()
         assert payload["schema_version"] == "prepared_retrieval_index.v1"
         assert payload["pdf_id"] == "paper_test"
-        assert payload["retrieval_mode"] == "hybrid_experimental"
+        assert payload["retrieval_mode"] == "hybrid"
         assert payload["typed_scoring_context"] == "chunk_type_section_figure_v1"
         assert payload["document_fingerprint"]
         assert result.stats["persistent_index_source"] == "built"
-        assert result.stats["persistent_index_path"] == "retrieval/_indexes/paper_test__hybrid_experimental__cap1__tbl1__typedctx1.json"
+        assert result.stats["persistent_index_path"] == "retrieval/_indexes/paper_test__hybrid__cap1__tbl1__typedctx1.json"
         assert payload["index"]["all_chunks"]
         assert payload["index"]["candidate_chunks"]
 
@@ -800,7 +776,7 @@ class TestRetrievalChunks:
         prepared_index = load_prepared_retrieval_index(
             run_dir,
             pdf_id="paper_test",
-            retrieval_mode="hybrid_experimental",
+            retrieval_mode="hybrid",
             include_captions=True,
             include_tables=True,
         )

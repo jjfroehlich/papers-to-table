@@ -71,8 +71,8 @@ class TestLoadConfig:
         assert config.table_path == str(pathlib.Path(FIXTURE_TABLE).resolve())
         assert config.schema_path == str(pathlib.Path(FIXTURE_SCHEMA).resolve())
         assert config.pdf_dir == str(pathlib.Path(FIXTURE_PDF_DIR).resolve())
-        assert config.retrieval.mode == "hybrid_experimental"
-        assert config.prompt.bundle == "default"
+        assert config.retrieval.mode == "hybrid"
+        assert config.prompt.bundle is None
 
     def test_file_not_found(self):
         with pytest.raises(FileNotFoundError):
@@ -102,7 +102,7 @@ class TestLoadConfig:
         assert config.parser.backend == "docling"
         assert config.matching.ambiguity_threshold == 0.15
         assert config.retrieval.top_k == 12
-        assert config.retrieval.mode == "hybrid_experimental"
+        assert config.retrieval.mode == "hybrid"
         assert config.prompt.bundle is None
         assert config.prompt.bundle_path is None
         assert config.provider.text_model.working_context_budget == 12000

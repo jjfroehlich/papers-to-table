@@ -558,6 +558,7 @@ class TestExtractionRefinement:
             retrieval=retrieval,
             field_type=SchemaFieldType.categorical,
             allowed_values=["Sprague-Dawley rat", "Mouse"],
+            recall_rescue_enabled=True,
             whole_document_mode=True,
             whole_document_max_chars=5000,
         )

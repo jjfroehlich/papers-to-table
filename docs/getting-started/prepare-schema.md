@@ -34,9 +34,8 @@ Don't include `Title`, `Authors`, or `Publication Year` in the schema—the app 
 
 **Optional columns:**
 - `field_type`: `text`, `number`, `categorical`, or `boolean`.
-- `allowed_values`: a JSON list of valid options (for `categorical` fields only).
-- `answer_mode`: `concise` (default — compact values, numbers, short labels, or multi-value lists), `synthesis` (1–3 sentence information-dense factual summary with synthesis-aware Abstract/Introduction/Discussion section pinning, author-claim attribution guardrails, and 2–3 multi-pillar verbatim quotes, e.g. `L4b` author-claim fields), or `narrative` (longer explanatory prose).
-- `is_row_scope`: `true` / `false` (default `false`). Mark pre-filled scoping columns (e.g. `Target Experiment`, `Cohort`, `Arm`, or `Claim`) when multiple rows share the same PDF; scoping columns are never extracted or masked in eval mode and are forwarded into retrieval queries and extraction prompts.
+- `allowed_values`: pipe-delimited options such as `yes|no` (or a JSON array such as `["yes", "no"]`) for `categorical` fields only.
+- `is_row_scope`: `true` / `false` (default `false`). Optional explicit marker for pre-filled scoping columns (e.g. `Target Experiment`, `Cohort`, `Arm`, or `Claim`) when multiple rows share the same PDF; pre-filled distinguishing columns are also auto-detected automatically in normal runs. Scoping columns are never extracted or masked in eval mode and are forwarded into retrieval queries and extraction prompts.
 
 ## Writing Good Descriptions
 
@@ -45,5 +44,5 @@ Because descriptions go straight into the extraction prompt, clear descriptions 
 - Ask for the reported parameter, result, or claim—not a workflow step.
 - Specify units, scope, and what counts as supporting evidence.
 - Keep one extractable concept per column.
-- Use `allowed_values` whenever the answer should come from a fixed set.
-- For free-text author-claim, mechanism, limitation, or recommendation columns, set `field_type=text` and `answer_mode=synthesis`, and state whether absent recommendations/caveats should remain unresolved (`unclear`) rather than inferred.
+- Use `allowed_values` (e.g. `yes|no`) whenever the answer should come from a fixed set.
+- For free-text summary, author-claim, mechanism, protocol, limitation, or recommendation columns, set `field_type=text`, describe the desired 1–3 sentence synthesis directly in `description`, and state whether absent recommendations or caveats should remain unresolved (`unclear`) rather than inferred.

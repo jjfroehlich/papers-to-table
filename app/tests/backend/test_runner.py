@@ -73,7 +73,7 @@ class TestGetInitialRunData:
         assert data["eval_mode"] is False
         assert data["run_mode"] == "normal"
         assert data["provider_token"] == "lm_studio"
-        assert data["retrieval_mode"] == "hybrid_experimental"
+        assert data["retrieval_mode"] == "hybrid"
         assert data["prompt_hash"] is not None
         assert data["prompt_bundle_id"] == "default"
         assert data["prompt_manifest_hash"] is not None
@@ -350,7 +350,7 @@ class TestRunPipeline:
         assert snap_path.exists()
         snap = read_json(snap_path)
         assert snap["provider"]["token"] == "lm_studio"
-        assert snap["retrieval"]["mode"] == "hybrid_experimental"
+        assert snap["retrieval"]["mode"] == "hybrid"
         assert "strategy" not in snap["retrieval"]
 
     @pytest.mark.asyncio
@@ -374,7 +374,7 @@ class TestRunPipeline:
         stats_path = get_run_stats_path(output_dir, run_id)
         assert stats_path.exists()
         stats = read_json(stats_path)
-        assert stats["retrieval_mode"] == "hybrid_experimental"
+        assert stats["retrieval_mode"] == "hybrid"
         assert stats["per_run"]["run_total_ms"] is not None
         assert "parse" in stats["per_run"]["stage_ms"]
         assert "stage_parsing_ms" in stats["per_run"]["stage_timing_ms"]
@@ -589,7 +589,7 @@ class TestRunPipeline:
         assert summary["table_rows"] > 0
         assert summary["pdf_count"] is not None
         assert summary["run_mode"] == "normal"
-        assert summary["retrieval_mode"] == "hybrid_experimental"
+        assert summary["retrieval_mode"] == "hybrid"
         assert summary["prompt_hash"] is not None
         assert summary["prompt_bundle_id"] == "default"
         assert summary["prompt_manifest_hash"] is not None

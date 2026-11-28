@@ -56,11 +56,10 @@ from .prompts import (
     build_candidate_selection_prompt,
     build_figure_extraction_prompt,
     build_figure_planner_prompt,
+    build_paper_prefix_orientation,
     build_text_extraction_prompt,
     build_whole_document_context,
     get_prompt_identity,
-    is_long_text_field,
-    resolve_answer_mode,
 )
 
 __all__ = [
@@ -84,6 +83,7 @@ __all__ = [
     "build_figure_extraction_prompt",
     "build_figure_planner_prompt",
     "build_figure_shortlist",
+    "build_paper_prefix_orientation",
     "build_text_extraction_prompt",
     "build_whole_document_context",
     "decide_vision_trigger_reasons",
@@ -93,8 +93,6 @@ __all__ = [
     "find_approximate_highlight_regions",
     "find_exact_highlight_regions",
     "get_prompt_identity",
-    "is_long_text_field",
-    "resolve_answer_mode",
     "load_evidence",
     "load_proposals",
     "make_blocked_proposal",

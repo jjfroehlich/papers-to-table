@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from backend.app.extraction.figures import _cell_request_looks_visual
-from backend.app.extraction.prompts import resolve_answer_mode
 from backend.app.matching import _extract_row_doi, _normalize_doi
 from backend.app.metadata import extract_matching_metadata, resolve_metadata_field
 from backend.app.parsing import _extract_title_from_lines
@@ -12,7 +11,6 @@ from backend.app.retrieval import (
     _looks_identifier_query,
     _looks_numeric_query,
 )
-from backend.app.schemas import AnswerMode, SchemaFieldType
 
 
 def test_titles_starting_with_cell_nature_or_science_are_preserved() -> None:
@@ -116,7 +114,7 @@ def test_retrieval_policy_and_boosts_are_domain_general_and_schema_aware() -> No
     assert _looks_identifier_query("Software version") is True
 
 
-def test_visual_and_synthesis_heuristics_are_domain_general() -> None:
+def test_visual_heuristics_are_domain_general() -> None:
     for col, desc in (
         ("SEM micrograph morphology", "Describe the grain structure shown in the micrograph"),
         ("XRD diffractogram phase", "Main crystalline phase in the diffractogram"),
@@ -124,14 +122,3 @@ def test_visual_and_synthesis_heuristics_are_domain_general() -> None:
         ("Study flowchart stages", "Stages depicted in the flowchart diagram"),
     ):
         assert _cell_request_looks_visual(col, desc) is True
-
-    # Domain-specific protocol names do not silently force synthesis mode
-    assert resolve_answer_mode("RNA library protocol", field_type=SchemaFieldType.text) == AnswerMode.concise
-    assert (
-        resolve_answer_mode(
-            "RNA library protocol",
-            field_type=SchemaFieldType.text,
-            explicit_answer_mode="synthesis",
-        )
-        == AnswerMode.synthesis
-    )

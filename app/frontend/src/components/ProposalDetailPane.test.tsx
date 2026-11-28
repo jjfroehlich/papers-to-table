@@ -786,7 +786,7 @@ describe('ProposalDetailPane', () => {
     expect(screen.queryByText('internal-figure-query')).not.toBeInTheDocument()
   })
 
-  it('shows answer_mode badge and readable prose typography for synthesis fields', async () => {
+  it('adapts multiline and >80-char proposed values to prose typography without answer_mode badges', async () => {
     const synthesisText = 'The authors demonstrate that enhancer activity scales with motif density across tested cell types.'
     renderDetail({
       ...mockDetail,
@@ -799,21 +799,20 @@ describe('ProposalDetailPane', () => {
         name: 'Main author claim',
         description: 'Concise synthesis of the main conclusion.',
         field_type: 'text',
-        answer_mode: 'synthesis',
       },
     })
 
     const valueEl = await screen.findByText(synthesisText)
-    expect(screen.getByText('Synthesis')).toBeInTheDocument()
+    expect(screen.queryByText('Synthesis')).not.toBeInTheDocument()
     expect(valueEl).toHaveClass('text-base', 'leading-relaxed', 'font-medium', 'whitespace-pre-wrap', 'break-words')
     expect(valueEl).not.toHaveClass('text-xl')
   })
 
-  it('adapts long proposed values (>80 chars) to prose typography even without answer_mode', async () => {
-    const longValue = 'A'.repeat(95)
-    renderDetail(detailFor({ proposed_value: longValue }))
+  it('adapts multiline proposed values to prose typography even when under 80 chars', async () => {
+    const multilineValue = 'Line 1\nLine 2'
+    renderDetail(detailFor({ proposed_value: multilineValue }))
 
-    const valueEl = await screen.findByText(longValue)
+    const valueEl = await screen.findByText((_content, node) => node?.tagName === 'P' && node.textContent === multilineValue)
     expect(valueEl).toHaveClass('text-base', 'leading-relaxed', 'font-medium', 'whitespace-pre-wrap', 'break-words')
     expect(valueEl).not.toHaveClass('text-xl')
   })

@@ -9,8 +9,8 @@ from backend.app.extraction.adjudication import apply_concise_value_guard
 from backend.app.extraction.models import EvidenceRecord, FigureReviewHit
 from backend.app.extraction.pipeline import _CellExtractor
 from backend.app.extraction.prompts import (
+    build_paper_prefix_orientation,
     build_text_extraction_prompt,
-    resolve_answer_mode,
 )
 from backend.app.matching import _extract_title_from_text
 from backend.app.parsing import _extract_title_from_lines
@@ -22,11 +22,11 @@ from backend.app.retrieval import (
     run_retrieval_for_cell,
 )
 from backend.app.schemas import (
-    AnswerMode,
     EvidenceSourceType,
     ProposalStatus,
     SchemaFieldType,
 )
+from backend.app.style_profiles import _heuristic_profile, generate_style_profile
 
 
 def _make_synthesis_doc() -> dict[str, Any]:
@@ -140,8 +140,8 @@ def _make_synthesis_doc() -> dict[str, Any]:
     }
 
 
-class TestSynthesisAwareRetrieval:
-    def test_evidence_aware_boost_inverts_for_synthesis_and_penalizes_backmatter(self) -> None:
+class TestUniformRetrievalAndPaperPrefix:
+    def test_evidence_aware_boost_penalizes_backmatter_universally_and_keeps_abstract_demotion(self) -> None:
         abstract_chunk = RetrievalChunk(
             chunk_id="c_abs",
             source_block_id="b1",
@@ -151,26 +151,6 @@ class TestSynthesisAwareRetrieval:
             display_text="Summary of our study.",
             retrieval_text="Summary of our study.",
             section_context="Abstract",
-        )
-        conclusion_chunk = RetrievalChunk(
-            chunk_id="c_conc",
-            source_block_id="b2",
-            chunk_type="paragraph",
-            page_number=7,
-            reading_order=20,
-            display_text="Our findings suggest robust generalization.",
-            retrieval_text="Our findings suggest robust generalization.",
-            section_context="Discussion and Limitations",
-        )
-        intro_thesis_chunk = RetrievalChunk(
-            chunk_id="c_intro",
-            source_block_id="b3",
-            chunk_type="paragraph",
-            page_number=2,
-            reading_order=4,
-            display_text="Here we propose a general framework for cross-domain evaluation.",
-            retrieval_text="Here we propose a general framework for cross-domain evaluation.",
-            section_context="1. Introduction",
         )
         references_chunk = RetrievalChunk(
             chunk_id="c_ref",
@@ -182,25 +162,29 @@ class TestSynthesisAwareRetrieval:
             retrieval_text="Doe et al. 2019.",
             section_context="References",
         )
+        ack_chunk = RetrievalChunk(
+            chunk_id="c_ack",
+            source_block_id="b5",
+            chunk_type="paragraph",
+            page_number=9,
+            reading_order=41,
+            display_text="We thank funding agencies.",
+            retrieval_text="We thank funding agencies.",
+            section_context="Acknowledgments",
+        )
 
-        # Concise mode keeps existing -0.02 penalty on abstract
-        assert _evidence_aware_boost("general claim", abstract_chunk, answer_mode="concise") == pytest.approx(-0.02)
-        assert _evidence_aware_boost("general claim", abstract_chunk, answer_mode=None) == pytest.approx(-0.02)
+        # Abstract stays gently demoted (-0.02) because it is already in the paper prefix
+        assert _evidence_aware_boost("general claim", abstract_chunk) == pytest.approx(-0.02)
+        # Backmatter is universally demoted (-0.08) across all fields
+        assert _evidence_aware_boost("general claim", references_chunk) == pytest.approx(-0.08)
+        assert _evidence_aware_boost("general claim", ack_chunk) == pytest.approx(-0.08)
 
-        # Synthesis and narrative modes boost abstract/conclusion (+0.10), intro thesis (+0.06), penalize references (-0.08)
-        for mode in ("synthesis", "narrative"):
-            assert _evidence_aware_boost("general claim", abstract_chunk, answer_mode=mode) == pytest.approx(0.10)
-            assert _evidence_aware_boost("general claim", conclusion_chunk, answer_mode=mode) == pytest.approx(0.10)
-            assert _evidence_aware_boost("general claim", intro_thesis_chunk, answer_mode=mode) == pytest.approx(0.06)
-            assert _evidence_aware_boost("general claim", references_chunk, answer_mode=mode) == pytest.approx(-0.08)
-
-    def test_synthesis_mode_pins_thesis_anchors_even_with_zero_query_overlap(self, tmp_path: pathlib.Path) -> None:
+    def test_retrieval_uses_all_top_k_slots_without_slot_stealing(self, tmp_path: pathlib.Path) -> None:
         doc = _make_synthesis_doc()
         retrieval_cache: dict[tuple[str, str, bool, bool], Any] = {}
 
-        # Query only overlaps with the 10 calorimeter detail chunks (zero overlap with Abstract/Intro-end/Conclusion)
-        synthesis_result = run_retrieval_for_cell(
-            run_id="run_synth",
+        result = run_retrieval_for_cell(
+            run_id="run_uniform",
             pdf_id="pdf_synth_01",
             column_name="Author Claim",
             column_description="calorimeter calibration drift summary",
@@ -210,108 +194,23 @@ class TestSynthesisAwareRetrieval:
             max_neighbor_chunks=0,
             retrieval_cache=retrieval_cache,
             cache_key="pdf_synth_01",
-            answer_mode="synthesis",
-        )
-        concise_result = run_retrieval_for_cell(
-            run_id="run_synth",
-            pdf_id="pdf_synth_01",
-            column_name="Calorimeter Drift",
-            column_description="calorimeter calibration drift",
-            doc_dict=doc,
-            run_dir=tmp_path,
-            top_k=8,
-            max_neighbor_chunks=0,
-            retrieval_cache=retrieval_cache,
-            cache_key="pdf_synth_01",
-            answer_mode="concise",
         )
 
-        synth_block_ids = {c.source_block_id for c in synthesis_result.chunks}
-        concise_block_ids = {c.source_block_id for c in concise_result.chunks}
+        block_ids = {c.source_block_id for c in result.chunks}
+        assert len(result.chunks) == 8
+        assert result.stats["pinned_anchor_count"] == 0
+        assert "answer_mode" not in result.policy
+        assert sum(1 for bid in block_ids if bid.startswith("b_detail_")) == 8
 
-        # Synthesis pins Abstract, Intro closing, and Conclusion
-        assert {"b_abs", "b_intro_end", "b_conc"}.issubset(synth_block_ids)
-        assert len(synthesis_result.chunks) == 8
-        assert len({c.chunk_id for c in synthesis_result.chunks}) == 8
-        assert synthesis_result.stats["pinned_anchor_count"] == 3
-        assert synthesis_result.policy["answer_mode"] == "synthesis"
-        # Remaining 5 slots still come from top BM25 calorimeter chunks
-        assert sum(1 for bid in synth_block_ids if bid.startswith("b_detail_")) == 5
-
-        # Concise preserves pure BM25 ranking without pinning zero-overlap thesis sections
-        assert concise_result.stats["pinned_anchor_count"] == 0
-        assert concise_result.policy["answer_mode"] == "concise"
-        assert "b_abs" not in concise_block_ids
-        assert "b_intro_end" not in concise_block_ids
-        assert "b_conc" not in concise_block_ids
-
-    def test_synthesis_pinning_only_activates_when_top_k_at_least_8(self) -> None:
+    def test_paper_prefix_orientation_includes_section_outline_and_abstract_in_row_block(self) -> None:
         doc = _make_synthesis_doc()
-        chunks, stats = _retrieve_with_metadata(
-            "calorimeter calibration drift",
-            doc,
-            top_k=6,
-            include_neighbor_window=False,
-            answer_mode="synthesis",
-        )
-        assert len(chunks) == 6
-        assert stats.pinned_anchor_count == 0
+        orientation = build_paper_prefix_orientation(doc)
+        assert "Section Outline:" in orientation
+        assert "1. Introduction" in orientation
+        assert "2. Methods and Results" in orientation
+        assert "5. Conclusion" in orientation
+        assert "Abstract: We introduce a modular thermal-recovery architecture" in orientation
 
-
-class TestSynthesisPromptsAndGuards:
-    @pytest.mark.parametrize(
-        "col_name,col_desc",
-        [
-            ("Author Claim", "Primary claim made by the study"),
-            ("Central Claim", ""),
-            ("Primary Claim", ""),
-            ("Clinical Implication", ""),
-            ("Key Trade-off", ""),
-            ("Main Contribution", ""),
-            ("Method Novelty", ""),
-            ("Practical Advantage", ""),
-            ("Major Bottleneck", ""),
-            ("Outcome Interpretation", "Provide 2-3 sentences explaining the outcome."),
-            ("Study Assessment", "Provide a multi-sentence explanation."),
-        ],
-    )
-    def test_resolve_answer_mode_broadened_synthesis_cues(self, col_name: str, col_desc: str) -> None:
-        assert resolve_answer_mode(col_name, col_desc, field_type=SchemaFieldType.text) == AnswerMode.synthesis
-
-    def test_resolve_answer_mode_explicit_and_structured_locks(self) -> None:
-        # Explicit answer_mode is authoritative for text columns
-        assert (
-            resolve_answer_mode(
-                "Author Claim",
-                "Provide 2-3 sentences.",
-                field_type=SchemaFieldType.text,
-                explicit_answer_mode="concise",
-            )
-            == AnswerMode.concise
-        )
-        # Structured types and row_scope always stay concise
-        for ftype in (SchemaFieldType.number, SchemaFieldType.categorical, SchemaFieldType.boolean):
-            assert (
-                resolve_answer_mode(
-                    "Author Claim",
-                    "Provide 2-3 sentences.",
-                    field_type=ftype,
-                    explicit_answer_mode="synthesis",
-                )
-                == AnswerMode.concise
-            )
-        assert (
-            resolve_answer_mode(
-                "Author Claim",
-                "Provide 2-3 sentences.",
-                field_type=SchemaFieldType.text,
-                explicit_answer_mode="synthesis",
-                is_row_scope=True,
-            )
-            == AnswerMode.concise
-        )
-
-    def test_build_text_extraction_prompt_synthesis_rules_and_no_system_contradiction(self) -> None:
         clear_prompt_bundle_cache()
         messages = build_text_extraction_prompt(
             column_name="Author Claim",
@@ -320,24 +219,28 @@ class TestSynthesisPromptsAndGuards:
             retrieval=None,
             style_profile=None,
             field_type=SchemaFieldType.text,
-            answer_mode=AnswerMode.synthesis,
+            doc_dict=doc,
         )
         system_prompt = messages[0]["content"]
         user_prompt = messages[1]["content"]
 
-        # system.md aligns with concise vs synthesis vs narrative instead of contradicting synthesis
-        assert "unless the field explicitly requests a narrative summary" not in system_prompt
-        assert "synthesis" in system_prompt.lower()
-        assert "concise" in system_prompt.lower()
-        assert "narrative" in system_prompt.lower()
+        # Universal prompt rules without answer_mode branching
+        assert "answer mode" not in system_prompt.lower()
+        assert "1-3 information-dense factual sentences" in system_prompt
+        assert "THIS study's own findings" in system_prompt
+        assert "2-3 verbatim direct_quote" in system_prompt
+        # Paper orientation sits inside shared $row_block ahead of per-column Extract:
+        assert "Section Outline:" in user_prompt
+        assert "Abstract: We introduce a modular thermal-recovery architecture" in user_prompt
+        assert user_prompt.index("Section Outline:") < user_prompt.index("Extract: Author Claim")
 
-        # Synthesis instructions include length/density, attribution, honesty, and multi-quote rules
-        assert "1-3 information-dense factual sentences" in user_prompt
-        assert "Author-claim attribution" in user_prompt
-        assert "Previous studies showed" in user_prompt
-        assert "Recommendation and limitation honesty" in user_prompt
-        assert "Multi-quote grounding" in user_prompt
-        assert "2-3 verbatim direct_quote" in user_prompt
+    @pytest.mark.asyncio
+    async def test_empty_column_style_profile_returns_none(self) -> None:
+        assert _heuristic_profile("Author Claim", []) is None
+        assert await generate_style_profile("Author Claim", "Primary claim", []) is None
+        populated = _heuristic_profile("Yield", ["12.3", "14.5"])
+        assert populated is not None
+        assert populated.field_type_guess == "numeric"
 
     def test_apply_concise_value_guard_long_text_preserves_synthesis_and_normalizes_abstention(self) -> None:
         synthesis_prose = (

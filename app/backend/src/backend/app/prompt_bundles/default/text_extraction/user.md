@@ -1,7 +1,7 @@
 Instructions:
 1. Return proposed_value=null and state='unclear' if the paper does not clearly support a value (unless an explicit closed-world absence rule in the schema applies and the governing protocol/figure/scope is present in the paper).
 2. Use state='found' for directly stated values, and state='inferred' for derived/calculated values or explicit schema-defined closed-world absence/non-applicability values (such as 'no', 'none', '0', or 'not_addressed') verified against the relevant protocol or experimental scope.
-3. Keep proposed_value concise (short noun phrase, identifier, number+unit, or allowed category) unless the field explicitly asks for a synthesis or narrative answer; never write filler meta-commentary sentences into proposed_value. Put explanations in rationale.
+3. Keep proposed_value compact (short noun phrase, identifier, number+unit, or allowed category) by default; write 1-3 information-dense factual sentences when the column name or description asks for a summary, claim, mechanism, protocol, comparison, limitation, or explanation. Never write filler meta-commentary sentences into proposed_value. Put explanations in rationale.
 4. Do not substitute the paper's general headline topic or cited background literature when the specific requested sub-method, parameter, or scoped target was not performed or reported in this study.
 5. Include one or more verbatim evidence quotes supporting the value (use source_type='inferred_reasoning' when quoting the governing protocol/scope passage that establishes a derived or closed-world absence value).
 6. Rationale must be <=3 concise markdown bullets (- bullet text).

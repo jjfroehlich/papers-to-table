@@ -253,19 +253,20 @@ describe('ReviewActionArea', () => {
     })
   })
 
-  it('uses a 5-row textarea for synthesis and narrative answer_mode fields', async () => {
-    mockGetProposalDetail.mockResolvedValueOnce({
-      column_definition: { field_type: 'text', answer_mode: 'synthesis' },
+  it('uses a 5-row textarea for multiline values', async () => {
+    const multilineProposal = makeProposal({
+      proposal_id: 'p-multi',
+      proposed_value: 'First line\nSecond line',
     })
     render(
       <ReviewActionArea
-        proposal={mockProposal}
+        proposal={multilineProposal}
         runId="r1"
         outputDir="./runs"
         onDecisionRecorded={onDecisionRecorded}
         onNext={onNext}
         onPrev={onPrev}
-        visibleProposals={[mockProposal]}
+        visibleProposals={[multilineProposal]}
         focusEditSignal={0}
       />
     )
@@ -275,10 +276,10 @@ describe('ReviewActionArea', () => {
     })
   })
 
-  it('uses a 5-row textarea when edit value exceeds 100 characters and 3 rows for short concise text', async () => {
+  it('uses a 5-row textarea when edit value exceeds 80 characters and 3 rows for short text', async () => {
     const longProposal = makeProposal({
       proposal_id: 'p-long',
-      proposed_value: 'B'.repeat(120),
+      proposed_value: 'B'.repeat(90),
     })
     const { unmount } = render(
       <ReviewActionArea
@@ -297,7 +298,7 @@ describe('ReviewActionArea', () => {
     unmount()
 
     mockGetProposalDetail.mockResolvedValueOnce({
-      column_definition: { field_type: 'text', answer_mode: 'concise' },
+      column_definition: { field_type: 'text' },
     })
     render(
       <ReviewActionArea

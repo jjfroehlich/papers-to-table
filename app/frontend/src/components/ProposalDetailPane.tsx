@@ -23,21 +23,6 @@ interface Props {
   onDiagnosticsOpenChange?: (open: boolean) => void
 }
 
-const ANSWER_MODE_BADGES: Record<string, { label: string; title: string }> = {
-  concise: {
-    label: 'Concise',
-    title: 'Short value or phrase expected.',
-  },
-  synthesis: {
-    label: 'Synthesis',
-    title: 'Multi-sentence synthesis expected.',
-  },
-  narrative: {
-    label: 'Narrative',
-    title: 'Longer free-text narrative expected.',
-  },
-}
-
 function EvidenceCard({
   item,
   isSelected,
@@ -426,11 +411,8 @@ export function ProposalDetailPane({ proposalId, runId, outputDir, selectedEvide
   const rowAuthors = (rowContext['Authors'] as string | undefined) ?? (rowContext['authors'] as string | undefined)
   const rowYear =
     (rowContext['Publication Year'] as string | number | undefined) ?? (rowContext['year'] as string | number | undefined)
-  const rawAnswerMode =
-    typeof columnDefinition?.answer_mode === 'string' ? columnDefinition.answer_mode.trim().toLowerCase() : ''
-  const answerModeBadge = ANSWER_MODE_BADGES[rawAnswerMode] ?? null
   const displayValue = proposalConclusionLabel(proposal)
-  const isProseValue = rawAnswerMode === 'synthesis' || rawAnswerMode === 'narrative' || displayValue.length > 80
+  const isProseValue = displayValue.length > 80 || displayValue.includes('\n')
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white">
@@ -441,14 +423,6 @@ export function ProposalDetailPane({ proposalId, runId, outputDir, selectedEvide
             <p className="mt-1.5 break-words text-base font-semibold text-slate-900">
               {typeof columnDefinition?.name === 'string' ? columnDefinition.name : proposal.column_name}
             </p>
-            {answerModeBadge && (
-              <span
-                title={answerModeBadge.title}
-                className="mt-1.5 inline-flex items-center rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-inset ring-slate-300"
-              >
-                {answerModeBadge.label}
-              </span>
-            )}
           </section>
 
           <section className="rounded-xl border border-slate-200 bg-slate-50 p-4">
