@@ -69,6 +69,7 @@ class ProviderConfig(BaseModel):
     lm_studio_lock_enabled: bool = True
     lm_studio_lock_timeout_seconds: float = Field(default=900.0, ge=1)
     lm_studio_lock_path: Optional[str] = None
+    prefer_lms_cli_gpu_max: bool = True
 
     @model_validator(mode='after')
     def validate_local_destination(self):

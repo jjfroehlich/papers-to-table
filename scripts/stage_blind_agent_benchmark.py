@@ -73,15 +73,41 @@ def _read_csv_rows(path: Path) -> tuple[list[str], list[dict[str, str]]]:
     return fieldnames, rows
 
 
-def _load_schema_columns(schema_path: Path) -> list[str]:
+_PREFILLED_METADATA_COLUMNS = {
+    "row_id",
+    "pdf_id",
+    "title",
+    "authors",
+    "publication year",
+    "year",
+    "journal",
+    "doi",
+    "pmid",
+    "pmcid",
+    "url",
+}
+
+
+def _load_schema_target_columns(schema_path: Path) -> list[str]:
     _fields, rows = _read_csv_rows(schema_path)
-    return [str(r.get("column_name") or "").strip() for r in rows if str(r.get("column_name") or "").strip()]
+    targets: list[str] = []
+    for row in rows:
+        col = str(row.get("column_name") or "").strip()
+        if not col:
+            continue
+        if col.casefold() in _PREFILLED_METADATA_COLUMNS:
+            continue
+        scope_flag = str(row.get("is_row_scope") or row.get("row_scope") or "").strip().lower()
+        if scope_flag in {"true", "1", "yes", "y"}:
+            continue
+        targets.append(col)
+    return targets
 
 
 def assert_template_targets_blank(template_path: Path, schema_path: Path) -> tuple[int, list[str]]:
-    """Verify every schema-declared target column in `table_template.csv` is 100% blank."""
+    """Verify every non-metadata, non-scope target column in `table_template.csv` is 100% blank."""
     fieldnames, rows = _read_csv_rows(template_path)
-    schema_cols = _load_schema_columns(schema_path)
+    schema_cols = _load_schema_target_columns(schema_path)
     if not rows:
         raise ValueError(f"Template CSV has no data rows: {template_path}")
     target_cols = [col for col in schema_cols if col in fieldnames]

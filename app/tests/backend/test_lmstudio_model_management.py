@@ -470,3 +470,198 @@ async def test_same_model_multi_instance_is_detected_in_model_management_report(
     assert same_model_instances
     assert same_model_instances[0]["model_id"] == "text-model"
     assert report["counters"]["same_model_multi_instance_detected"] >= 1
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_unified_text_and_vision_model_unloads_undersized_instance_and_duplicates():
+    provider = LMStudioProvider(base_url="http://127.0.0.1:1234")
+    preflight_payload = {
+        "models": [
+            {
+                "type": "llm",
+                "key": "qwen/qwen3.8-27b",
+                "max_context_length": 32768,
+                "loaded_instances": [
+                    {"id": "qwen/qwen3.8-27b", "config": {"context_length": 8192}},
+                    {"id": "qwen/qwen3.8-27b:2", "config": {"context_length": 8192}},
+                ],
+            }
+        ]
+    }
+    after_unload_payload = {
+        "models": [
+            {
+                "type": "llm",
+                "key": "qwen/qwen3.8-27b",
+                "max_context_length": 32768,
+                "loaded_instances": [],
+            }
+        ]
+    }
+    after_load_payload = {
+        "models": [
+            {
+                "type": "llm",
+                "key": "qwen/qwen3.8-27b",
+                "max_context_length": 32768,
+                "loaded_instances": [
+                    {"id": "qwen/qwen3.8-27b", "config": {"context_length": 16384}},
+                ],
+            }
+        ]
+    }
+    respx.get("http://127.0.0.1:1234/api/v1/models").mock(
+        side_effect=[
+            httpx.Response(200, json=preflight_payload),
+            httpx.Response(200, json=after_unload_payload),
+            httpx.Response(200, json=after_load_payload),
+            httpx.Response(200, json=after_load_payload),
+        ]
+    )
+    unload_route = respx.post("http://127.0.0.1:1234/api/v1/models/unload").mock(
+        side_effect=[
+            httpx.Response(200, json={"instance_id": "qwen/qwen3.8-27b"}),
+            httpx.Response(200, json={"instance_id": "qwen/qwen3.8-27b:2"}),
+        ]
+    )
+    load_route = respx.post("http://127.0.0.1:1234/api/v1/models/load").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "type": "llm",
+                "instance_id": "qwen/qwen3.8-27b",
+                "load_time_seconds": 3.5,
+                "status": "loaded",
+                "load_config": {"context_length": 16384},
+            },
+        )
+    )
+
+    report = await provider.ensure_model_availability(
+        text_model_id="qwen/qwen3.8-27b",
+        text_working_context_budget=14000,
+        text_load_context_length=16384,
+        text_load_context_is_derived=False,
+        vision_model_id="qwen/qwen3.8-27b",
+        vision_load_context_length=None,
+    )
+
+    assert unload_route.call_count == 2
+    assert {item["instance_id"] for item in report["unloads"]["succeeded"]} == {
+        "qwen/qwen3.8-27b",
+        "qwen/qwen3.8-27b:2",
+    }
+    assert load_route.call_count == 1
+    assert report["text_model"]["load_requested"] is True
+    assert report["text_model"]["loaded_instance_context_length"] == 16384
+    assert report["vision_model"]["reused_loaded_model"] is True
+    assert report["vision_model"]["loaded_instance_context_length"] == 16384
+
+
+def test_plan_model_unloads_removes_duplicate_compatible_instances():
+    payload = {
+        "models": [
+            {
+                "type": "llm",
+                "key": "qwen/qwen3.8-27b",
+                "max_context_length": 32768,
+                "loaded_instances": [
+                    {"id": "qwen/qwen3.8-27b", "config": {"context_length": 16384}},
+                    {"id": "qwen/qwen3.8-27b:2", "config": {"context_length": 16384}},
+                    {"id": "qwen/qwen3.8-27b:3", "config": {"context_length": 32768}},
+                ],
+            }
+        ]
+    }
+    unloads = LMStudioProvider._plan_model_unloads(
+        payload,
+        {"qwen/qwen3.8-27b": 16384},
+    )
+    assert [u["instance_id"] for u in unloads] == [
+        "qwen/qwen3.8-27b:2",
+        "qwen/qwen3.8-27b:3",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_lms_cli_gpu_max_load_records_diagnostics_and_falls_back_cleanly(monkeypatch, tmp_path):
+    import subprocess
+
+    fake_bin_dir = tmp_path / ".lmstudio" / "bin"
+    fake_bin_dir.mkdir(parents=True)
+    fake_lms = fake_bin_dir / ("lms.exe" if Path.home().drive else "lms")
+    fake_lms.write_text("", encoding="utf-8")
+
+    monkeypatch.setattr("shutil.which", lambda _name: None)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    assert LMStudioProvider._find_lms_binary() == str(fake_lms)
+
+    # 1. Successful lms CLI load records attempt + model_management event
+    provider = LMStudioProvider(
+        base_url="http://127.0.0.1:1234",
+        prefer_lms_cli_gpu_max=True,
+        verbose_logging=True,
+    )
+    captured_cmds: list[list[str]] = []
+
+    def _fake_run_ok(cmd, **_kwargs):
+        captured_cmds.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 0, stdout="Loaded successfully\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", _fake_run_ok)
+    result = await provider._load_model_via_rest(
+        role="text",
+        model_id="thinkingmachines/inkling-2-mini",
+        required_load_context=16384,
+    )
+    assert result["status"] == "loaded"
+    assert result["load_config"]["gpu"] == "max"
+    assert result["load_config"]["parallel"] == 1
+    assert captured_cmds == [
+        [str(fake_lms), "load", "thinkingmachines/inkling-2-mini", "--gpu", "max", "--parallel", "1", "-y", "--context-length", "16384"]
+    ]
+    diagnostics = provider.get_diagnostics()
+    load_attempts = [a for a in diagnostics["attempts"] if a["request_kind"] == "text_model_load"]
+    assert len(load_attempts) == 1
+    assert load_attempts[0]["outcome"] == "success"
+    assert load_attempts[0]["payload_summary"]["via"] == "lms_cli_gpu_max"
+    assert any(
+        ev.get("action") == "load" and (ev.get("details") or {}).get("via") == "lms_cli_gpu_max"
+        for ev in provider._model_management_events
+    )
+
+    # 2. Non-zero lms exit falls back cleanly to POST /api/v1/models/load
+    def _fake_run_fail(cmd, **_kwargs):
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="lms load failed")
+
+    monkeypatch.setattr(subprocess, "run", _fake_run_fail)
+    monkeypatch.setenv("PAPERS_TO_TABLE_LMS_CLI_GPU_MAX", "1")
+    with respx.mock:
+        load_route = respx.post("http://127.0.0.1:1234/api/v1/models/load").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "type": "llm",
+                    "instance_id": "thinkingmachines/inkling-2-mini",
+                    "load_time_seconds": 6.1,
+                    "status": "loaded",
+                    "load_config": {"context_length": 16384},
+                },
+            )
+        )
+        fallback_provider = LMStudioProvider(base_url="http://127.0.0.1:1234", prefer_lms_cli_gpu_max=True)
+        fallback_result = await fallback_provider._load_model_via_rest(
+            role="text",
+            model_id="thinkingmachines/inkling-2-mini",
+            required_load_context=16384,
+        )
+        assert load_route.called is True
+        assert fallback_result["instance_id"] == "thinkingmachines/inkling-2-mini"
+
+    # 3. Disabled via env var or config flag
+    monkeypatch.setenv("PAPERS_TO_TABLE_LMS_CLI_GPU_MAX", "0")
+    assert provider._should_use_lms_cli_gpu_max() is False
+    monkeypatch.delenv("PAPERS_TO_TABLE_LMS_CLI_GPU_MAX", raising=False)
+    disabled_provider = LMStudioProvider(base_url="http://127.0.0.1:1234", prefer_lms_cli_gpu_max=False)
+    assert disabled_provider._should_use_lms_cli_gpu_max() is False

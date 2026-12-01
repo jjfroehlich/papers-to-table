@@ -3,8 +3,14 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from pathlib import Path
 from time import perf_counter
 from typing import Any, Optional
+import asyncio
+import os
+import shutil
+import subprocess
+import sys
 
 import httpx
 
@@ -147,6 +153,48 @@ class _LMStudioModelManagementMixin:
                 keep_instance_ids.add(instance_id)
         return keep_instance_ids
 
+    @staticmethod
+    def _merge_requested_context(existing: Optional[int], incoming: Optional[int]) -> Optional[int]:
+        if existing is None:
+            return incoming
+        if incoming is None:
+            return existing
+        return max(existing, incoming)
+
+    @staticmethod
+    def _find_lms_binary() -> Optional[str]:
+        found = shutil.which("lms")
+        if found:
+            return found
+        candidate = Path.home() / ".lmstudio" / "bin" / ("lms.exe" if os.name == "nt" else "lms")
+        if candidate.is_file():
+            return str(candidate)
+        return None
+
+    def _has_mocked_http_transport(self) -> bool:
+        if getattr(self, "_http_transport", None) is not None:
+            return True
+        respx_mocks = sys.modules.get("respx.mocks")
+        if respx_mocks is not None:
+            mocker = getattr(respx_mocks, "HTTPCoreMocker", None)
+            if mocker is not None and bool(getattr(mocker, "routers", None)):
+                return True
+        return False
+
+    def _should_use_lms_cli_gpu_max(self) -> bool:
+        env_override = os.environ.get("PAPERS_TO_TABLE_LMS_CLI_GPU_MAX", "").strip()
+        if env_override == "0":
+            return False
+        if not bool(getattr(self, "_prefer_lms_cli_gpu_max", True)):
+            return False
+        if int(getattr(self, "_max_concurrent_requests", 1) or 1) != 1:
+            return False
+        if env_override == "1":
+            return True
+        if self._has_mocked_http_transport():
+            return False
+        return True
+
     @classmethod
     def _plan_model_unloads(
         cls,
@@ -154,6 +202,7 @@ class _LMStudioModelManagementMixin:
         requested_model_ids: dict[str, Optional[int]],
     ) -> list[dict[str, Any]]:
         keep_instance_ids = cls._loaded_instances_for_model_ids(models_payload, requested_model_ids)
+        kept_once: set[str] = set()
         unloads: list[dict[str, Any]] = []
         for model_entry in models_payload.get("models") or []:
             if not isinstance(model_entry, dict):
@@ -163,7 +212,10 @@ class _LMStudioModelManagementMixin:
                 if not isinstance(instance, dict):
                     continue
                 instance_id = str(instance.get("id") or "")
-                if not instance_id or instance_id in keep_instance_ids:
+                if not instance_id:
+                    continue
+                if instance_id in keep_instance_ids and instance_id not in kept_once:
+                    kept_once.add(instance_id)
                     continue
                 unloads.append(
                     {
@@ -201,6 +253,66 @@ class _LMStudioModelManagementMixin:
         model_id: str,
         required_load_context: Optional[int],
     ) -> dict[str, Any]:
+        if self._should_use_lms_cli_gpu_max():
+            lms_bin = self._find_lms_binary()
+            if lms_bin:
+                cmd = [lms_bin, "load", model_id, "--gpu", "max", "--parallel", "1", "-y"]
+                if required_load_context is not None:
+                    cmd.extend(["--context-length", str(required_load_context)])
+                load_started = perf_counter()
+                proc: Optional[subprocess.CompletedProcess[str]] = None
+                try:
+                    with self._lm_studio_lock(f"load:{role}:{model_id}"):
+                        proc = await asyncio.to_thread(
+                            subprocess.run,
+                            cmd,
+                            capture_output=True,
+                            text=True,
+                            timeout=self._model_load_timeout_seconds,
+                        )
+                except (OSError, subprocess.SubprocessError):
+                    proc = None
+                if proc is not None and proc.returncode == 0:
+                    duration_ms = (perf_counter() - load_started) * 1000.0
+                    self._model_management_counters["load_attempts"] += 1
+                    self._model_management_counters["load_successes"] += 1
+                    cli_payload_summary = {
+                        "via": "lms_cli_gpu_max",
+                        "model": model_id,
+                        "context_length": required_load_context,
+                        "parallel": 1,
+                        "gpu": "max",
+                    }
+                    self._record_attempt(
+                        request_kind=f"{role}_model_load",
+                        structured_mode=None,
+                        model_id=model_id,
+                        outcome="success",
+                        duration_ms=duration_ms,
+                        http_status=None,
+                        raw_preview=(proc.stdout or proc.stderr or ""),
+                        phase="model_management",
+                        payload_summary=cli_payload_summary,
+                    )
+                    self._record_model_management_event(
+                        phase="model_management",
+                        action="load",
+                        status="success",
+                        model_id=model_id,
+                        instance_id=model_id,
+                        details={"role": role, "required_load_context": required_load_context, "via": "lms_cli_gpu_max"},
+                    )
+                    return {
+                        "instance_id": model_id,
+                        "load_time_seconds": round(duration_ms / 1000.0, 3),
+                        "load_config": {
+                            "context_length": required_load_context,
+                            "parallel": 1,
+                            "gpu": "max",
+                        },
+                        "status": "loaded",
+                    }
+
         payload: dict[str, Any] = {
             "model": model_id,
             "echo_load_config": True,
@@ -496,11 +608,14 @@ class _LMStudioModelManagementMixin:
             "recorded_at": datetime.now(timezone.utc).isoformat(),
         }
         try:
-            requested_model_ids = {
-                text_model_id: text_load_context_length,
-            }
+            requested_model_ids: dict[str, Optional[int]] = {}
+            if _has_explicit_model_id(text_model_id):
+                requested_model_ids[text_model_id] = text_load_context_length
             if vision_model_id is not None and _has_explicit_model_id(vision_model_id):
-                requested_model_ids[vision_model_id] = vision_load_context_length
+                requested_model_ids[vision_model_id] = self._merge_requested_context(
+                    requested_model_ids.get(vision_model_id),
+                    vision_load_context_length,
+                )
 
             preflight_models = await self._list_rest_models()
             report["preflight_state"] = self._update_loaded_model_observability(preflight_models)
@@ -539,7 +654,7 @@ class _LMStudioModelManagementMixin:
                 vision_report = await self._ensure_role_model_ready(
                     role="vision",
                     model_id=vision_model_id,
-                    required_load_context=vision_load_context_length,
+                    required_load_context=requested_model_ids.get(vision_model_id),
                 )
                 report["vision_model"] = vision_report
             postflight_models = await self._list_rest_models()

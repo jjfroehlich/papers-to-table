@@ -117,6 +117,8 @@ Canonical proposal fields include:
 
 `review_bucket` is derived from `proposal_status`, `evidence_status`, and `reason_codes`; serialized values must validate against the derived route. Diagnostic-only global outcomes such as unmatched PDFs, duplicate-row conflicts, or pure retrieval-empty pre-cell failures should remain diagnostics instead of being forced into fake reviewable proposals.
 
+In main-app structured extraction, `proposed_value` is typed as `["string", "null"]` in `json_schema` and numeric fields (`SchemaFieldType.number`) are explicitly instructed to serialize as quoted JSON strings before downstream parsing/normalization. LM Studio model-load diagnostics (`diagnostics/provider_diagnostics.json`) record `f"{role}_model_load"` attempts consistently whether a model is loaded via `lms` CLI (`provider.prefer_lms_cli_gpu_max=true`, single-slot default) or `POST /api/v1/models/load`.
+
 Useful unresolved target-cell outcomes belong in `attention` when they carry rationale, candidate text, ambiguity/conflict context, or manual-edit value. Pure process failures remain `diagnostic`.
 
 ## Evidence Semantics

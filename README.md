@@ -29,7 +29,7 @@ Papers-to-table handles long-running batch extraction across many papers complet
 *The realistic ceiling is [closer to 80–90% than 100%](docs/tools/benchmark-datasets.md#interpreting-benchmark-scores) because some benchmark fields have more than one valid phrasing. Shown: [Eval scores](docs/tools/eval.md) across 3 replicates × 3 benchmark datasets (15 papers, 31 fields = 1,395 extractions per tool). Each point is one dataset replicate; bars show the mean.*
 
 ## Runtime
-On an RTX 3090 (24 GB VRAM), the current default model (`qwen/qwen3.8-27b`, `83.4%` mean on the 345-cell `DEV` benchmark) processes **345 extractions across 31 papers in ~70 minutes** (~12 seconds/cell). For faster 24 GB iteration, `google/gemma-4-26b-a4b` runs the same 345 cells in **~42 minutes** (~7 seconds/cell), and `google/gemma-4-e4b` (~6.3 GB `Q4_K_M`) runs on `<16 GB` VRAM GPUs. See [model choice](docs/getting-started/model-choice.md) for trade-offs.
+On an RTX 3090 (24 GB VRAM), the current default model (`qwen/qwen3.8-27b` `Q4_K_M`, **`86.7%`** cell-weighted across all 9 canonical datasets / `666` cells in `198.9 min`) is closely followed by `thinkingmachines/inkling-2-mini` (`Q4_K_M`, **`85.7%`**, #1 on 4 of 9 domains, `385.5 min`). For faster 24 GB iteration, `google/gemma-4-26b-a4b` (`Q4_K_M`, **`78.8%`**) finishes all 9 datasets in `135.1 min`, and `google/gemma-4-e4b` (~6.3 GB `Q4_K_M`, `63.3%`, `122.7 min`) runs on `<16 GB` VRAM GPUs. See [model choice](docs/getting-started/model-choice.md) and [benchmark datasets](docs/tools/benchmark-datasets.md) for full trade-offs.
 
 ## Hardware
 Developed and benchmarked on:

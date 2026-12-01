@@ -72,6 +72,8 @@ class LMStudioProvider(_LMStudioDiagnosticsMixin, _LMStudioModelManagementMixin,
         lock_enabled: bool = True,
         lock_timeout_seconds: float = DEFAULT_LOCK_TIMEOUT,
         lock_path: Optional[str] = None,
+        prefer_lms_cli_gpu_max: bool = True,
+        max_concurrent_requests: int = 1,
     ):
         self._base_url = local_endpoint(base_url)
         self._capabilities: Optional[ProviderCapabilities] = None
@@ -88,6 +90,8 @@ class LMStudioProvider(_LMStudioDiagnosticsMixin, _LMStudioModelManagementMixin,
             or lock_path
             or _default_lm_studio_lock_path(self._base_url)
         )
+        self._prefer_lms_cli_gpu_max = bool(prefer_lms_cli_gpu_max)
+        self._max_concurrent_requests = max(1, int(max_concurrent_requests or 1))
         self._model_configs: dict[str, object] = {}
         for model_config in (text_model_config, vision_model_config):
             model_id = getattr(model_config, "model_id", None)
@@ -281,7 +285,7 @@ class LMStudioProvider(_LMStudioDiagnosticsMixin, _LMStudioModelManagementMixin,
                 "messages": policy.apply_messages(self._build_probe_messages(modality), mode),
                 **self._effective_request_settings(
                     model_id=model_id,
-                    max_tokens=96,
+                    max_tokens=512,
                     temperature=None,
                 ),
             }

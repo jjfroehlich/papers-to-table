@@ -1,18 +1,28 @@
 # Model Choice
 
-Start with `qwen/qwen3.8-27b` on a 24 GB GPU (it is the checked-in default and top-scoring local model across all 5 DEV benchmark domains). On lower-VRAM machines (`<16 GB`), use `google/gemma-4-e4b` (~6.3 GB `Q4_K_M`); for faster 24 GB dev-check iterations, use `google/gemma-4-26b-a4b` (~40% faster MoE).
+Start with `qwen/qwen3.8-27b` (`Q4_K_M`) on a 24 GB GPU — it is the checked-in default and top-scoring local model across the 9-dataset benchmark (`86.7%` cell-weighted across `666/666` cells in `198.9 min`). `thinkingmachines/inkling-2-mini` (`Q4_K_M`, `85.7%`, #1 on 4 of 9 domains) is a strong #2 24 GB option. For faster 24 GB iteration, use `google/gemma-4-26b-a4b` (`Q4_K_M`, `78.8%` in `135.1 min`); on lower-VRAM machines (`<16 GB`), use `google/gemma-4-e4b` (~6.3 GB `Q4_K_M`, `63.3%` in `122.7 min`).
 
 Model choice affects extraction quality, runtime, memory use, and structured-output reliability. A larger or slower model is not automatically better for every paper or field, so treat the choices below as practical starting points.
 
-## Practical Choices (Latest 345-Cell DEV Benchmark, RTX 3090 24 GB)
+## Practical Choices (9-Dataset `Q4_K_M` Benchmark, RTX 3090 24 GB)
 
-| Goal | Model | Quantization | 345-Cell DEV Mean | Wall Time (345 cells) | Guidance |
-|---|---|---|---:|---:|---|
-| **Default (24 GB VRAM)** | `qwen/qwen3.8-27b` | `Q4_K_M` | **83.4%** | 69.5 min | Best overall accuracy, grounding (`89–100%`), and near-zero hallucination on `NOT_FOUND` (`0–6%`). Use `load_context_length: 16384`. |
-| **Fast 24 GB dev-check** | `google/gemma-4-26b-a4b` | `Q4_K_M` | **78.6%** | **41.7 min** | Fastest tested model (~40% faster than Qwen3.8-27B and faster than E4B) with strong selective precision. |
-| **Low-VRAM (`<16 GB`)** | `google/gemma-4-e4b` | `Q4_K_M` | 69.6% | 48.0 min | Compact (~6.3 GB) vision-capable option when 18 GB models do not fit in VRAM. |
+| Goal | Model | Quantization | 9-Dataset Mean | Scored Cells | Wall Time (9 datasets) | Guidance |
+|---|---|---|---:|---:|---:|---|
+| **Default (24 GB VRAM)** | `qwen/qwen3.8-27b` | `Q4_K_M` | **86.7%** | 666 / 666 | 198.9 min | Best overall accuracy (`DEV 86.0%`, `HOLDOUT 87.8%`), strong grounding, and low hallucination on `NOT_FOUND`. Use `load_context_length: 16384`. |
+| **Strong #2 (24 GB VRAM)** | `thinkingmachines/inkling-2-mini` | `Q4_K_M` | **85.7%** | 665 / 666 | 385.5 min | Within `1.0 pp` of Qwen (`#1` on 4 of 9 domains: COVID-19 CT, Genome Editing, Materials Alloys, Spatial Tx); slower wall time. |
+| **Fast 24 GB MoE** | `google/gemma-4-26b-a4b` | `Q4_K_M` | **78.8%** | 664 / 666 | **135.1 min** | Fast MoE tier (~1.5× faster than Qwen 27B) with strong accuracy (`DEV 80.7%`, `HOLDOUT 76.0%`) for rapid iterations. |
+| **Low-VRAM (`<16 GB`)** | `google/gemma-4-e4b` | `Q4_K_M` | 63.3% | 666 / 666 | **122.7 min** | Compact (~6.3 GB) vision-capable option when 18 GB models do not fit in VRAM. |
+| **14B Alternative** | `mistralai/ministral-3-14b-reasoning` | `Q4_K_M` | 60.8% | 666 / 666 | 164.1 min | Completes all `666` cells cleanly with `0` crashes, but trails 26–27B options on harder domains. |
 
-*Measured on `dev_check_suite` (5 DEV datasets, 31 PDFs, 345 deterministic cells, `temperature=0.0`, `reasoning_effort="none"`). See `specs/experiment-results.md` for full per-dataset and `L4b` checklist breakdowns.*
+*Measured apples-to-apples across all 9 canonical datasets (`5` `DEV` + `4` `HOLDOUT`, `57` PDFs, `666` cells including 2-judge `atomic_checklist_v2` `L4b` synthesis cells, `temperature=0.0`) on post-Batch-1 code with `Q4_K_M` weights and recorded `model_file`/`model_params` provenance. See [Benchmark Datasets](../tools/benchmark-datasets.md#9-dataset-local-model-comparison-november-2026-5-open-weights-models-q4_k_m) and `specs/experiment-results.md` for full per-dataset breakdowns.*
+
+![9-dataset 5-model local comparison](../plots/20261130_9dataset_release/9dataset_scores_all_candidates.png)
+
+*Content correctness across all 9 domains (each dot is one benchmark dataset) alongside calibration controls (`Gold control 100.0%`, `Within-paper distractor 15.6%`, `Claim perturb. (L4b) 0.0%`).*
+
+![9-dataset score versus runtime](../plots/20261130_9dataset_release/9dataset_score_vs_runtime.png)
+
+*Cell-weighted 9-dataset accuracy versus total workstation runtime (RTX 3090 24 GB, `Q4_K_M`).*
 
 ## Earlier Spring 2026 Comparison Snapshot
 

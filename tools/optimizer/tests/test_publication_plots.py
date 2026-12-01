@@ -130,6 +130,42 @@ def test_per_dataset_grouped_plot_writes_dual_formats(tmp_path: Path) -> None:
     assert "<svg" in (tmp_path / "per_dataset.svg").read_text(encoding="utf-8")
 
 
+def test_per_dataset_grouped_plot_avoids_label_collisions_with_many_series(tmp_path: Path) -> None:
+    benchmarks = [
+        "COVID-19 CT",
+        "Multi-Exp Claims",
+        "Materials Alloys",
+        "Genome Editing",
+        "MPRA",
+        "Road Ecology",
+        "Battery Storage",
+        "Spatial Tx",
+        "Single-Cell Tx",
+    ]
+    series = [
+        ("Qwen 3.8 27B (Q4_K_M)", "local", [93.0, 78.4, 90.0, 88.2, 77.2, 84.3, 91.1, 89.7, 85.3]),
+        ("Inkling 2 Mini 26B (Q4_K_M)", "local", [94.9, 76.3, 90.8, 95.2, 68.3, 82.4, 89.0, 91.2, 77.0]),
+        ("Gemma 4 26B A4B (Q4_K_M)", "local", [84.5, 43.8, 73.8, 83.0, 74.0, 70.0, 74.6, 86.4, 69.3]),
+        ("Gemma 4 E4B (Q4_K_M)", "local", [74.6, 51.9, 65.0, 71.4, 53.8, 64.4, 59.7, 64.1, 62.7]),
+        ("Ministral 3 14B (Q4_K_M)", "local", [82.4, 43.3, 62.4, 62.4, 50.0, 61.0, 58.5, 71.5, 50.3]),
+    ]
+    res = render_per_dataset_grouped_plot(
+        benchmarks=benchmarks,
+        series=series,
+        output_path=tmp_path / "per_dataset_5series",
+        formats=("png", "svg"),
+    )
+    assert res.metadata["rotated_value_labels"] is True
+    assert len(res.label_bboxes) == len(benchmarks) * len(series)
+    keys = list(res.label_bboxes.keys())
+    for i in range(len(keys)):
+        for j in range(i + 1, len(keys)):
+            assert not _boxes_overlap(res.label_bboxes[keys[i]], res.label_bboxes[keys[j]]), (
+                f"Overlapping bar-top labels between {keys[i]} and {keys[j]}: "
+                f"{res.label_bboxes[keys[i]]} vs {res.label_bboxes[keys[j]]}"
+            )
+
+
 def _write_mock_experiment(exp_dir: Path) -> None:
     results_dir = exp_dir / "results"
     results_dir.mkdir(parents=True, exist_ok=True)

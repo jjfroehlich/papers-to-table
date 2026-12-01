@@ -336,6 +336,10 @@ def _build_field_contract(
         parts.append("- allowed_values: " + ", ".join(allowed_values))
     elif field_type == SchemaFieldType.number:
         parts.append("- numeric_value_form: exact, range, or approximate")
+        parts.append(
+            '- JSON string format: always return numeric proposed_value as a quoted JSON string '
+            '(e.g., "42", "58.3"), never as an unquoted JSON number.'
+        )
     return "\n".join(parts)
 
 

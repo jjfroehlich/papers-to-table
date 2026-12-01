@@ -48,6 +48,8 @@ def build_provider(config: object, diagnostics_config: Optional[object] = None) 
             lock_enabled=getattr(config, "lm_studio_lock_enabled", True),
             lock_timeout_seconds=getattr(config, "lm_studio_lock_timeout_seconds", DEFAULT_LOCK_TIMEOUT),
             lock_path=getattr(config, "lm_studio_lock_path", None),
+            prefer_lms_cli_gpu_max=getattr(config, "prefer_lms_cli_gpu_max", True),
+            max_concurrent_requests=int(getattr(config, "max_concurrent_requests", 1) or 1),
         )
 
     # Cloud provider slot (T051a)

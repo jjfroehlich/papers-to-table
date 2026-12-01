@@ -10,7 +10,7 @@ def test_inkling_and_ministral_reasoning_profiles() -> None:
     inkling = resolve_model_request_policy("thinkingmachines/inkling-2-mini")
     assert inkling.family == "inkling_non_thinking_schema"
     assert inkling.preferred_structured_mode == "json_schema"
-    assert inkling.request_defaults == {"temperature": 0.0, "reasoning_effort": "none"}
+    assert inkling.request_defaults == {"temperature": 0.0, "reasoning_effort": "low"}
     assert inkling.chat_template_kwargs_defaults == {"enable_thinking": False}
     assert inkling.disable_thinking_reminder is True
 

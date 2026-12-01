@@ -872,12 +872,14 @@ def render_per_dataset_grouped_plot(
 
     n_bench = len(benchmarks)
     n_series = len(series)
-    group_width = min(0.80, max(0.46, n_series * 0.24))
+    dense_series = n_series >= 5
+    group_width = min(0.86 if dense_series else 0.80, max(0.46, n_series * 0.24))
     bar_width = group_width / max(n_series, 1)
 
     if figsize is None:
-        width = max(8.2, min(17.0, n_bench * max(1.65, n_series * 0.56) + 2.6))
-        height = 5.8
+        max_width = 20.0 if dense_series else 17.0
+        width = max(8.2, min(max_width, n_bench * max(1.65, n_series * 0.44) + 3.2))
+        height = 6.2 if dense_series else 5.8
         figsize = (width, height)
 
     fig, ax = plt.subplots(figsize=figsize)
@@ -887,6 +889,7 @@ def render_per_dataset_grouped_plot(
     local_palette = PUBLICATION_STYLE["dataset_palette"]
     local_idx = 0
     x_centers = list(range(n_bench))
+    label_texts: list[tuple[str, Any]] = []
 
     for s_idx, (label, family, vals) in enumerate(series):
         offset = -group_width / 2.0 + (s_idx + 0.5) * bar_width
@@ -901,31 +904,34 @@ def render_per_dataset_grouped_plot(
         bars = ax.bar(
             xs,
             heights,
-            width=bar_width * 0.84,
+            width=bar_width * (0.86 if dense_series else 0.84),
             label=label,
             color=color,
             edgecolor=PUBLICATION_STYLE["ink"],
             linewidth=0.8,
             zorder=2,
         )
-        for bar, raw_val in zip(bars, vals, strict=True):
+        for b_idx, (bar, raw_val) in enumerate(zip(bars, vals, strict=True)):
             if raw_val is None:
                 continue
-            ax.text(
+            text_fontsize = (7.2 if n_series >= 7 else 7.6) if dense_series else (7.6 if n_series >= 3 else 8.4)
+            txt = ax.text(
                 bar.get_x() + bar.get_width() / 2.0,
-                raw_val + 1.8,
+                raw_val + (1.6 if dense_series else 1.8),
                 f"{raw_val:.1f}",
                 ha="center",
                 va="bottom",
-                fontsize=7.6 if n_series >= 3 else 8.4,
+                rotation=90 if dense_series else 0,
+                fontsize=text_fontsize,
                 fontweight="bold",
                 color=PUBLICATION_STYLE["ink"],
             )
+            label_texts.append((f"{s_idx}:{b_idx}", txt))
 
     clean_bench_labels = [str(b).replace("_", " ") for b in benchmarks]
     ax.set_xticks(x_centers)
     ax.set_xticklabels(clean_bench_labels, rotation=24, ha="right", rotation_mode="anchor", fontsize=9.5)
-    ax.set_ylim(0, 112)
+    ax.set_ylim(0, 118 if dense_series else 112)
     ax.set_yticks([0, 20, 40, 60, 80, 100])
     ax.set_ylabel(ylabel, fontsize=12, labelpad=8)
     if title:
@@ -938,16 +944,27 @@ def render_per_dataset_grouped_plot(
         frameon=False,
         fontsize=9.2,
     )
-    fig.subplots_adjust(left=0.10, right=0.77, top=0.94 if not title else 0.90, bottom=0.26)
+    left_margin = 0.06 if dense_series else 0.10
+    right_margin = 0.81 if dense_series else 0.77
+    fig.subplots_adjust(left=left_margin, right=right_margin, top=0.94 if not title else 0.90, bottom=0.26)
+
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    placed_map: dict[str, tuple[float, float, float, float]] = {}
+    for key, txt in label_texts:
+        bb = txt.get_window_extent(renderer=renderer)
+        placed_map[key] = (float(bb.x0), float(bb.y0), float(bb.x1), float(bb.y1))
 
     written = _save_figure(fig, output_path, formats)
     plt.close(fig)
     return PlotRenderResult(
         output_paths=written,
+        label_bboxes=placed_map,
         metadata={
             "plot_type": "per_dataset_breakdown",
             "benchmark_count": n_bench,
             "series_count": n_series,
+            "rotated_value_labels": dense_series,
         },
     )
 

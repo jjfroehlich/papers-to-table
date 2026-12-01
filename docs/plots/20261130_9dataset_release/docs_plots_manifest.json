@@ -1,0 +1,156 @@
+{
+  "output_dir": "docs/plots/20261130_9dataset_release",
+  "model_count": 5,
+  "generated": {
+    "scores_all_candidates": [
+      "docs/plots/20261130_9dataset_release/9dataset_scores_all_candidates.png",
+      "docs/plots/20261130_9dataset_release/9dataset_scores_all_candidates.svg"
+    ],
+    "main_plot_readme": [
+      "docs/plots/20261130_9dataset_release/9dataset_main_plot_readme.png",
+      "docs/plots/20261130_9dataset_release/9dataset_main_plot_readme.svg"
+    ],
+    "score_vs_runtime": [
+      "docs/plots/20261130_9dataset_release/9dataset_score_vs_runtime.png",
+      "docs/plots/20261130_9dataset_release/9dataset_score_vs_runtime.svg"
+    ],
+    "per_dataset_breakdown": [
+      "docs/plots/20261130_9dataset_release/9dataset_per_dataset_breakdown.png",
+      "docs/plots/20261130_9dataset_release/9dataset_per_dataset_breakdown.svg"
+    ]
+  },
+  "controls": {
+    "gold_control_mean_pct": 100.0,
+    "within_paper_distractor_mean_pct": 15.55,
+    "claim_perturbation_l4b_mean_pct": 0.0
+  },
+  "models": {
+    "qwen38_27b": {
+      "source_runs": [
+        "tools/optimizer/runs/q38d2",
+        "tools/optimizer/runs/q38c1",
+        "tools/optimizer/runs/q38h4"
+      ],
+      "quantization": "Q4_K_M",
+      "model_file": "qwen3.8-27b@q4_k_m",
+      "model_params": "27B",
+      "weighted_mean_pct": 86.74,
+      "unweighted_mean_pct": 86.32,
+      "dev_weighted_pct": 86.03,
+      "holdout_weighted_pct": 87.76,
+      "runtime_minutes": 198.9,
+      "scored_cells": 666,
+      "per_dataset_pct": {
+        "covid19_ct_cohorts": 92.61,
+        "multi_experiment_claims": 78.44,
+        "materials_mechanical_alloys": 90.0,
+        "genome_editing_tools": 88.18,
+        "massively_parallel_reporter_assays": 77.22,
+        "road_ecology_crossings": 84.27,
+        "electrochemical_energy_storage": 91.1,
+        "spatial_transcriptomics": 89.7,
+        "single_cell_transcriptomics": 85.33
+      }
+    },
+    "inkling2_mini": {
+      "source_runs": [
+        "tools/optimizer/runs/f_ink"
+      ],
+      "quantization": "Q4_K_M",
+      "model_file": "inkling-2-mini@q4_k_m",
+      "model_params": "26.4B",
+      "weighted_mean_pct": 85.7,
+      "unweighted_mean_pct": 85.0,
+      "dev_weighted_pct": 85.97,
+      "holdout_weighted_pct": 85.32,
+      "runtime_minutes": 385.5,
+      "scored_cells": 665,
+      "per_dataset_pct": {
+        "covid19_ct_cohorts": 94.89,
+        "multi_experiment_claims": 76.25,
+        "materials_mechanical_alloys": 90.76,
+        "genome_editing_tools": 95.15,
+        "massively_parallel_reporter_assays": 68.33,
+        "road_ecology_crossings": 82.4,
+        "electrochemical_energy_storage": 89.02,
+        "spatial_transcriptomics": 91.21,
+        "single_cell_transcriptomics": 77.0
+      }
+    },
+    "gemma4_26b": {
+      "source_runs": [
+        "tools/optimizer/runs/f_g26"
+      ],
+      "quantization": "Q4_K_M",
+      "model_file": "gemma-4-26b-a4b@q4_k_m",
+      "model_params": "26B-A4B",
+      "weighted_mean_pct": 78.77,
+      "unweighted_mean_pct": 78.48,
+      "dev_weighted_pct": 80.66,
+      "holdout_weighted_pct": 76.04,
+      "runtime_minutes": 135.1,
+      "scored_cells": 664,
+      "per_dataset_pct": {
+        "covid19_ct_cohorts": 94.51,
+        "multi_experiment_claims": 67.71,
+        "materials_mechanical_alloys": 78.94,
+        "genome_editing_tools": 90.91,
+        "massively_parallel_reporter_assays": 71.39,
+        "road_ecology_crossings": 77.81,
+        "electrochemical_energy_storage": 76.33,
+        "spatial_transcriptomics": 76.36,
+        "single_cell_transcriptomics": 72.33
+      }
+    },
+    "gemma4_e4b": {
+      "source_runs": [
+        "tools/optimizer/runs/f_ge4"
+      ],
+      "quantization": "Q4_K_M",
+      "model_file": "gemma-4-e4b@q4_k_m",
+      "model_params": "7.5B",
+      "weighted_mean_pct": 63.25,
+      "unweighted_mean_pct": 62.73,
+      "dev_weighted_pct": 63.53,
+      "holdout_weighted_pct": 62.85,
+      "runtime_minutes": 122.7,
+      "scored_cells": 666,
+      "per_dataset_pct": {
+        "covid19_ct_cohorts": 82.01,
+        "multi_experiment_claims": 50.0,
+        "materials_mechanical_alloys": 62.73,
+        "genome_editing_tools": 65.15,
+        "massively_parallel_reporter_assays": 54.44,
+        "road_ecology_crossings": 59.69,
+        "electrochemical_energy_storage": 66.48,
+        "spatial_transcriptomics": 65.76,
+        "single_cell_transcriptomics": 58.33
+      }
+    },
+    "ministral3_14b": {
+      "source_runs": [
+        "tools/optimizer/runs/f_m14"
+      ],
+      "quantization": "Q4_K_M",
+      "model_file": "ministral-3-14b-reasoning@q4_k_m",
+      "model_params": "14B",
+      "weighted_mean_pct": 60.81,
+      "unweighted_mean_pct": 60.22,
+      "dev_weighted_pct": 61.11,
+      "holdout_weighted_pct": 60.38,
+      "runtime_minutes": 164.1,
+      "scored_cells": 666,
+      "per_dataset_pct": {
+        "covid19_ct_cohorts": 82.39,
+        "multi_experiment_claims": 43.33,
+        "materials_mechanical_alloys": 62.42,
+        "genome_editing_tools": 62.42,
+        "massively_parallel_reporter_assays": 50.0,
+        "road_ecology_crossings": 61.04,
+        "electrochemical_energy_storage": 58.52,
+        "spatial_transcriptomics": 71.52,
+        "single_cell_transcriptomics": 50.33
+      }
+    }
+  }
+}

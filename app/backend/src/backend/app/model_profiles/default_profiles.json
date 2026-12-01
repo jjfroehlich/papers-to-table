@@ -101,7 +101,7 @@
         "retry_malformed_structured_response": true,
         "request_defaults": {
           "temperature": 0.0,
-          "reasoning_effort": "none"
+          "reasoning_effort": "low"
         },
         "chat_template_kwargs_defaults": {
           "enable_thinking": false

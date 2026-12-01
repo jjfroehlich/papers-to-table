@@ -7,7 +7,7 @@ Curated benchmark datasets live at the repository root under `benchmark_datasets
 Each canonical dataset under `benchmark_datasets/` carries:
 
 - `table_template.csv`: app-facing input table with stable `row_id` / `row_index`, paper metadata, optional `is_row_scope=true` scoping columns, and blank target cells.
-- `schema.csv`: extraction schema used by the main app (aligned symmetrically with `eval_schema.json`, including `is_row_scope` and `answer_mode`).
+- `schema.csv`: extraction schema used by the main app (aligned symmetrically with `eval_schema.json`, including optional `is_row_scope`).
 - `table_gold.csv`: human-curated, PDF-audited answer table (with explicit `NOT_FOUND` sentinels strictly reserved for unreported/omitted open-world values, `"not_addressed"` for untested `L4a` claims, and explicit closed-world negative values where governed by protocol/scope descriptions).
 - `eval_schema.json`: complexity tiers (`L1`–`L4b`), deterministic aliases/tolerances, `multi_value` set flags, and paper-specific `cell_checklists` rubrics.
 - `SOURCES.md`: publication DOIs/PMCIDs, venues, licenses, and audit notes.
@@ -37,17 +37,27 @@ Each canonical dataset under `benchmark_datasets/` carries:
 
 ## Interpreting benchmark scores
 
-Nearly 87% of target cells (`579 / 666`) are graded deterministically (unit/percent/dispersion-normalized numbers with numeric/interval tolerances, canonical categories + aliases, order-insensitive `multi_value` sets with contiguous numeric range coalescing, booleans including mixed-outcome closed-world protocol-absence checks, `NOT_FOUND` abstention strictly separated from `L4a` `"not_addressed"` claim verdicts, and deterministic figure-panel rules), while the remaining `87` synthesis & author-claim cells (`L4b`, marked `answer_mode=synthesis`) are graded with `atomic_checklist_v2`, combining continuous fractional facet recall across 2–4 paper-specific `cell_checklists` items with an explicit faithfulness/attribution check (penalizing contradiction, fabrication, prior-work misattribution, or scope inflation) and mean per-item multi-judge consensus.
+Nearly 87% of target cells (`579 / 666`) are graded deterministically (unit/percent/dispersion-normalized numbers with numeric/interval tolerances, canonical categories + aliases, order-insensitive `multi_value` sets with contiguous numeric range coalescing, booleans including mixed-outcome closed-world protocol-absence checks, `NOT_FOUND` abstention strictly separated from `L4a` `"not_addressed"` claim verdicts, and deterministic figure-panel rules), while the remaining `87` synthesis & author-claim cells (`L4b`) are graded with `atomic_checklist_v2`, combining continuous fractional facet recall across 2–4 paper-specific `cell_checklists` items with an explicit faithfulness/attribution check (penalizing contradiction, fabrication, prior-work misattribution, or scope inflation) and mean per-item multi-judge consensus.
 
-### 9-Dataset Local Model Comparison (November 2026)
+### 9-Dataset Local Model Comparison (November 2026, 5 Open-Weights Models, `Q4_K_M`)
 
-![9-dataset local model comparison and controls](../plots/20261126_9dataset_release/9dataset_scores_all_candidates.png)
+![9-dataset 5-model local comparison](../plots/20261130_9dataset_release/9dataset_scores_all_candidates.png)
 
-*Content correctness across all 9 canonical datasets (`5` `DEV` + `4` `HOLDOUT`, `atomic_checklist_v2` 2-judge `L4b` panel on RTX 3090, `temperature=0.0`). `qwen/qwen3.8-27b` achieves `84.1%` unweighted 9-domain mean (`83.9%` cell-weighted, `95.6%` evidence grounding precision) ahead of `google/gemma-4-26b-a4b` (`73.2%` unweighted / `72.1%` cell-weighted) and `google/gemma-4-e4b` (`63.1%` / `63.2%`). Negative controls separate cleanly: within-paper distractor averages `15.6%` and `L4b` claim perturbation scores `0.0%` across all 5 `DEV` datasets.*
+*Content correctness across all 9 canonical datasets (`5` `DEV` + `4` `HOLDOUT`, `atomic_checklist_v2` 2-judge `L4b` panel on RTX 3090 24 GB, `temperature=0.0`, all 5 models post-Batch-1 `Q4_K_M`). `qwen/qwen3.8-27b` leads at `86.74%` cell-weighted (`86.32%` unweighted, `666/666` cells, `198.9m`), closely followed by `thinkingmachines/inkling-2-mini` (`85.70%` cell-weighted / `85.00%` unweighted, `665/666` cells — #1 on 4 of 9 domains), `google/gemma-4-26b-a4b` (`78.77%`, `664/666` cells, `135.1m`), `google/gemma-4-e4b` (`63.25%`, `666/666` cells, `122.7m`), and `mistralai/ministral-3-14b-reasoning` (`60.81%`, `666/666` cells, `164.1m`). Calibration controls on the right separate cleanly: gold control `100.0%`, within-paper distractor `15.6%`, and `L4b` claim perturbation `0.0%` across all 5 `DEV` datasets.*
 
-![Per-dataset 9-domain breakdown across DEV and HOLDOUT](../plots/20261126_9dataset_release/9dataset_per_dataset_breakdown.png)
+| Model (`Q4_K_M`) | Params | Scored Cells | Cell-Weighted Mean | Unweighted 9-Domain | `DEV` (`5` domains) | `HOLDOUT` (`4` domains) | Runtime | Notes |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| `qwen/qwen3.8-27b` | 27B | 666 / 666 | **86.74%** | 86.32% | 86.03% | **87.76%** | 198.9m | Post-Batch-1 default (`q38d2` + single-instance `q38c1` + `q38h4`) |
+| `thinkingmachines/inkling-2-mini` | 26.4B | 665 / 666 | **85.70%** | 85.00% | 85.97% | 85.32% | 385.5m | Post-Batch-1 (`#1` on 4 of 9 domains) |
+| `google/gemma-4-26b-a4b` | 26B-A4B | 664 / 666 | **78.77%** | 78.48% | 80.66% | 76.04% | 135.1m | Post-Batch-1 (`+6.69 pp` vs. pre-Batch-1 baseline) |
+| `google/gemma-4-e4b` | 7.5B | 666 / 666 | 63.25% | 62.73% | 63.53% | 62.85% | 122.7m | Post-Batch-1 compact `<16 GB` VRAM tier |
+| `mistralai/ministral-3-14b-reasoning` | 14B | 666 / 666 | 60.81% | 60.22% | 61.11% | 60.38% | 164.1m | Post-Batch-1 |
 
-*Per-dataset content correctness across all 5 `DEV` and 4 `HOLDOUT` domains (`qwen/qwen3.8-27b`, `google/gemma-4-26b-a4b`, and `google/gemma-4-e4b`).*
+*All 5 open-weights models were evaluated apples-to-apples on post-Batch-1 code with `Q4_K_M` weights (`0` crashes, `0` failed benchmarks) and automatic `model_file`/`model_params` provenance capture.*
+
+![Per-dataset 9-domain breakdown across DEV and HOLDOUT](../plots/20261130_9dataset_release/9dataset_per_dataset_breakdown.png)
+
+*Per-dataset content correctness across all 5 `DEV` and 4 `HOLDOUT` domains for all 5 local open-weights models (`Q4_K_M`).*
 
 ## Controls
 
