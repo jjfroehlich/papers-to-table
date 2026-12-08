@@ -205,9 +205,9 @@ Exports include only explicitly accepted changes. Rejected, unreviewed, diagnost
 
 `skills/papers-to-table-agent-kit/` has a separate authoring contract for external agents that bring their own extraction capability. It is not a main-app run bundle input contract.
 
-Agents author `RUN_DIR/extraction/review_input.json`. It references PDFs, the source table, and schema by path; approved inputs are copied into the run and described by a complete resource manifest.
+Agents author `RUN_DIR/extraction/review_input.json`. It references PDFs, the source table, and schema by path; approved inputs are copied into the run and described by a complete resource manifest. `scaffold_benchmark_run.py` supports `--pdf-map` (`{row_id: pdf_id}` JSON) and `--output-table-name` so read-only templates and numbered dataset directories can be scaffolded without mutating source templates.
 
-`build_review_package.py` derives the default extraction artifacts:
+`build_review_package.py` derives the default extraction artifacts (writing `RUN_DIR/exports/<requested_or_dataset>_filled.csv` and, when `--output-dir OUTPUT_DIR` is supplied, also publishing `OUTPUT_DIR/<requested_or_dataset>_filled.csv`):
 
 - `OUTPUT_DIR/<requested_or_dataset>_filled.csv`
 - `RUN_DIR/extraction/proposals.jsonl`

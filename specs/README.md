@@ -19,7 +19,7 @@ This directory is the canonical rebuild-grade specification set for papers-to-ta
 
 Machine-readable artifact contracts live under `contracts/schemas/*.json`. They are current, canonical validation inputs.
 
-`improvement-ideas.md`, `experiment-results.md`, and `improvement-loop-agent-prompt.md` are active supporting files, not product-behavior specs. Literature benchmark and showcase candidates are tracked in `../research/benchmark-candidates.md`. Durable behavior that results from an experiment still must be promoted into `spec.md` and the focused owning spec.
+`improvement-ideas.md`, `experiment-results.md`, and `improvement-loop-agent-prompt.md` are active supporting files, not product-behavior specs (literature benchmark and showcase candidates are tracked in `improvement-ideas.md`). Durable behavior that results from an experiment still must be promoted into `spec.md` and the focused owning spec.
 
 ## Historical Material
 

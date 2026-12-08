@@ -15,19 +15,9 @@ This file is the current technical direction and near-term roadmap. It is not a 
 
 ## Near-Term Roadmap
 
-### Workstream 1 — Canonical App Simplification & Skills Modernization (Completed & Validated)
-- **Completed on CPU (`1f72f54`, `5fdc8d3`) & Validated on GPU (`q38d2`, `q38h4`):** eliminated `answer_mode` and task-type prompt hardcoding in favor of one universal schema-driven prompt + KV-cached paper `Section Outline + Abstract` prefix, fixed the empty-table `style_profiles.py` bug + `SchemaFieldType.number` JSON-string rule, consolidated `prompt_bundles/` to `default`, auto-detected multi-row scoping columns, trimmed `app/config.example.json`, and upgraded both `papers-to-table-agent-kit` and `papers-to-table-local-app` (`qwen/qwen3.8-27b` rose `+4.03 pp` on `DEV` [`p=0.0153`] and `+3.86 pp` paired on `HOLDOUT` [`p=0.0428`], reaching `86.79%` across `666/666` cells).
-
-### Workstream 2 — Quantization Provenance, Profiles & Blind Agent Tooling (Completed, `a67be29`)
-- **Completed:** automatic LM Studio quantization/weight-basename provenance (`Q4_K_M`, `MXFP4`, `Q4_0`), deterministic `default_profiles.json` policies for `thinkingmachines/inkling-2-mini` & `mistralai/ministral-3-14b-reasoning`, Stage-0 offline `recall@12` evaluation (`scripts/eval_stage0_hybrid_rag.py`, ruling out `bge-small-en-v1.5` RRF at `0.6766` vs. `0.7129` BM25+nudges), and zero-trust blind agent staging/audit scripts (`scripts/stage_blind_agent_benchmark.py`, `scripts/audit_blind_agent_run.py`).
-
-### Workstream 3 — CPU Hardening, Apples-to-Apples GPU Refresh & External Agent Benchmarks (Active, Split into Independent Tracks)
-- **Track 3c — CPU Fixes, Plot Polish & Spec/Doc Sync (No GPU / No External Agents):** fix `lm_studio_models.py` unified text+vision context-overwrite & clean single-slot `lms` GPU-max loading, fix `publication_plots.py` multi-series label collisions and restore `Controls` + boxplot styling in `docs/plots/20261130_9dataset_release/`, delete interim plot scratch folders, and sync `specs/{spec,contracts,eval-and-optimizer,improvement-ideas}.md` + `docs/`.
-- **Track 3d — Local GPU Apples-to-Apples Completion (LM Studio GPU):** refresh `qwen/qwen3.8-27b` `covid19_ct_cohorts` single-instance runtime (`q38c1`, `~22m`), re-run `google/gemma-4-26b-a4b` (`f_g26`) and `google/gemma-4-e4b` (`f_ge4`) on post-Batch-1 code (`666/666` cells), and run same-weights local agent `codex_local_qwen38_vanilla` (`qwen/qwen3.8-27b @ 32k ctx`).
-- **Track 3e — Cloud External Agent Runs & Unified Release Pack (Separate Cloud Track):** execute `codex_sol_vanilla`, `codex_sol_agentkit`, and `agy_neon_vanilla` in `D:\02_Code\02_Benchmarks_Blind\`, audit & score with 2-judge `paper-eval` (`--agent-kit-run` on Agent Kit), render final unified local + agent + control PNG/SVG figures, and update `README.md` + `docs/*`.
-
-### Workstream 4 — Flagship Showcases & Cross-Platform CI (Priority 2)
+### Workstream 4 — Flagship Showcases & Cross-Platform CI
 - **Showcases & Cross-Platform Verification:** build 1–2 "Reproduce & Extend a Published Meta-Analysis" showcases with refreshed React UI screenshots, run the macOS native security workflow, and verify Linux browser/Docling/OCR integration.
+- **Active Extraction Priorities (tracked in `specs/improvement-ideas.md`):** target the remaining post-Bundle-S quality and runtime headroom—`L4b` author-claim faithfulness & scope grounding, vision trigger pre-filtering & planner calibration, and deterministic concise-list normalization—plus modular benchmarking of future dense 24 GB local models (e.g., upcoming `Qwen 4 27B`).
 
 ## Deferred / Not Now
 

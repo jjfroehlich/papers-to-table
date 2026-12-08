@@ -55,6 +55,7 @@ When a machine-readable schema conflicts with prose, resolve both in the same pa
 ## Documentation Sync
 
 - README and MkDocs pages may summarize workflows, but they must not become the only source of implementation truth.
+- Follow `docs/AGENTS.md` when updating user-facing manual pages: translate behavior changes into plain human language and keep internal run IDs, batch labels, and rebuild-grade internals in `specs/`.
 - Update docs and screenshots when operator-visible behavior changes.
 - Update `tools/docs/mkdocs.yml` when manual pages are added, removed, or renamed.
 - Remove stale links instead of leaving old and new paths side by side.
