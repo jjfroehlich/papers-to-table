@@ -1,0 +1,56 @@
+{
+  "run_id": "hermes_local_gemma26b_vanilla",
+  "mode": "vanilla",
+  "runtime_source": "operator_and_session_logs",
+  "total_duration_seconds": 2936.935,
+  "per_dataset": {
+    "covid19_ct_cohorts": {
+      "filled_mtime_epoch": 1796335860.9838295,
+      "elapsed_since_staging_seconds": 791.467
+    },
+    "multi_experiment_claims": {
+      "filled_mtime_epoch": 1796336051.5213692,
+      "elapsed_since_staging_seconds": 982.005
+    },
+    "materials_mechanical_alloys": {
+      "filled_mtime_epoch": 1796336179.3789785,
+      "elapsed_since_staging_seconds": 1109.862
+    },
+    "genome_editing_tools": {
+      "filled_mtime_epoch": 1796336324.83806,
+      "elapsed_since_staging_seconds": 1255.321
+    },
+    "massively_parallel_reporter_assays": {
+      "filled_mtime_epoch": 1796336630.3483527,
+      "elapsed_since_staging_seconds": 1560.832
+    },
+    "road_ecology_crossings": {
+      "filled_mtime_epoch": 1796337011.6834154,
+      "elapsed_since_staging_seconds": 1942.167
+    },
+    "electrochemical_energy_storage": {
+      "filled_mtime_epoch": 1796337520.224165,
+      "elapsed_since_staging_seconds": 2450.708
+    },
+    "spatial_transcriptomics": {
+      "filled_mtime_epoch": 1796337725.4682117,
+      "elapsed_since_staging_seconds": 2655.952
+    },
+    "single_cell_transcriptomics": {
+      "filled_mtime_epoch": 1796338006.4511404,
+      "elapsed_since_staging_seconds": 2936.935
+    }
+  },
+  "verified_active_wall_seconds": 2327.0,
+  "verified_active_wall_minutes": 38.78,
+  "cost_estimate": {
+    "pricing_basis": "local_workstation_electricity_zero_api_cost",
+    "paper_count": 57,
+    "api_cost_usd": 0.0,
+    "assumed_power_kw": 0.38,
+    "assumed_electricity_usd_per_kwh": 0.25,
+    "runtime_minutes": 38.8,
+    "total_cost_usd": 0.0614,
+    "cost_per_paper_usd": 0.00108
+  }
+}

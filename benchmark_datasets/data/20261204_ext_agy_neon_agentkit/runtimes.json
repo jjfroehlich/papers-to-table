@@ -1,0 +1,62 @@
+{
+  "run_id": "agy_neon_agentkit",
+  "mode": "agent_kit",
+  "runtime_source": "file_mtimes_from_staging",
+  "total_duration_seconds": 3235.528,
+  "per_dataset": {
+    "covid19_ct_cohorts": {
+      "filled_mtime_epoch": 1796386687.9709651,
+      "elapsed_since_staging_seconds": 1765.094
+    },
+    "multi_experiment_claims": {
+      "filled_mtime_epoch": 1796386631.4023438,
+      "elapsed_since_staging_seconds": 1708.525
+    },
+    "materials_mechanical_alloys": {
+      "filled_mtime_epoch": 1796386731.38612,
+      "elapsed_since_staging_seconds": 1808.509
+    },
+    "genome_editing_tools": {
+      "filled_mtime_epoch": 1796387574.100604,
+      "elapsed_since_staging_seconds": 2651.223
+    },
+    "massively_parallel_reporter_assays": {
+      "filled_mtime_epoch": 1796387329.4690757,
+      "elapsed_since_staging_seconds": 2406.592
+    },
+    "road_ecology_crossings": {
+      "filled_mtime_epoch": 1796387285.1738892,
+      "elapsed_since_staging_seconds": 2362.297
+    },
+    "electrochemical_energy_storage": {
+      "filled_mtime_epoch": 1796388063.7085426,
+      "elapsed_since_staging_seconds": 3140.831
+    },
+    "spatial_transcriptomics": {
+      "filled_mtime_epoch": 1796387965.8535733,
+      "elapsed_since_staging_seconds": 3042.976
+    },
+    "single_cell_transcriptomics": {
+      "filled_mtime_epoch": 1796388158.4050388,
+      "elapsed_since_staging_seconds": 3235.528
+    }
+  },
+  "verified_active_wall_seconds": 2092.2,
+  "verified_active_wall_minutes": 34.9,
+  "cost_estimate": {
+    "pricing_basis": "api_equivalent_from_logged_session_tokens",
+    "paper_count": 57,
+    "session_count": 10,
+    "uncached_input_tokens": 2733793,
+    "cached_input_tokens": 43135297,
+    "output_tokens": 408946,
+    "total_tokens": 46278036,
+    "rates_per_1m_usd": {
+      "uncached_input": 3.0,
+      "cached_input": 0.2,
+      "output": 15.0
+    },
+    "total_cost_usd": 22.9626,
+    "cost_per_paper_usd": 0.40285
+  }
+}

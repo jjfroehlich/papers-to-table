@@ -1,0 +1,131 @@
+{
+  "key": "agy_neon_vanilla",
+  "agent_harness": "Google Antigravity 2.37.0",
+  "model_id": "gemini-4-neon",
+  "mode": "vanilla",
+  "execution_profile": "cloud",
+  "reasoning_effort": "default",
+  "runtime_minutes": 33.0,
+  "scored_cells": 666,
+  "weighted_mean_pct": 97.58,
+  "unweighted_mean_pct": 97.36,
+  "evidence_grounding_precision_pct": 0.0,
+  "audit_passed": true,
+  "structural_tables_passed": 9,
+  "tier_accuracy": {
+    "L1": {
+      "score_pct": 99.21,
+      "cells": 127
+    },
+    "L2": {
+      "score_pct": 98.03,
+      "cells": 355
+    },
+    "L3": {
+      "score_pct": 100.0,
+      "cells": 74
+    },
+    "L4a": {
+      "score_pct": 100.0,
+      "cells": 23
+    },
+    "L4b": {
+      "score_pct": 90.66,
+      "cells": 87
+    }
+  },
+  "per_dataset": {
+    "covid19_ct_cohorts": {
+      "score_pct": 99.81,
+      "cells": 88,
+      "checklist_score_pct": 97.92,
+      "abstention_rate": 0.0,
+      "false_answer_rate_on_not_found": 0.0,
+      "evidence_grounding_precision": 0.0
+    },
+    "multi_experiment_claims": {
+      "score_pct": 97.08,
+      "cells": 80,
+      "checklist_score_pct": 88.33,
+      "abstention_rate": 0.0,
+      "false_answer_rate_on_not_found": 0.0,
+      "evidence_grounding_precision": 0.0
+    },
+    "materials_mechanical_alloys": {
+      "score_pct": 98.79,
+      "cells": 110,
+      "checklist_score_pct": 96.3,
+      "abstention_rate": 0.0,
+      "false_answer_rate_on_not_found": 0.0625,
+      "evidence_grounding_precision": 0.0
+    },
+    "genome_editing_tools": {
+      "score_pct": 99.39,
+      "cells": 55,
+      "checklist_score_pct": 93.33,
+      "abstention_rate": 0.0,
+      "false_answer_rate_on_not_found": 0.0,
+      "evidence_grounding_precision": 0.0
+    },
+    "massively_parallel_reporter_assays": {
+      "score_pct": 86.67,
+      "cells": 60,
+      "checklist_score_pct": 100.0,
+      "abstention_rate": 0.037037037037037035,
+      "false_answer_rate_on_not_found": 0.0,
+      "evidence_grounding_precision": 0.0
+    },
+    "road_ecology_crossings": {
+      "score_pct": 96.09,
+      "cells": 80,
+      "checklist_score_pct": 80.47,
+      "abstention_rate": 0.0,
+      "false_answer_rate_on_not_found": 0.0,
+      "evidence_grounding_precision": 0.0
+    },
+    "electrochemical_energy_storage": {
+      "score_pct": 100.0,
+      "cells": 88,
+      "checklist_score_pct": 100.0,
+      "abstention_rate": 0.0,
+      "false_answer_rate_on_not_found": 0.0,
+      "evidence_grounding_precision": 0.0
+    },
+    "spatial_transcriptomics": {
+      "score_pct": 99.09,
+      "cells": 55,
+      "checklist_score_pct": 95.0,
+      "abstention_rate": 0.0,
+      "false_answer_rate_on_not_found": 0.0,
+      "evidence_grounding_precision": 0.0
+    },
+    "single_cell_transcriptomics": {
+      "score_pct": 99.33,
+      "cells": 50,
+      "checklist_score_pct": 93.33,
+      "abstention_rate": 0.0,
+      "false_answer_rate_on_not_found": 0.0,
+      "evidence_grounding_precision": 0.0
+    }
+  },
+  "judge_models": [
+    "google/gemma-4-26b-a4b",
+    "openai/gpt-oss-20b"
+  ],
+  "cost_estimate": {
+    "pricing_basis": "api_equivalent_from_logged_session_tokens",
+    "paper_count": 57,
+    "session_count": 10,
+    "uncached_input_tokens": 2390197,
+    "cached_input_tokens": 11846218,
+    "output_tokens": 209779,
+    "total_tokens": 14446194,
+    "rates_per_1m_usd": {
+      "uncached_input": 3.0,
+      "cached_input": 0.2,
+      "output": 15.0
+    },
+    "total_cost_usd": 12.6865,
+    "cost_per_paper_usd": 0.22257
+  }
+}

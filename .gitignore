@@ -68,6 +68,8 @@ runs/
 artifacts/
 **/.extract_structured_parse_cache/
 tools/eval/out/
+benchmark_datasets/data/*/eval/*/
+benchmark_datasets/data/*/agent_kit_runs/
 
 # Playwright runtime
 .playwright-runtime/

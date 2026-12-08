@@ -344,3 +344,129 @@ def test_cli_docs_plots_subcommand(tmp_path: Path) -> None:
     assert Path(payload["output_dir"]) == out_dir
     assert (out_dir / "exp_cli_main_plot_readme.png").exists()
     assert (out_dir / "exp_cli_score_vs_runtime.svg").exists()
+
+
+def test_domain_heatmap_and_complexity_tier_plots_render_dual_formats(tmp_path: Path) -> None:
+    from paper_optimizer.publication_plots import render_complexity_tier_plot, render_domain_heatmap
+
+    res_hm = render_domain_heatmap(
+        domains=["COVID-19 CT", "Genome Editing", "Battery Storage"],
+        rows=[
+            ("Codex: GPT-6.2 Sol", "commercial", [96.5, 98.0, 95.2], 96.6),
+            ("Papers-to-table: Qwen 3.8 27B", "local", [92.6, 91.1, 86.4], 86.7),
+            ("Hermes Agent: Gemma 4 26B", "local_agent", [16.2, 46.0, 5.0], 21.8),
+        ],
+        output_path=tmp_path / "domain_heatmap",
+        formats=("png", "svg"),
+        group_dividers_after=(0, 1),
+    )
+    assert (tmp_path / "domain_heatmap.png").stat().st_size > 10_000
+    assert (tmp_path / "domain_heatmap.svg").stat().st_size > 5_000
+    assert res_hm.metadata["row_count"] == 3
+
+    res_tiers = render_complexity_tier_plot(
+        tier_labels=["(a) Direct\nlookup", "(b) Normalized\nvalue", "(c) Derived\nor scoped", "(d) Study-wide\nverdict", "(e) Claim\nsynthesis"],
+        series=[
+            ("Codex + GPT-6.2 Sol", "commercial", [99.0, 97.5, 96.0, 95.0, 88.0]),
+            ("Papers-to-table: Qwen 3.8 27B", "local", [94.0, 90.0, 88.5, 86.0, 62.0]),
+            ("Hermes Agent: Gemma 4 26B", "local_agent", [25.0, 22.0, 19.0, 18.0, 12.0]),
+        ],
+        output_path=tmp_path / "complexity_tiers",
+        formats=("png", "svg"),
+    )
+    assert (tmp_path / "complexity_tiers.png").stat().st_size > 10_000
+    assert (tmp_path / "complexity_tiers.svg").stat().st_size > 5_000
+    assert res_tiers.metadata["tier_count"] == 5
+
+
+def test_score_vs_cost_scatter_log_scale_non_overlapping(tmp_path: Path) -> None:
+    from paper_optimizer.publication_plots import ScatterPoint, render_score_vs_cost_scatter
+
+    points = [
+        ScatterPoint("local_q38", "Qwen 3.8 27B (Q4_K_M)", 0.00553, 86.74, "local"),
+        ScatterPoint("local_g26", "Gemma 4 26B A4B (Q4_K_M)", 0.00375, 78.77, "local"),
+        ScatterPoint("cloud_sol", "Codex + GPT-6.2 Sol (Vanilla)", 0.04211, 91.08, "commercial"),
+        ScatterPoint("cloud_kit", "Codex + GPT-6.2 Sol (+ Agent Kit)", 0.10337, 91.68, "agent_kit"),
+        ScatterPoint("hermes_g26", "Hermes + Gemma 4 26B (Vanilla)", 0.00108, 19.99, "local_agent"),
+    ]
+    res = render_score_vs_cost_scatter(
+        points=points,
+        output_path=tmp_path / "score_vs_cost",
+        formats=("png", "svg"),
+        paired_arrows=[("cloud_sol", "cloud_kit")],
+    )
+    assert res.metadata["plot_type"] == "score_vs_cost"
+    assert len(res.label_bboxes) == 5
+    assert (tmp_path / "score_vs_cost.png").stat().st_size > 10_000
+    assert (tmp_path / "score_vs_cost.svg").stat().st_size > 5_000
+
+
+def test_paired_metric_bars_render_dual_formats(tmp_path: Path) -> None:
+    from paper_optimizer.publication_plots import render_dual_panel_metric_bars, render_paired_metric_bars
+
+    res = render_paired_metric_bars(
+        metric_labels=["All 666 Cells", "L4b Synthesis", "Anchored PDF Quotes"],
+        series=[
+            ("Vanilla CSV", "commercial", [91.1, 43.2, 0.0]),
+            ("+ Agent Kit", "agent_kit", [91.7, 52.4, 82.7]),
+        ],
+        output_path=tmp_path / "payoff",
+        formats=("png", "svg"),
+    )
+    assert res.metadata["plot_type"] == "paired_metric_bars"
+    assert (tmp_path / "payoff.png").stat().st_size > 10_000
+    assert (tmp_path / "payoff.svg").stat().st_size > 5_000
+
+    res_dual = render_dual_panel_metric_bars(
+        metric_labels=["All 666 Cells", "L4b Synthesis", "Anchored PDF Quotes"],
+        panels=[
+            (
+                "Antigravity · Gemini 4 Neon",
+                [
+                    ("Vanilla CSV", "commercial", [96.3, 80.8, 0.0]),
+                    ("+ Agent Kit", "agent_kit", [96.5, 81.2, 55.0]),
+                ],
+            ),
+            (
+                "Codex · GPT-6.2 Sol",
+                [
+                    ("Vanilla CSV", "commercial", [91.1, 43.2, 0.0]),
+                    ("+ Agent Kit", "agent_kit", [91.7, 52.4, 82.7]),
+                ],
+            ),
+        ],
+        output_path=tmp_path / "payoff_dual",
+        formats=("png", "svg"),
+    )
+    assert res_dual.metadata["plot_type"] == "dual_panel_metric_bars"
+    assert res_dual.metadata["panel_count"] == 2
+    assert (tmp_path / "payoff_dual.png").stat().st_size > 10_000
+    assert (tmp_path / "payoff_dual.svg").stat().st_size > 5_000
+
+
+def test_score_vs_runtime_per_paper_log10_avoids_label_collisions(tmp_path: Path) -> None:
+    points = [
+        ScatterPoint("codex_v", "Codex · GPT-6.2 Sol (Vanilla)", 8.0 / 57.0, 91.1, "commercial"),
+        ScatterPoint("codex_ak", "Codex · GPT-6.2 Sol (+ Agent Kit)", 20.0 / 57.0, 91.7, "agent_kit"),
+        ScatterPoint("agy_v", "Antigravity · Gemini 4 Neon (Vanilla)", 33.0 / 57.0, 96.3, "commercial"),
+        ScatterPoint("agy_ak", "Antigravity · Gemini 4 Neon (+ Agent Kit)", 34.9 / 57.0, 96.5, "agent_kit"),
+        ScatterPoint("qwen", "Qwen 3.8 27B", 198.9 / 57.0, 86.7, "local"),
+        ScatterPoint("hqwen", "Hermes · Qwen 3.8 27B", 267.1 / 57.0, 76.8, "local_agent"),
+        ScatterPoint("hgemma", "Hermes · Gemma 4 26B", 38.8 / 57.0, 20.0, "local_agent"),
+    ]
+    res = render_score_vs_runtime_scatter(
+        points=points,
+        output_path=tmp_path / "runtime_per_paper_log10",
+        formats=("png", "svg"),
+        xlabel="Active Runtime per Paper (min, log₁₀ scale)",
+        x_scale="log10",
+        x_limit=(0.085, 13.5),
+        x_ticks=((0.1, "0.1"), (0.2, "0.2"), (0.5, "0.5"), (1.0, "1"), (2.0, "2"), (5.0, "5"), (10.0, "10")),
+    )
+    assert (tmp_path / "runtime_per_paper_log10.png").stat().st_size > 10_000
+    ids = list(res.label_bboxes.keys())
+    for i in range(len(ids)):
+        for j in range(i + 1, len(ids)):
+            assert not _boxes_overlap(res.label_bboxes[ids[i]], res.label_bboxes[ids[j]])
+
+

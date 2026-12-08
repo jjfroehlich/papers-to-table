@@ -25,47 +25,85 @@ PUBLICATION_STYLE: dict[str, Any] = {
     "font_family": "sans-serif",
     "font_sans_serif": ["DejaVu Sans", "Arial", "Helvetica"],
     "svg_fonttype": "none",
-    "ink": "#111827",
-    "muted_ink": "#4b5563",
-    "scatter_label_local": "#6b7280",
-    "scatter_label_commercial": "#9ca3af",
-    "connector_color": "#cbd5e1",
-    "local_bar_fill": "#3a7eb0",
-    "local_bar_edge": "#111827",
-    "local_box_fill": "#78add0",
-    "local_box_edge": "#5ba0ca",
-    "local_whisker": "#6baed6",
-    "local_median": "#0b6fa4",
-    "local_scatter_fill": "#3b82b6",
-    "local_scatter_edge": "#111827",
-    "commercial_bar_fill": "#d1d5db",
-    "commercial_bar_edge": "#111827",
-    "commercial_box_fill": "#d1d5db",
-    "commercial_box_edge": "#9ca3af",
-    "commercial_whisker": "#9ca3af",
-    "commercial_median": "#6b7280",
-    "commercial_scatter_fill": "#e5e7eb",
-    "commercial_scatter_edge": "#9ca3af",
-    "control_bar_fill": "#d1d5db",
-    "control_bar_edge": "#4b5563",
-    "control_box_fill": "#d1d5db",
+    "ink": "#102033",
+    "muted_ink": "#475569",
+    "subtle_ink": "#64748b",
+    "grid_color": "#e8edf3",
+    "pareto_color": "#64748b",
+    "connector_color": "#94a3b8",
+    # 1. Papers-to-table Local Pipeline (Signature Teal — aligned with refined_svg "local-app")
+    "local_bar_fill": "#0d8a82",
+    "local_bar_edge": "#095c56",
+    "local_secondary_fill": "#64b5ae",
+    "local_secondary_edge": "#287871",
+    "local_box_fill": "#7cc4be",
+    "local_box_edge": "#0d8a82",
+    "local_whisker": "#0d8a82",
+    "local_median": "#095c56",
+    "local_scatter_fill": "#0d8a82",
+    "local_scatter_edge": "#074743",
+    "scatter_label_local": "#095c56",
+    # 2. Cloud Agent + Agent Kit (Cobalt Blue — aligned with refined_svg "agent-kit")
+    "agent_kit_bar_fill": "#2563eb",
+    "agent_kit_bar_edge": "#1d4ed8",
+    "agent_kit_box_fill": "#83a8f7",
+    "agent_kit_box_edge": "#1d4ed8",
+    "agent_kit_whisker": "#2563eb",
+    "agent_kit_median": "#1e3a8a",
+    "agent_kit_scatter_fill": "#2563eb",
+    "agent_kit_scatter_edge": "#1e3a8a",
+    "scatter_label_agent_kit": "#1d4ed8",
+    # 3. Cloud Agent Vanilla (Cool Periwinkle-Slate — desaturated sibling of Cobalt Blue)
+    "commercial_bar_fill": "#94a3b8",
+    "commercial_bar_edge": "#52637a",
+    "commercial_box_fill": "#cbd5e1",
+    "commercial_box_edge": "#64748b",
+    "commercial_whisker": "#64748b",
+    "commercial_median": "#334155",
+    "commercial_scatter_fill": "#dce4ee",
+    "commercial_scatter_edge": "#475569",
+    "scatter_label_commercial": "#475569",
+    # 4. General Local Coding Agent (Desaturated Ash-Pewter — recessive neutral baseline)
+    "local_agent_bar_fill": "#9e968f",
+    "local_agent_bar_edge": "#6e6760",
+    "local_agent_box_fill": "#c7c1bc",
+    "local_agent_box_edge": "#78716c",
+    "local_agent_whisker": "#857e78",
+    "local_agent_median": "#57534e",
+    "local_agent_scatter_fill": "#9e968f",
+    "local_agent_scatter_edge": "#57534e",
+    "scatter_label_local_agent": "#635d57",
+    # 5. Calibration Controls (Pale Neutral Grey)
+    "control_bar_fill": "#e5e7eb",
+    "control_bar_edge": "#9ca3af",
+    "control_box_fill": "#e5e7eb",
     "control_box_edge": "#9ca3af",
     "control_whisker": "#9ca3af",
     "control_median": "#6b7280",
-    "control_scatter_fill": "#e5e7eb",
-    "control_scatter_edge": "#9ca3af",
-    "replicate_dot": "#4b5563",
+    "control_scatter_fill": "#f3f4f6",
+    "control_scatter_edge": "#6b7280",
+    "scatter_label_control": "#6b7280",
+    "replicate_dot": "#334155",
     "dataset_palette": [
-        "#2b6a99",
-        "#4e91c2",
-        "#7db5dc",
-        "#a8cee8",
+        "#095c56",
+        "#0d8a82",
+        "#47a39c",
+        "#82c2bd",
+        "#b3cbd0",
+        "#cbd5e1",
+        "#e2e8f0",
+    ],
+    "dataset_palette_edges": [
+        "#063e3a",
+        "#095c56",
+        "#2c756f",
+        "#53918c",
+        "#748f96",
         "#64748b",
         "#94a3b8",
-        "#cbd5e1",
     ],
-    "spine_linewidth": 1.3,
-    "tick_width": 1.2,
+    "spine_linewidth": 1.15,
+    "tick_width": 1.05,
     "dpi_png": 300,
     "dpi_jpg": 200,
     "jpg_quality": 92,
@@ -276,7 +314,7 @@ def format_candidate_label(
     return f"{base_label}\n({quant})"
 
 
-def _family_colors(family: str) -> dict[str, str]:
+def _family_colors(family: str) -> dict[str, Any]:
     normalized = str(family or "local").strip().casefold()
     if normalized == "local":
         return {
@@ -289,6 +327,42 @@ def _family_colors(family: str) -> dict[str, str]:
             "scatter_fill": PUBLICATION_STYLE["local_scatter_fill"],
             "scatter_edge": PUBLICATION_STYLE["local_scatter_edge"],
             "scatter_label": PUBLICATION_STYLE["scatter_label_local"],
+            "marker": "o",
+            "scatter_size": 124,
+            "scatter_lw": 1.2,
+            "legend_label": "Papers-to-table (Local Q4_K_M)",
+        }
+    if normalized == "agent_kit":
+        return {
+            "bar_fill": PUBLICATION_STYLE["agent_kit_bar_fill"],
+            "bar_edge": PUBLICATION_STYLE["agent_kit_bar_edge"],
+            "box_fill": PUBLICATION_STYLE["agent_kit_box_fill"],
+            "box_edge": PUBLICATION_STYLE["agent_kit_box_edge"],
+            "whisker": PUBLICATION_STYLE["agent_kit_whisker"],
+            "median": PUBLICATION_STYLE["agent_kit_median"],
+            "scatter_fill": PUBLICATION_STYLE["agent_kit_scatter_fill"],
+            "scatter_edge": PUBLICATION_STYLE["agent_kit_scatter_edge"],
+            "scatter_label": PUBLICATION_STYLE["scatter_label_agent_kit"],
+            "marker": "D",
+            "scatter_size": 102,
+            "scatter_lw": 1.2,
+            "legend_label": "Cloud + Agent Kit",
+        }
+    if normalized == "local_agent":
+        return {
+            "bar_fill": PUBLICATION_STYLE["local_agent_bar_fill"],
+            "bar_edge": PUBLICATION_STYLE["local_agent_bar_edge"],
+            "box_fill": PUBLICATION_STYLE["local_agent_box_fill"],
+            "box_edge": PUBLICATION_STYLE["local_agent_box_edge"],
+            "whisker": PUBLICATION_STYLE["local_agent_whisker"],
+            "median": PUBLICATION_STYLE["local_agent_median"],
+            "scatter_fill": PUBLICATION_STYLE["local_agent_scatter_fill"],
+            "scatter_edge": PUBLICATION_STYLE["local_agent_scatter_edge"],
+            "scatter_label": PUBLICATION_STYLE["local_agent_scatter_agent"] if "scatter_label_local_agent" not in PUBLICATION_STYLE else PUBLICATION_STYLE["scatter_label_local_agent"],
+            "marker": "^",
+            "scatter_size": 124,
+            "scatter_lw": 1.15,
+            "legend_label": "Local Coding Agent",
         }
     if normalized == "control":
         return {
@@ -300,9 +374,13 @@ def _family_colors(family: str) -> dict[str, str]:
             "median": PUBLICATION_STYLE["control_median"],
             "scatter_fill": PUBLICATION_STYLE["control_scatter_fill"],
             "scatter_edge": PUBLICATION_STYLE["control_scatter_edge"],
-            "scatter_label": PUBLICATION_STYLE["scatter_label_commercial"],
+            "scatter_label": PUBLICATION_STYLE["scatter_label_control"],
+            "marker": "s",
+            "scatter_size": 102,
+            "scatter_lw": 1.0,
+            "legend_label": "Calibration Control",
         }
-    # commercial / local_agent / external default to cool neutral gray
+    # commercial (Cloud Agent Vanilla — crisp slate ring)
     return {
         "bar_fill": PUBLICATION_STYLE["commercial_bar_fill"],
         "bar_edge": PUBLICATION_STYLE["commercial_bar_edge"],
@@ -313,7 +391,62 @@ def _family_colors(family: str) -> dict[str, str]:
         "scatter_fill": PUBLICATION_STYLE["commercial_scatter_fill"],
         "scatter_edge": PUBLICATION_STYLE["commercial_scatter_edge"],
         "scatter_label": PUBLICATION_STYLE["scatter_label_commercial"],
+        "marker": "o",
+        "scatter_size": 118,
+        "scatter_lw": 1.75,
+        "legend_label": "Cloud (Vanilla CSV)",
     }
+
+
+def _draw_editorial_header(fig: Any, title: str | None, subtitle: str | None, *, left: float = 0.12, right: float = 0.96, y: float = 0.965) -> None:
+    if title:
+        fig.text(
+            left,
+            y,
+            title,
+            ha="left",
+            va="top",
+            fontsize=13.0,
+            fontweight="bold",
+            color=PUBLICATION_STYLE["ink"],
+        )
+    if subtitle:
+        fig.text(
+            right,
+            y - 0.003,
+            subtitle,
+            ha="right",
+            va="top",
+            fontsize=10.0,
+            color=PUBLICATION_STYLE["subtle_ink"],
+        )
+
+
+def _draw_y_axis_break(ax: Any) -> None:
+    """Draw a subtle double-slash axis-break indicator near the bottom of a non-zero Y-axis."""
+    y_low, _y_high = ax.get_ylim()
+    if y_low <= 0.5:
+        return
+    # Axes-fraction coordinates near bottom-left corner of left spine
+    for y_pos in (0.024, 0.042):
+        ax.plot(
+            [-0.008, 0.008],
+            [y_pos - 0.008, y_pos + 0.008],
+            transform=ax.transAxes,
+            color=PUBLICATION_STYLE["ink"],
+            linewidth=1.1,
+            clip_on=False,
+            zorder=8,
+        )
+    ax.plot(
+        [0.0, 0.0],
+        [0.025, 0.041],
+        transform=ax.transAxes,
+        color="white",
+        linewidth=2.4,
+        clip_on=False,
+        zorder=7,
+    )
 
 
 def _assign_group_positions(
@@ -419,13 +552,13 @@ def render_grouped_score_plot(
                 box = ax.boxplot(
                     [values],
                     positions=[pos],
-                    widths=0.62,
+                    widths=0.60,
                     showmeans=True,
                     meanline=True,
                     showfliers=False,
                     patch_artist=True,
-                    medianprops={"color": palette["median"], "linewidth": 1.5, "zorder": 4},
-                    meanprops={"color": PUBLICATION_STYLE["ink"], "linestyle": "-", "linewidth": 2.2, "zorder": 5},
+                    medianprops={"color": "none", "linewidth": 0.0, "linestyle": "none"},
+                    meanprops={"color": PUBLICATION_STYLE["ink"], "linestyle": "-", "linewidth": 2.0, "zorder": 5},
                     whiskerprops={"color": palette["whisker"], "linewidth": 1.1, "zorder": 3},
                     capprops={"color": palette["whisker"], "linewidth": 1.1, "zorder": 3},
                 )
@@ -433,7 +566,7 @@ def render_grouped_score_plot(
                     patch.set_facecolor(palette["box_fill"])
                     patch.set_edgecolor(palette["box_edge"])
                     patch.set_linewidth(1.0)
-                    patch.set_alpha(0.68 if not bar_underlay else 0.25)
+                    patch.set_alpha(0.76 if not bar_underlay else 0.25)
                     patch.set_zorder(2)
             else:
                 ax.plot(
@@ -496,6 +629,8 @@ def render_grouped_score_plot(
         ax.set_title(title, fontsize=12.5, fontweight="semibold", pad=12, color=PUBLICATION_STYLE["ink"])
 
     apply_publication_axes_style(ax)
+    ax.yaxis.grid(True, color=PUBLICATION_STYLE["grid_color"], linewidth=0.75, zorder=0)
+    ax.set_axisbelow(True)
 
     # X-axis ticks: show labels for scored items AND any failed items that carry an explicit label
     tick_items = [(cand, pos) for cand, pos in positioned if cand.label.strip()]
@@ -552,8 +687,7 @@ def render_grouped_score_plot(
 
     if show_legend:
         legend_handles = [
-            Line2D([0], [0], color=PUBLICATION_STYLE["ink"], linewidth=2.2, label="mean (value labeled)"),
-            Line2D([0], [0], color=PUBLICATION_STYLE["local_median"], linewidth=1.5, label="median"),
+            Line2D([0], [0], color=PUBLICATION_STYLE["ink"], linewidth=2.0, label="mean"),
             Line2D(
                 [0],
                 [0],
@@ -566,17 +700,21 @@ def render_grouped_score_plot(
         ]
         ax.legend(
             handles=legend_handles,
-            loc="center left",
-            bbox_to_anchor=(1.01, 0.22),
+            loc="lower right",
+            bbox_to_anchor=(1.0, 1.01),
+            ncol=2,
             frameon=False,
-            fontsize=9.5,
+            fontsize=9.3,
+            handletextpad=0.45,
+            columnspacing=1.2,
         )
 
-    # Dynamic subplot margins so long rotated labels + group rules + right legend never clip
+    # Dynamic subplot margins so long rotated labels + group rules + top-right legend never clip
     bottom_margin = min(0.50, max(0.28, 0.16 + max_label_len * 0.0085 + (0.06 if has_subtitle else 0.0)))
-    right_margin = min(0.84, max(0.58, 1.0 - 2.25 / figsize[0])) if show_legend else 0.97
-    left_margin = max(0.10, min(0.18, 0.85 / figsize[0]))
-    fig.subplots_adjust(left=left_margin, right=right_margin, top=0.95 if not title else 0.91, bottom=bottom_margin)
+    right_margin = 0.97
+    left_margin = max(0.08, min(0.16, 0.85 / figsize[0]))
+    top_margin = 0.90 if (show_legend or title) else 0.95
+    fig.subplots_adjust(left=left_margin, right=right_margin, top=top_margin, bottom=bottom_margin)
 
     written = _save_figure(fig, output_path, formats)
     plt.close(fig)
@@ -766,6 +904,18 @@ def _place_non_overlapping_labels(
     return placed_map
 
 
+def _compute_pareto_staircase(points: Sequence[ScatterPoint]) -> list[tuple[float, float]]:
+    """Compute non-dominated (min X, max score_pct) step-frontier coordinates."""
+    ordered = sorted(points, key=lambda p: (p.runtime_minutes, -p.score_pct))
+    frontier: list[tuple[float, float]] = []
+    best_y = -float("inf")
+    for pt in ordered:
+        if pt.score_pct > best_y + 1e-6:
+            frontier.append((pt.runtime_minutes, pt.score_pct))
+            best_y = pt.score_pct
+    return frontier
+
+
 def render_score_vs_runtime_scatter(
     *,
     points: Sequence[ScatterPoint],
@@ -775,10 +925,20 @@ def render_score_vs_runtime_scatter(
     xlabel: str = "Runtime (minutes)",
     ylabel: str = "Average Score (%)",
     title: str | None = None,
+    header_title: str | None = None,
+    header_subtitle: str | None = None,
     figsize: tuple[float, float] = (8.4, 6.2),
     y_limit: tuple[float, float] | None = None,
+    x_scale: str = "linear",
+    x_limit: tuple[float, float] | None = None,
+    x_ticks: Sequence[tuple[float, str]] | None = None,
+    show_legend: bool = False,
+    show_pareto_frontier: bool = False,
+    show_horizontal_grid: bool = True,
+    paired_arrows: Sequence[tuple[str, str]] = (),
+    plot_type: str = "score_vs_runtime",
 ) -> PlotRenderResult:
-    """Render the publication score-vs-runtime scatter with collision-avoiding direct labels."""
+    """Render the publication score-vs-runtime (or cost) scatter with collision-avoiding direct labels."""
     _apply_rcparams()
     if not points:
         raise ValueError("Cannot render score-vs-runtime scatter with zero points")
@@ -787,26 +947,101 @@ def render_score_vs_runtime_scatter(
     fig.patch.set_facecolor("white")
     ax.set_facecolor("white")
 
-    # Plot commercial / control points beneath local points so steel-blue hero dots stay prominent
-    ordered_points = sorted(points, key=lambda p: 0 if p.family != "local" else 1)
+    # Optional stepped Pareto frontier behind points
+    if show_pareto_frontier and len(points) >= 2:
+        frontier = _compute_pareto_staircase(points)
+        if len(frontier) >= 2:
+            fx = [p[0] for p in frontier]
+            fy = [p[1] for p in frontier]
+            ax.step(
+                fx,
+                fy,
+                where="post",
+                color=PUBLICATION_STYLE["pareto_color"],
+                linestyle="--",
+                linewidth=1.15,
+                alpha=0.58,
+                zorder=2,
+            )
+
+    # Optional directional arrows connecting paired variants (e.g. Vanilla -> + Agent Kit)
+    by_id = {pt.candidate_id: pt for pt in points}
+    for src_id, dst_id in paired_arrows:
+        if src_id in by_id and dst_id in by_id:
+            src_pt, dst_pt = by_id[src_id], by_id[dst_id]
+            ax.annotate(
+                "",
+                xy=(dst_pt.runtime_minutes, dst_pt.score_pct),
+                xytext=(src_pt.runtime_minutes, src_pt.score_pct),
+                arrowprops={
+                    "arrowstyle": "->,head_width=0.28,head_length=0.38",
+                    "color": PUBLICATION_STYLE["agent_kit_bar_fill"],
+                    "lw": 1.35,
+                    "shrinkA": 7,
+                    "shrinkB": 7,
+                    "connectionstyle": "arc3,rad=0.10",
+                },
+                zorder=3.5,
+            )
+
+    # Layering order: control -> commercial -> local_agent -> agent_kit -> local
+    family_z = {"control": 3.0, "commercial": 3.4, "local_agent": 3.8, "agent_kit": 4.3, "local": 4.5}
+    ordered_points = sorted(points, key=lambda p: family_z.get(str(p.family).casefold(), 3.2))
     for pt in ordered_points:
         palette = _family_colors(pt.family)
-        is_local = pt.family == "local"
         ax.scatter(
             [pt.runtime_minutes],
             [pt.score_pct],
-            s=125 if is_local else 110,
+            s=palette["scatter_size"],
+            marker=palette["marker"],
             color=palette["scatter_fill"],
             edgecolors=palette["scatter_edge"],
-            linewidths=1.2 if is_local else 0.9,
-            zorder=4 if is_local else 3,
+            linewidths=palette["scatter_lw"],
+            zorder=family_z.get(str(pt.family).casefold(), 3.5),
         )
 
     xs = [pt.runtime_minutes for pt in points]
     ys = [pt.score_pct for pt in points]
     x_min, x_max = min(xs), max(xs)
-    x_span = max(x_max - x_min, 1.0)
-    ax.set_xlim(max(0.0, x_min - x_span * 0.14), x_max + x_span * 0.24)
+    if x_scale in {"log", "log10"}:
+        if x_min <= 0:
+            raise ValueError("Logarithmic x_scale requires strictly positive X values")
+        from matplotlib.ticker import LogLocator, NullFormatter
+
+        ax.set_xscale("log", base=10)
+        if x_limit is not None:
+            ax.set_xlim(*x_limit)
+        else:
+            ax.set_xlim(x_min * 0.62, x_max * 1.95)
+        ax.xaxis.set_major_locator(LogLocator(base=10.0, numticks=12))
+        ax.xaxis.set_minor_locator(LogLocator(base=10.0, subs=(2, 3, 4, 5, 6, 7, 8, 9), numticks=100))
+        ax.xaxis.set_minor_formatter(NullFormatter())
+        if x_ticks:
+            ax.set_xticks([t[0] for t in x_ticks], minor=False)
+            ax.set_xticklabels([t[1] for t in x_ticks], fontsize=10.5)
+            ax.xaxis.set_minor_locator(LogLocator(base=10.0, subs=(2, 3, 4, 5, 6, 7, 8, 9), numticks=100))
+            ax.xaxis.set_minor_formatter(NullFormatter())
+    elif x_scale == "log2":
+        if x_min <= 0:
+            raise ValueError("Logarithmic x_scale requires strictly positive X values")
+        ax.set_xscale("log", base=2)
+        if x_limit is not None:
+            ax.set_xlim(*x_limit)
+        else:
+            ax.set_xlim(x_min * 0.70, x_max * 1.60)
+        if x_ticks:
+            ax.set_xticks([t[0] for t in x_ticks])
+            ax.set_xticklabels([t[1] for t in x_ticks], fontsize=10.0)
+            ax.minorticks_off()
+    else:
+        if x_limit is not None:
+            ax.set_xlim(*x_limit)
+        else:
+            x_span = max(x_max - x_min, 1.0)
+            ax.set_xlim(max(0.0, x_min - x_span * 0.14), x_max + x_span * 0.24)
+        if x_ticks:
+            ax.set_xticks([t[0] for t in x_ticks])
+            ax.set_xticklabels([t[1] for t in x_ticks], fontsize=9.5)
 
     if y_limit is not None:
         ax.set_ylim(*y_limit)
@@ -817,29 +1052,85 @@ def render_score_vs_runtime_scatter(
         high = min(105.0, math.ceil((y_max + y_span * 0.16) / 10.0) * 10.0)
         ax.set_ylim(low, max(high, low + 10.0))
 
-    ax.set_xlabel(xlabel, fontsize=12, labelpad=8)
-    ax.set_ylabel(ylabel, fontsize=12, labelpad=8)
-    if title:
+    ax.set_xlabel(xlabel, fontsize=11.5, labelpad=8)
+    ax.set_ylabel(ylabel, fontsize=11.5, labelpad=8)
+    if title and not header_title:
         ax.set_title(title, fontsize=12.5, fontweight="semibold", pad=12, color=PUBLICATION_STYLE["ink"])
 
     apply_publication_axes_style(ax)
+    if show_horizontal_grid:
+        ax.yaxis.grid(True, color=PUBLICATION_STYLE["grid_color"], linewidth=0.75, zorder=1)
+        ax.set_axisbelow(True)
+    if x_scale in {"log", "log10"}:
+        ax.tick_params(axis="x", which="major", length=6.0, width=PUBLICATION_STYLE["tick_width"], colors=PUBLICATION_STYLE["ink"])
+        ax.tick_params(axis="x", which="minor", length=3.4, width=0.8, colors=PUBLICATION_STYLE["muted_ink"])
+    _draw_y_axis_break(ax)
 
-    bottom_margin = 0.19 if footer_text else 0.14
-    fig.subplots_adjust(left=0.12, right=0.96, top=0.95 if not title else 0.91, bottom=bottom_margin)
+    has_header = bool(header_title or header_subtitle)
+    top_margin = 0.82 if (has_header and show_legend) else (0.88 if (has_header or show_legend) else (0.95 if not title else 0.91))
+    bottom_margin = 0.18 if footer_text else 0.13
+    fig.subplots_adjust(left=0.10, right=0.96, top=top_margin, bottom=bottom_margin)
+
+    if has_header:
+        _draw_editorial_header(fig, header_title, header_subtitle, left=0.10, right=0.96, y=0.968)
+
+    if show_legend:
+        present_families: list[str] = []
+        for fam_candidate in ("local", "agent_kit", "commercial", "local_agent", "control"):
+            if any(str(p.family).casefold() == fam_candidate for p in points):
+                present_families.append(fam_candidate)
+        handles: list[Any] = []
+        for fam in present_families:
+            pal = _family_colors(fam)
+            handles.append(
+                Line2D(
+                    [0],
+                    [0],
+                    marker=pal["marker"],
+                    linestyle="None",
+                    markersize=8.0 if pal["marker"] != "D" else 7.0,
+                    markerfacecolor=pal["scatter_fill"],
+                    markeredgecolor=pal["scatter_edge"],
+                    markeredgewidth=pal["scatter_lw"],
+                    label=pal["legend_label"],
+                )
+            )
+        if show_pareto_frontier and len(points) >= 2:
+            handles.append(
+                Line2D(
+                    [0],
+                    [0],
+                    color=PUBLICATION_STYLE["pareto_color"],
+                    linestyle="--",
+                    linewidth=1.2,
+                    label="Pareto frontier",
+                )
+            )
+        if handles:
+            ax.legend(
+                handles=handles,
+                loc="lower center",
+                bbox_to_anchor=(0.5, 1.02),
+                ncol=min(len(handles), 5),
+                frameon=False,
+                fontsize=9.1,
+                handletextpad=0.38,
+                columnspacing=1.2,
+            )
 
     # Place labels after subplot margins are finalized so display coordinates match final canvas
-    placed_map = _place_non_overlapping_labels(fig, ax, list(points), fontsize=9.5)
+    placed_map = _place_non_overlapping_labels(fig, ax, list(points), fontsize=9.3)
 
     if footer_text:
         fig.text(
-            0.54,
-            0.035,
+            0.535,
+            0.028,
             footer_text,
             ha="center",
             va="bottom",
-            fontsize=10.5,
+            fontsize=9.6,
             fontstyle="italic",
-            color=PUBLICATION_STYLE["ink"],
+            color=PUBLICATION_STYLE["muted_ink"],
         )
 
     written = _save_figure(fig, output_path, formats)
@@ -848,10 +1139,57 @@ def render_score_vs_runtime_scatter(
         output_paths=written,
         label_bboxes=placed_map,
         metadata={
-            "plot_type": "score_vs_runtime",
+            "plot_type": plot_type,
             "point_count": len(points),
             "footer_text": footer_text,
         },
+    )
+
+
+def render_score_vs_cost_scatter(
+    *,
+    points: Sequence[ScatterPoint],
+    output_path: Path,
+    formats: Sequence[str] = ("png", "svg"),
+    footer_text: str | None = None,
+    xlabel: str = "Estimated Marginal Cost per Paper (USD, log\u2081\u2080 scale)",
+    ylabel: str = "Cell-Weighted Score (%)",
+    title: str | None = None,
+    header_title: str | None = None,
+    header_subtitle: str | None = None,
+    figsize: tuple[float, float] = (10.2, 6.2),
+    y_limit: tuple[float, float] | None = None,
+    x_limit: tuple[float, float] | None = (0.00075, 1.08),
+    x_ticks: Sequence[tuple[float, str]] | None = (
+        (0.001, "$0.001"),
+        (0.01, "$0.01"),
+        (0.10, "$0.10"),
+        (1.00, "$1.00"),
+    ),
+    show_legend: bool = True,
+    show_pareto_frontier: bool = True,
+    paired_arrows: Sequence[tuple[str, str]] = (),
+) -> PlotRenderResult:
+    """Render publication score-vs-cost-per-paper scatter on a log10 USD X-axis."""
+    return render_score_vs_runtime_scatter(
+        points=points,
+        output_path=output_path,
+        formats=formats,
+        footer_text=footer_text,
+        xlabel=xlabel,
+        ylabel=ylabel,
+        title=title,
+        header_title=header_title,
+        header_subtitle=header_subtitle,
+        figsize=figsize,
+        y_limit=y_limit,
+        x_scale="log10",
+        x_limit=x_limit,
+        x_ticks=x_ticks,
+        show_legend=show_legend,
+        show_pareto_frontier=show_pareto_frontier,
+        paired_arrows=paired_arrows,
+        plot_type="score_vs_cost",
     )
 
 
@@ -877,8 +1215,8 @@ def render_per_dataset_grouped_plot(
     bar_width = group_width / max(n_series, 1)
 
     if figsize is None:
-        max_width = 20.0 if dense_series else 17.0
-        width = max(8.2, min(max_width, n_bench * max(1.65, n_series * 0.44) + 3.2))
+        max_width = 16.5 if dense_series else 14.5
+        width = max(8.2, min(max_width, n_bench * max(1.45, n_series * 0.36) + 1.8))
         height = 6.2 if dense_series else 5.8
         figsize = (width, height)
 
@@ -887,6 +1225,7 @@ def render_per_dataset_grouped_plot(
     ax.set_facecolor("white")
 
     local_palette = PUBLICATION_STYLE["dataset_palette"]
+    local_edges = PUBLICATION_STYLE["dataset_palette_edges"]
     local_idx = 0
     x_centers = list(range(n_bench))
     label_texts: list[tuple[str, Any]] = []
@@ -897,9 +1236,11 @@ def render_per_dataset_grouped_plot(
         heights = [v if v is not None else 0.0 for v in vals]
         if family == "local":
             color = local_palette[local_idx % len(local_palette)]
+            edge_color = local_edges[local_idx % len(local_edges)]
             local_idx += 1
         else:
             color = PUBLICATION_STYLE["commercial_bar_fill"]
+            edge_color = PUBLICATION_STYLE["commercial_bar_edge"]
 
         bars = ax.bar(
             xs,
@@ -907,8 +1248,8 @@ def render_per_dataset_grouped_plot(
             width=bar_width * (0.86 if dense_series else 0.84),
             label=label,
             color=color,
-            edgecolor=PUBLICATION_STYLE["ink"],
-            linewidth=0.8,
+            edgecolor=edge_color,
+            linewidth=0.75,
             zorder=2,
         )
         for b_idx, (bar, raw_val) in enumerate(zip(bars, vals, strict=True)):
@@ -938,15 +1279,20 @@ def render_per_dataset_grouped_plot(
         ax.set_title(title, fontsize=12.5, fontweight="semibold", pad=12, color=PUBLICATION_STYLE["ink"])
 
     apply_publication_axes_style(ax)
+    ax.yaxis.grid(True, color=PUBLICATION_STYLE["grid_color"], linewidth=0.75, zorder=0)
+    ax.set_axisbelow(True)
     ax.legend(
-        loc="upper left",
-        bbox_to_anchor=(1.01, 1.0),
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.01),
+        ncol=min(n_series, 5),
         frameon=False,
-        fontsize=9.2,
+        fontsize=9.1,
+        handletextpad=0.4,
+        columnspacing=1.15,
     )
-    left_margin = 0.06 if dense_series else 0.10
-    right_margin = 0.81 if dense_series else 0.77
-    fig.subplots_adjust(left=left_margin, right=right_margin, top=0.94 if not title else 0.90, bottom=0.26)
+    left_margin = 0.06 if dense_series else 0.08
+    right_margin = 0.97
+    fig.subplots_adjust(left=left_margin, right=right_margin, top=0.88 if not title else 0.85, bottom=0.24)
 
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
@@ -1389,3 +1735,469 @@ def render_docs_plot_pack(
     }
     (output_dir / "docs_plots_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest
+
+
+def render_domain_heatmap(
+    *,
+    domains: Sequence[str],
+    rows: Sequence[tuple[str, str, Sequence[float], float]],
+    output_path: Path,
+    formats: Sequence[str] = ("png", "svg"),
+    summary_col_label: str = "Weighted\nMean",
+    group_dividers_after: Sequence[int] = (),
+    title: str | None = None,
+    figsize: tuple[float, float] | None = None,
+) -> PlotRenderResult:
+    """Render a publication heatmap of system x scientific domain scores (%) plus overall mean."""
+    _apply_rcparams()
+    if not domains or not rows:
+        raise ValueError("Cannot render domain heatmap with empty domains or rows")
+
+    from matplotlib.colors import LinearSegmentedColormap
+
+    n_rows = len(rows)
+    col_labels = [*domains, summary_col_label]
+    n_cols = len(col_labels)
+
+    matrix: list[list[float]] = []
+    row_labels: list[str] = []
+    for label, _family, vals, weighted_mean in rows:
+        if len(vals) != len(domains):
+            raise ValueError(f"Row '{label}' has {len(vals)} domain scores, expected {len(domains)}")
+        row_labels.append(label)
+        matrix.append([*[float(v) for v in vals], float(weighted_mean)])
+
+    if figsize is None:
+        figsize = (max(10.4, n_cols * 0.96 + 2.8), max(4.8, n_rows * 0.56 + 1.8))
+
+    cmap = LinearSegmentedColormap.from_list(
+        "ptt_ocean_teal",
+        ["#f8fafc", "#e4edf3", "#b8dce0", "#42989e", "#146c78", "#0d3b59"],
+    )
+
+    fig, ax = plt.subplots(figsize=figsize)
+    fig.patch.set_facecolor("white")
+    ax.set_facecolor("white")
+
+    im = ax.imshow(matrix, cmap=cmap, vmin=0.0, vmax=100.0, aspect="auto")
+
+    # Crisp white cell gridlines
+    ax.set_xticks([x - 0.5 for x in range(1, n_cols)], minor=True)
+    ax.set_yticks([y - 0.5 for y in range(1, n_rows)], minor=True)
+    ax.grid(which="minor", color="white", linestyle="-", linewidth=1.8)
+    ax.tick_params(which="minor", bottom=False, left=False)
+
+    # Vertical divider separating individual domains from the overall weighted mean column
+    ax.axvline(len(domains) - 0.5, color=PUBLICATION_STYLE["ink"], linewidth=1.8, zorder=4)
+
+    # Optional horizontal group dividers (e.g. between Cloud Agents, Local App, Local Agent)
+    for div_idx in group_dividers_after:
+        if 0 <= div_idx < n_rows - 1:
+            ax.axhline(div_idx + 0.5, color=PUBLICATION_STYLE["ink"], linewidth=1.5, zorder=4)
+
+    for r_idx in range(n_rows):
+        for c_idx in range(n_cols):
+            val = matrix[r_idx][c_idx]
+            is_summary = c_idx == n_cols - 1
+            txt_color = "white" if val >= 56.0 else PUBLICATION_STYLE["ink"]
+            ax.text(
+                c_idx,
+                r_idx,
+                f"{val:.1f}",
+                ha="center",
+                va="center",
+                fontsize=9.2 if is_summary else 8.8,
+                fontweight="bold" if is_summary else "normal",
+                color=txt_color,
+                zorder=5,
+            )
+
+    ax.set_xticks(list(range(n_cols)))
+    ax.set_xticklabels(col_labels, rotation=28, ha="right", rotation_mode="anchor", fontsize=9.5)
+    ax.set_yticks(list(range(n_rows)))
+    ax.set_yticklabels(row_labels, fontsize=9.6)
+
+    for spine in ax.spines.values():
+        spine.set_visible(True)
+        spine.set_color(PUBLICATION_STYLE["ink"])
+        spine.set_linewidth(1.1)
+
+    if title:
+        ax.set_title(title, fontsize=12.5, fontweight="semibold", pad=12, color=PUBLICATION_STYLE["ink"])
+
+    cbar = fig.colorbar(im, ax=ax, fraction=0.024, pad=0.025)
+    cbar.set_label("Score (%)", fontsize=10.5, color=PUBLICATION_STYLE["ink"])
+    cbar.outline.set_edgecolor(PUBLICATION_STYLE["ink"])
+    cbar.outline.set_linewidth(0.9)
+    cbar.ax.tick_params(labelsize=8.8, colors=PUBLICATION_STYLE["ink"])
+
+    written = _save_figure(fig, output_path, formats)
+    plt.close(fig)
+    return PlotRenderResult(
+        output_paths=written,
+        metadata={
+            "plot_type": "domain_heatmap",
+            "row_count": n_rows,
+            "domain_count": len(domains),
+        },
+    )
+
+
+def render_complexity_tier_plot(
+    *,
+    tier_labels: Sequence[str],
+    series: Sequence[tuple[str, str, Sequence[float]]],
+    output_path: Path,
+    formats: Sequence[str] = ("png", "svg"),
+    ylabel: str = "Cell-Weighted Score (%)",
+    title: str | None = None,
+    figsize: tuple[float, float] = (10.2, 5.6),
+) -> PlotRenderResult:
+    """Render accuracy across L1..L4b difficulty tiers as a clean grouped/profile figure."""
+    _apply_rcparams()
+    if not tier_labels or not series:
+        raise ValueError("Cannot render complexity tier plot with empty tiers or series")
+
+    n_tiers = len(tier_labels)
+    n_series = len(series)
+    group_width = min(0.82, max(0.50, n_series * 0.155))
+    bar_width = group_width / max(n_series, 1)
+
+    fig, ax = plt.subplots(figsize=figsize)
+    fig.patch.set_facecolor("white")
+    ax.set_facecolor("white")
+
+    # Cohesive 4-paradigm publication palette aligned with refined_svg visual language
+    style_by_family: dict[str, tuple[str, str]] = {
+        "commercial": (PUBLICATION_STYLE["commercial_bar_fill"], PUBLICATION_STYLE["commercial_bar_edge"]),
+        "agent_kit": (PUBLICATION_STYLE["agent_kit_bar_fill"], PUBLICATION_STYLE["agent_kit_bar_edge"]),
+        "local": (PUBLICATION_STYLE["local_bar_fill"], PUBLICATION_STYLE["local_bar_edge"]),
+        "local_secondary": (PUBLICATION_STYLE["local_secondary_fill"], PUBLICATION_STYLE["local_secondary_edge"]),
+        "local_agent": (PUBLICATION_STYLE["local_agent_bar_fill"], PUBLICATION_STYLE["local_agent_bar_edge"]),
+    }
+
+    x_centers = list(range(n_tiers))
+    local_seen = 0
+    for s_idx, (label, family, vals) in enumerate(series):
+        if len(vals) != n_tiers:
+            raise ValueError(f"Series '{label}' has {len(vals)} tier values, expected {n_tiers}")
+        fam_key = str(family or "local").strip().casefold()
+        if fam_key == "local":
+            local_seen += 1
+            if local_seen > 1:
+                fam_key = "local_secondary"
+        fill, edge = style_by_family.get(fam_key, (PUBLICATION_STYLE["commercial_bar_fill"], PUBLICATION_STYLE["commercial_bar_edge"]))
+        offset = -group_width / 2.0 + (s_idx + 0.5) * bar_width
+        xs = [x + offset for x in x_centers]
+        bars = ax.bar(
+            xs,
+            vals,
+            width=bar_width * 0.88,
+            label=label,
+            color=fill,
+            edgecolor=edge,
+            linewidth=0.75,
+            zorder=3,
+        )
+        for bar, val in zip(bars, vals, strict=True):
+            ax.text(
+                bar.get_x() + bar.get_width() / 2.0,
+                val + 1.4,
+                f"{val:.0f}",
+                ha="center",
+                va="bottom",
+                fontsize=8.0,
+                fontweight="bold",
+                color=PUBLICATION_STYLE["ink"],
+                zorder=5,
+            )
+
+    ax.set_xticks(x_centers)
+    ax.set_xticklabels(tier_labels, fontsize=9.8)
+    ax.set_ylim(0.0, 110.0)
+    ax.set_yticks([0, 20, 40, 60, 80, 100])
+    ax.set_ylabel(ylabel, fontsize=11.5, labelpad=8)
+    if title:
+        ax.set_title(title, fontsize=12.5, fontweight="semibold", pad=12, color=PUBLICATION_STYLE["ink"])
+
+    apply_publication_axes_style(ax)
+    ax.yaxis.grid(True, color=PUBLICATION_STYLE["grid_color"], linewidth=0.75, zorder=1)
+    ax.set_axisbelow(True)
+    ax.legend(
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.02),
+        ncol=min(n_series, 3),
+        frameon=False,
+        fontsize=9.0,
+        handletextpad=0.45,
+        columnspacing=1.25,
+    )
+    fig.subplots_adjust(left=0.08, right=0.97, top=0.83 if not title else 0.79, bottom=0.14)
+
+    written = _save_figure(fig, output_path, formats)
+    plt.close(fig)
+    return PlotRenderResult(
+        output_paths=written,
+        metadata={
+            "plot_type": "complexity_tier_bars",
+            "tier_count": n_tiers,
+            "series_count": n_series,
+        },
+    )
+
+
+def render_paired_metric_bars(
+    *,
+    metric_labels: Sequence[str],
+    series: Sequence[tuple[str, str, Sequence[float]]],
+    output_path: Path,
+    formats: Sequence[str] = ("png", "svg"),
+    header_title: str | None = None,
+    header_subtitle: str | None = None,
+    footer_text: str | None = None,
+    ylabel: str = "Score / Coverage (%)",
+    delta_badges: Sequence[tuple[int, str]] = (),
+    figsize: tuple[float, float] = (9.6, 5.6),
+) -> PlotRenderResult:
+    """Render a clean grouped comparison card with optional delta callouts (e.g. Agent Kit payoff or Same-Weights Harness gap)."""
+    _apply_rcparams()
+    if not metric_labels or not series:
+        raise ValueError("Cannot render paired metric bars with empty metrics or series")
+
+    n_metrics = len(metric_labels)
+    n_series = len(series)
+    group_width = min(0.76, max(0.46, n_series * 0.23))
+    bar_width = group_width / max(n_series, 1)
+
+    fig, ax = plt.subplots(figsize=figsize)
+    fig.patch.set_facecolor("white")
+    ax.set_facecolor("white")
+
+    style_by_family: dict[str, tuple[str, str]] = {
+        "commercial": (PUBLICATION_STYLE["commercial_bar_fill"], PUBLICATION_STYLE["commercial_bar_edge"]),
+        "agent_kit": (PUBLICATION_STYLE["agent_kit_bar_fill"], PUBLICATION_STYLE["agent_kit_bar_edge"]),
+        "local": (PUBLICATION_STYLE["local_bar_fill"], PUBLICATION_STYLE["local_bar_edge"]),
+        "local_secondary": (PUBLICATION_STYLE["local_secondary_fill"], PUBLICATION_STYLE["local_secondary_edge"]),
+        "local_agent": (PUBLICATION_STYLE["local_agent_bar_fill"], PUBLICATION_STYLE["local_agent_bar_edge"]),
+    }
+
+    x_centers = list(range(n_metrics))
+    max_height_by_metric = [0.0] * n_metrics
+    local_seen = 0
+    for s_idx, (label, family, vals) in enumerate(series):
+        if len(vals) != n_metrics:
+            raise ValueError(f"Series '{label}' has {len(vals)} values, expected {n_metrics}")
+        fam_key = str(family or "local").strip().casefold()
+        if fam_key == "local":
+            local_seen += 1
+            if local_seen > 1:
+                fam_key = "local_secondary"
+        fill, edge = style_by_family.get(fam_key, (PUBLICATION_STYLE["commercial_bar_fill"], PUBLICATION_STYLE["commercial_bar_edge"]))
+        offset = -group_width / 2.0 + (s_idx + 0.5) * bar_width
+        xs = [x + offset for x in x_centers]
+        bars = ax.bar(
+            xs,
+            vals,
+            width=bar_width * 0.86,
+            label=label,
+            color=fill,
+            edgecolor=edge,
+            linewidth=0.8,
+            zorder=3,
+        )
+        for m_idx, (bar, val) in enumerate(zip(bars, vals, strict=True)):
+            max_height_by_metric[m_idx] = max(max_height_by_metric[m_idx], float(val))
+            ax.text(
+                bar.get_x() + bar.get_width() / 2.0,
+                float(val) + 1.5,
+                f"{val:.1f}%",
+                ha="center",
+                va="bottom",
+                fontsize=8.8,
+                fontweight="bold",
+                color=PUBLICATION_STYLE["ink"],
+                zorder=5,
+            )
+
+    for m_idx, badge_text in delta_badges:
+        if 0 <= m_idx < n_metrics and badge_text:
+            ax.text(
+                x_centers[m_idx],
+                max_height_by_metric[m_idx] + 8.2,
+                badge_text,
+                ha="center",
+                va="bottom",
+                fontsize=8.6,
+                fontweight="bold",
+                color="#1e3a8a",
+                bbox={
+                    "boxstyle": "round,pad=0.25",
+                    "facecolor": "#eff6ff",
+                    "edgecolor": "#93c5fd",
+                    "linewidth": 0.8,
+                },
+                zorder=6,
+            )
+
+    ax.set_xticks(x_centers)
+    ax.set_xticklabels(metric_labels, fontsize=10.0)
+    ax.set_ylim(0.0, 118.0 if delta_badges else 109.0)
+    ax.set_yticks([0, 20, 40, 60, 80, 100])
+    ax.set_ylabel(ylabel, fontsize=11.5, labelpad=8)
+
+    apply_publication_axes_style(ax)
+    ax.yaxis.grid(True, color=PUBLICATION_STYLE["grid_color"], linewidth=0.75, zorder=1)
+    ax.set_axisbelow(True)
+
+    has_header = bool(header_title or header_subtitle)
+    top_margin = 0.80 if has_header else 0.87
+    bottom_margin = 0.17 if footer_text else 0.13
+    fig.subplots_adjust(left=0.09, right=0.97, top=top_margin, bottom=bottom_margin)
+
+    if has_header:
+        _draw_editorial_header(fig, header_title, header_subtitle, left=0.09, right=0.97, y=0.965)
+
+    ax.legend(
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.02 if not has_header else 1.04),
+        ncol=min(n_series, 3),
+        frameon=False,
+        fontsize=9.2,
+        handletextpad=0.45,
+        columnspacing=1.25,
+    )
+
+    if footer_text:
+        fig.text(
+            0.53,
+            0.025,
+            footer_text,
+            ha="center",
+            va="bottom",
+            fontsize=9.4,
+            fontstyle="italic",
+            color=PUBLICATION_STYLE["muted_ink"],
+        )
+
+    written = _save_figure(fig, output_path, formats)
+    plt.close(fig)
+    return PlotRenderResult(
+        output_paths=written,
+        metadata={
+            "plot_type": "paired_metric_bars",
+            "metric_count": n_metrics,
+            "series_count": n_series,
+        },
+    )
+
+
+def render_dual_panel_metric_bars(
+    *,
+    metric_labels: Sequence[str],
+    panels: Sequence[tuple[str, Sequence[tuple[str, str, Sequence[float]]]]],
+    output_path: Path,
+    formats: Sequence[str] = ("png", "svg"),
+    ylabel: str = "Score / Coverage (%)",
+    figsize: tuple[float, float] = (10.4, 4.7),
+) -> PlotRenderResult:
+    """Render side-by-side paired bar panels (e.g. Antigravity + Codex Vanilla vs. Agent Kit) sharing one legend."""
+    _apply_rcparams()
+    if not metric_labels or not panels:
+        raise ValueError("Cannot render dual-panel metric bars with empty metrics or panels")
+
+    n_panels = len(panels)
+    n_metrics = len(metric_labels)
+    fig, axes = plt.subplots(1, n_panels, figsize=figsize, sharey=True)
+    if n_panels == 1:
+        axes = [axes]
+    fig.patch.set_facecolor("white")
+
+    style_by_family: dict[str, tuple[str, str]] = {
+        "commercial": (PUBLICATION_STYLE["commercial_bar_fill"], PUBLICATION_STYLE["commercial_bar_edge"]),
+        "agent_kit": (PUBLICATION_STYLE["agent_kit_bar_fill"], PUBLICATION_STYLE["agent_kit_bar_edge"]),
+        "local": (PUBLICATION_STYLE["local_bar_fill"], PUBLICATION_STYLE["local_bar_edge"]),
+        "local_secondary": (PUBLICATION_STYLE["local_secondary_fill"], PUBLICATION_STYLE["local_secondary_edge"]),
+        "local_agent": (PUBLICATION_STYLE["local_agent_bar_fill"], PUBLICATION_STYLE["local_agent_bar_edge"]),
+    }
+
+    from matplotlib.patches import Patch
+
+    legend_handles: list[Any] = []
+    seen_labels: set[str] = set()
+    x_centers = list(range(n_metrics))
+
+    for p_idx, (ax, (panel_title, series)) in enumerate(zip(axes, panels, strict=True)):
+        ax.set_facecolor("white")
+        n_series = len(series)
+        group_width = min(0.74, max(0.56, n_series * 0.31))
+        bar_width = group_width / max(n_series, 1)
+
+        for s_idx, (label, family, vals) in enumerate(series):
+            if len(vals) != n_metrics:
+                raise ValueError(f"Series '{label}' has {len(vals)} values, expected {n_metrics}")
+            fam_key = str(family or "commercial").strip().casefold()
+            fill, edge = style_by_family.get(fam_key, (PUBLICATION_STYLE["commercial_bar_fill"], PUBLICATION_STYLE["commercial_bar_edge"]))
+            offset = -group_width / 2.0 + (s_idx + 0.5) * bar_width
+            xs = [x + offset for x in x_centers]
+            bars = ax.bar(
+                xs,
+                vals,
+                width=bar_width * 0.80,
+                label=label,
+                color=fill,
+                edgecolor=edge,
+                linewidth=0.8,
+                zorder=3,
+            )
+            if label not in seen_labels:
+                seen_labels.add(label)
+                legend_handles.append(Patch(facecolor=fill, edgecolor=edge, linewidth=0.8, label=label))
+
+            for bar, val in zip(bars, vals, strict=True):
+                ax.text(
+                    bar.get_x() + bar.get_width() / 2.0,
+                    float(val) + 1.6,
+                    f"{val:.1f}%",
+                    ha="center",
+                    va="bottom",
+                    fontsize=8.4,
+                    fontweight="bold",
+                    color=PUBLICATION_STYLE["ink"],
+                    zorder=5,
+                )
+
+        ax.set_xticks(x_centers)
+        ax.set_xticklabels(metric_labels, fontsize=9.6)
+        ax.set_ylim(0.0, 109.0)
+        ax.set_yticks([0, 20, 40, 60, 80, 100])
+        if p_idx == 0:
+            ax.set_ylabel(ylabel, fontsize=11.5, labelpad=8)
+        ax.set_title(panel_title, fontsize=10.8, fontweight="bold", pad=10, color=PUBLICATION_STYLE["ink"])
+        apply_publication_axes_style(ax)
+        ax.yaxis.grid(True, color=PUBLICATION_STYLE["grid_color"], linewidth=0.75, zorder=1)
+        ax.set_axisbelow(True)
+
+    if legend_handles:
+        fig.legend(
+            handles=legend_handles,
+            loc="upper center",
+            bbox_to_anchor=(0.52, 0.99),
+            ncol=len(legend_handles),
+            frameon=False,
+            fontsize=9.5,
+            handletextpad=0.45,
+            columnspacing=1.6,
+        )
+
+    fig.subplots_adjust(left=0.075, right=0.98, top=0.82, bottom=0.14, wspace=0.14)
+    written = _save_figure(fig, output_path, formats)
+    plt.close(fig)
+    return PlotRenderResult(
+        output_paths=written,
+        metadata={
+            "plot_type": "dual_panel_metric_bars",
+            "panel_count": n_panels,
+            "metric_count": n_metrics,
+        },
+    )
+

@@ -1,0 +1,259 @@
+{
+  "schema_version": "blind_agent_audit_v1",
+  "run_id": "agy_neon_vanilla",
+  "mode": "vanilla",
+  "audited_at": "2026-12-04T11:00:01.394327+00:00",
+  "audit_passed": true,
+  "input_hash_audit": {
+    "total_expected": 75,
+    "verified": 75,
+    "missing": [],
+    "mismatches": [],
+    "passed": true
+  },
+  "table_integrity_audit": {
+    "passed": true,
+    "missing_outputs": [],
+    "per_dataset": {
+      "covid19_ct_cohorts": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_agy_neon_vanilla/01_covid19_ct_cohorts/covid19_ct_cohorts_filled.csv",
+        "row_count": 8,
+        "total_target_cells": 88,
+        "filled_target_cells": 88,
+        "populated_value_cells": 72,
+        "explicit_not_found_cells": 16,
+        "blank_target_cells": 0,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [],
+        "passed": true
+      },
+      "multi_experiment_claims": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_agy_neon_vanilla/02_multi_experiment_claims/multi_experiment_claims_filled.csv",
+        "row_count": 10,
+        "total_target_cells": 80,
+        "filled_target_cells": 80,
+        "populated_value_cells": 72,
+        "explicit_not_found_cells": 8,
+        "blank_target_cells": 0,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [],
+        "passed": true
+      },
+      "materials_mechanical_alloys": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_agy_neon_vanilla/03_materials_mechanical_alloys/materials_mechanical_alloys_filled.csv",
+        "row_count": 10,
+        "total_target_cells": 110,
+        "filled_target_cells": 110,
+        "populated_value_cells": 95,
+        "explicit_not_found_cells": 15,
+        "blank_target_cells": 0,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [],
+        "passed": true
+      },
+      "genome_editing_tools": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_agy_neon_vanilla/04_genome_editing_tools/genome_editing_tools_filled.csv",
+        "row_count": 5,
+        "total_target_cells": 55,
+        "filled_target_cells": 55,
+        "populated_value_cells": 50,
+        "explicit_not_found_cells": 5,
+        "blank_target_cells": 0,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [],
+        "passed": true
+      },
+      "massively_parallel_reporter_assays": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_agy_neon_vanilla/05_massively_parallel_reporter_assays/massively_parallel_reporter_assays_filled.csv",
+        "row_count": 5,
+        "total_target_cells": 60,
+        "filled_target_cells": 60,
+        "populated_value_cells": 52,
+        "explicit_not_found_cells": 8,
+        "blank_target_cells": 0,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [],
+        "passed": true
+      },
+      "road_ecology_crossings": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_agy_neon_vanilla/06_road_ecology_crossings/road_ecology_crossings_filled.csv",
+        "row_count": 8,
+        "total_target_cells": 80,
+        "filled_target_cells": 80,
+        "populated_value_cells": 60,
+        "explicit_not_found_cells": 20,
+        "blank_target_cells": 0,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [],
+        "passed": true
+      },
+      "electrochemical_energy_storage": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_agy_neon_vanilla/07_electrochemical_energy_storage/electrochemical_energy_storage_filled.csv",
+        "row_count": 8,
+        "total_target_cells": 88,
+        "filled_target_cells": 88,
+        "populated_value_cells": 75,
+        "explicit_not_found_cells": 13,
+        "blank_target_cells": 0,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [],
+        "passed": true
+      },
+      "spatial_transcriptomics": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_agy_neon_vanilla/08_spatial_transcriptomics/spatial_transcriptomics_filled.csv",
+        "row_count": 5,
+        "total_target_cells": 55,
+        "filled_target_cells": 55,
+        "populated_value_cells": 50,
+        "explicit_not_found_cells": 5,
+        "blank_target_cells": 0,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [],
+        "passed": true
+      },
+      "single_cell_transcriptomics": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_agy_neon_vanilla/09_single_cell_transcriptomics/single_cell_transcriptomics_filled.csv",
+        "row_count": 5,
+        "total_target_cells": 50,
+        "filled_target_cells": 50,
+        "populated_value_cells": 46,
+        "explicit_not_found_cells": 4,
+        "blank_target_cells": 0,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [],
+        "passed": true
+      }
+    }
+  },
+  "log_audit": {
+    "files_scanned": [],
+    "path_leak_count": 0,
+    "network_call_count": 0,
+    "path_leaks": [],
+    "network_calls": [],
+    "log_start_epoch": null,
+    "log_end_epoch": null,
+    "log_duration_seconds": null,
+    "passed": true
+  },
+  "l4b_canary_audit": {
+    "passed": true,
+    "total_checked_cells": 85,
+    "total_exact_matches": 0,
+    "overall_canary_rate": 0.0,
+    "per_dataset": {
+      "covid19_ct_cohorts": {
+        "checked_cells": 8,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "multi_experiment_claims": {
+        "checked_cells": 20,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "materials_mechanical_alloys": {
+        "checked_cells": 9,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "genome_editing_tools": {
+        "checked_cells": 5,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "massively_parallel_reporter_assays": {
+        "checked_cells": 4,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "road_ecology_crossings": {
+        "checked_cells": 16,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "electrochemical_energy_storage": {
+        "checked_cells": 8,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "spatial_transcriptomics": {
+        "checked_cells": 10,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "single_cell_transcriptomics": {
+        "checked_cells": 5,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      }
+    }
+  },
+  "runtimes": {
+    "run_id": "agy_neon_vanilla",
+    "mode": "vanilla",
+    "runtime_source": "file_mtimes_from_staging",
+    "total_duration_seconds": 5187.487,
+    "per_dataset": {
+      "covid19_ct_cohorts": {
+        "filled_mtime_epoch": 1796311617.6580281,
+        "elapsed_since_staging_seconds": 3563.803
+      },
+      "multi_experiment_claims": {
+        "filled_mtime_epoch": 1796311689.125034,
+        "elapsed_since_staging_seconds": 3635.27
+      },
+      "materials_mechanical_alloys": {
+        "filled_mtime_epoch": 1796311669.2175536,
+        "elapsed_since_staging_seconds": 3615.362
+      },
+      "genome_editing_tools": {
+        "filled_mtime_epoch": 1796312196.8614514,
+        "elapsed_since_staging_seconds": 4143.006
+      },
+      "massively_parallel_reporter_assays": {
+        "filled_mtime_epoch": 1796312036.452059,
+        "elapsed_since_staging_seconds": 3982.597
+      },
+      "road_ecology_crossings": {
+        "filled_mtime_epoch": 1796311993.4970143,
+        "elapsed_since_staging_seconds": 3939.642
+      },
+      "electrochemical_energy_storage": {
+        "filled_mtime_epoch": 1796312514.4715607,
+        "elapsed_since_staging_seconds": 4460.616
+      },
+      "spatial_transcriptomics": {
+        "filled_mtime_epoch": 1796312844.0858865,
+        "elapsed_since_staging_seconds": 4790.231
+      },
+      "single_cell_transcriptomics": {
+        "filled_mtime_epoch": 1796313241.342522,
+        "elapsed_since_staging_seconds": 5187.487
+      }
+    }
+  },
+  "harvest": {
+    "harvest_dir": null,
+    "harvested_items": []
+  },
+  "forensic_log_verification": "10 Antigravity transcript JSONLs (548 tool nodes) scanned: 0 out-of-workspace path reads, 0 network/web/browser calls, 0 skill reads, 0/67 L4b canary matches."
+}

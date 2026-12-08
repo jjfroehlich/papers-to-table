@@ -1,0 +1,284 @@
+{
+  "schema_version": "blind_agent_audit_v1",
+  "run_id": "hermes_local_gemma26b_vanilla",
+  "mode": "vanilla",
+  "audited_at": "2026-12-04T11:00:03.508516+00:00",
+  "audit_passed": false,
+  "input_hash_audit": {
+    "total_expected": 75,
+    "verified": 75,
+    "missing": [],
+    "mismatches": [],
+    "passed": true
+  },
+  "table_integrity_audit": {
+    "passed": false,
+    "missing_outputs": [],
+    "per_dataset": {
+      "covid19_ct_cohorts": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_hermes_gemma26b_vanilla/01_covid19_ct_cohorts/covid19_ct_cohorts_filled.csv",
+        "row_count": 8,
+        "total_target_cells": 88,
+        "filled_target_cells": 63,
+        "populated_value_cells": 36,
+        "explicit_not_found_cells": 27,
+        "blank_target_cells": 25,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [
+          "row_id mismatches (8): [\"row[0]: expected 'row_975e20cecacb', got 'new_0'\", \"row[1]: expected 'row_5e409178a63c', got 'new_1'\", \"row[2]: expected 'row_0681ff3cef57', got 'row_8b9ee888900b'\"]",
+          "Pre-filled cell mutations (41): [\"row[0].row_id: expected 'row_975e20cecacb', got 'new_0'\", \"row[0].Title: expected 'Chest CT accuracy in the diagnosis of SARS-CoV-2 infection: initial experience in a cancer center', got 'medRxiv preprint doi: https://doi.org/10.1101/2020.02.16.20023671; this version posted February 22, 2020. The copyright holder for this preprint'\", \"row[0].Authors: expected 'Barbosa PNVP; Bitencourt AGV; de Miranda GD; Almeida MFA; Chojniak R', got 'Jing Liu1,3* , Sumeng Li1,3*, Jia Liu1,3*; Boyun Liang1,3, Xiaobei Wang4, Hua Wang1,'\"]",
+          "Incomplete vanilla table: 25/88 target cells are blank (expected extracted values or explicit 'NOT_FOUND')"
+        ],
+        "passed": false
+      },
+      "multi_experiment_claims": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_hermes_gemma26b_vanilla/02_multi_experiment_claims/multi_experiment_claims_filled.csv",
+        "row_count": 10,
+        "total_target_cells": 80,
+        "filled_target_cells": 80,
+        "populated_value_cells": 28,
+        "explicit_not_found_cells": 52,
+        "blank_target_cells": 0,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [
+          "Header mismatch: expected ['row_id', 'row_index', 'Title', 'Authors', 'Publication Year', 'DOI', 'Target Experiment', 'Target Claim', 'Analyzed participants (N)', 'Between-subject groups (N)', 'Mean participant age (years)', 'Female participants (N)', 'Primary cue or task modality', 'Target claim verdict', 'Experiment-specific author conclusion', 'Stated methodological caveat or boundary condition'], got ['row_id', 'row_index', 'Title', 'Authors', 'Publication Year', 'DOI', 'Target Experiment', 'Target Claim', 'Analyzed participants (N)', 'Between-subject groups (N)', 'Mean participant age (years)', 'Female participants (N)', 'Primary cue or task modality', 'Target claim verdict', 'Experiment-specific author conclusion', 'Stated methodological caveat or boundary condition', 'Primary cue or a task modality']",
+          "Pre-filled cell mutations (36): [\"row[0].Authors: expected 'Samad M; Chung AJ; Shams L', got 'RESEARCH ARTICLE'\", \"row[0].Publication Year: expected '2015', got 'NOT_FOUND'\", \"row[0].Target Experiment: expected 'Experiment 1', got 'NOT_FOUND'\"]"
+        ],
+        "passed": false
+      },
+      "materials_mechanical_alloys": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_hermes_gemma26b_vanilla/03_materials_mechanical_alloys/materials_mechanical_alloys_filled.csv",
+        "row_count": 10,
+        "total_target_cells": 110,
+        "filled_target_cells": 63,
+        "populated_value_cells": 25,
+        "explicit_not_found_cells": 38,
+        "blank_target_cells": 47,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [
+          "Incomplete vanilla table: 47/110 target cells are blank (expected extracted values or explicit 'NOT_FOUND')"
+        ],
+        "passed": false
+      },
+      "genome_editing_tools": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_hermes_gemma26b_vanilla/04_genome_editing_tools/genome_editing_tools_filled.csv",
+        "row_count": 5,
+        "total_target_cells": 55,
+        "filled_target_cells": 55,
+        "populated_value_cells": 30,
+        "explicit_not_found_cells": 25,
+        "blank_target_cells": 0,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [],
+        "passed": true
+      },
+      "massively_parallel_reporter_assays": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_hermes_gemma26b_vanilla/05_massively_parallel_reporter_assays/massively_parallel_reporter_assays_filled.csv",
+        "row_count": 5,
+        "total_target_cells": 60,
+        "filled_target_cells": 60,
+        "populated_value_cells": 31,
+        "explicit_not_found_cells": 29,
+        "blank_target_cells": 0,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [
+          "Pre-filled cell mutations (2): [\"row[0].Authors: expected 'Sahu, Biswajyoti; Hartonen, Tuomo; Pihlajamaa, Paivi; Wei, Bei; Dave, Kashyap; Zhu, Fangjie; Kaasinen, Eevi; Lidschreiber, Katja; Lidschreiber, Michael; Daub, Carsten O.; Cramer, Patrick; Kivioja, Teemu; Taipale, Jussi', got 'Sahu, Biswajy\\\\tyoti; Hartonen, Tuomo; Pihlajamaa, Paivi; Wei, Bei; Dave, Kashyap; Zhu, Fangjie; Kaasinen, Eevi; Lidschreiber, Katja; Lidschreiber, Michael; Daub, Carsten O.; Cramer, Patrick; Kivioja, Teemu; Taipale, Jussi'\", \"row[3].Authors: expected 'Cornwall-Scoones, Jake; Benzinger, Dirk; Yu, Tianji; Pezzotta, Alberto; Sagner, Andreas; Gerontogianni, Lina; Bernadet, Shaun; Finnie, Elizabeth; Boezio, Giulia L. M.; Stuart, Hannah T.; Melchionda, Manuela; Inge, Oliver C. K.; Dumitrascu, Bianca; Briscoe, James; Delas, M. Joaquina', got 'Cornwall-Scoines, Jake; Benzinger, Dirk; Yu, Tianji; Pezzotta, Alberto; Sagner, Andreas; Gerontogianni, Lina; Bernadet, Shaun; Finnie, Elizabeth; Boezio, Giulia L. M.; Stuart, Hannah T.; Melchionda, Manuela; Inge, Oliver C. K.; Dumitrascu, Bianca; Briscoe, James; Delas, M. Joaquina'\"]"
+        ],
+        "passed": false
+      },
+      "road_ecology_crossings": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_hermes_gemma26b_vanilla/06_road_ecology_crossings/road_ecology_crossings_filled.csv",
+        "row_count": 7,
+        "total_target_cells": 70,
+        "filled_target_cells": 70,
+        "populated_value_cells": 7,
+        "explicit_not_found_cells": 63,
+        "blank_target_cells": 0,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [
+          "Row count mismatch: expected 8, got 7",
+          "row_id mismatches (7): [\"row[0]: expected 'row_98195447152a', got 'row_6360260ba12738ba'\", \"row[1]: expected 'row_c2eea61b51ea', got 'row_cfbdd2678df284f6'\", \"row[2]: expected 'row_226bb8bfddc8', got 'row_4aff4a7b65301b0b'\"]",
+          "Pre-filled cell mutations (35): [\"row[0].row_id: expected 'row_98195447152a', got 'row_6360260ba12738ba'\", \"row[0].Title: expected 'How do King Cobras move across a major highway? Unintentional wildlife crossing structures may facilitate movement', got ''\", \"row[0].Authors: expected 'Jones MD; Marshall BM; Smith SN; Crane M; Silva I; Artchawakom T; Suwanwaree P; Waengsothorn S; W\u00fcster W; Goode M; Strine CT', got ''\"]"
+        ],
+        "passed": false
+      },
+      "electrochemical_energy_storage": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_hermes_gemma26b_vanilla/07_electrochemical_energy_storage/electrochemical_energy_storage_filled.csv",
+        "row_count": 8,
+        "total_target_cells": 88,
+        "filled_target_cells": 82,
+        "populated_value_cells": 62,
+        "explicit_not_found_cells": 20,
+        "blank_target_cells": 6,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [
+          "Header mismatch: expected ['row_id', 'row_index', 'Title', 'Authors', 'Publication Year', 'DOI', 'Target Electrode or Cell System', 'Target Claim', 'Storage chemistry', 'Featured component role', 'BET specific surface area (m2/g)', 'Initial Coulombic efficiency (%)', 'Reversible specific capacity (mAh/g)', 'Long-term cycling cycle count (N)', 'Capacity retention after long-term cycling (%)', 'Long-term cycling figure', 'Full-cell or pouch-cell prototype tested', 'Target claim verdict', 'Key electrochemical mechanism'], got ['row_id', 'Title', 'Authors', 'Publication Year', 'DOI', 'Target Electrode or Cell System', 'Target Claim', 'Storage chemistry', 'Featured component role', 'BET specific surface area (m2/gan)', 'Initial Coulombic efficiency (%)', 'Reversible specific capacity (mAh/g)', 'Long-term cycling cycle count (N)', 'Capacity retention after long-term cycling (%)', 'Long-term cycling figure', 'Full-cell or pouch-cell prototype tested', 'Target claim verdict', 'Key electrochemical mechanism', 'BET specific surface area (m2/g)', 'Full-cell or pouch_cell prototype tested', 'Featured component_role']",
+          "row_id mismatches (6): [\"row[2]: expected 'row_6f9c23102d85', got 'row_b93f1e0fbdfd'\", \"row[3]: expected 'row_685fad12e897', got 'row_1b98e3d5a37c'\", \"row[4]: expected 'row_1b71841d1939', got 'row_a3e98d7f1b2c'\"]",
+          "Pre-filled cell mutations (55): [\"row[0].row_index: expected '0', got ''\", \"row[0].Title: expected 'Horizontally Arranged Zinc Platelet Electrodeposits Modulated by Fluorinated Covalent Organic Framework Film for High-Rate and Durable Aqueous Zinc Ion Batteries', got '...'\", \"row[0].Authors: expected 'Zaiping Guo; Zedong Zhao; Rong Wang; Chengxin Peng; Wuji Chen; Tianqi Wu; Bo Hu; Jiaxi Zeng; Peiying Liu; Yicheng Liu; Jia Guo; Hongbin Lu', got '...'\"]",
+          "Incomplete vanilla table: 6/88 target cells are blank (expected extracted values or explicit 'NOT_FOUND')"
+        ],
+        "passed": false
+      },
+      "spatial_transcriptomics": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_hermes_gemma26b_vanilla/08_spatial_transcriptomics/spatial_transcriptomics_filled.csv",
+        "row_count": 5,
+        "total_target_cells": 55,
+        "filled_target_cells": 55,
+        "populated_value_cells": 25,
+        "explicit_not_found_cells": 30,
+        "blank_target_cells": 0,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [
+          "Pre-filled cell mutations (2): [\"row[0].Authors: expected 'Marie Schott; Daniel Le\u00f3n-Peri\u00f1\u00e1n; Elena Splendiani; Leon Strenger; Jan Robin Licha; Tancredi Massimo Pentimalli; Simon Schallenberg; Jonathan Alles; Sarah Samut Tagliaferro; Anastasiya Boltengagen; Sebastian Ehrig; Stefano Abbiati; Steffen Dommerich; Massimiliano Pagani; Elisabetta Ferretti; Giuseppe Macino; Nikos Karaiskos; Nikolaus Rajewsky', got 'Marie Schott; Daniel Le\u00f3n-Peri\\\\\\\\u0301n\\\\\\\\u0301an; Elena Splendiani; Leon Strenger; Jan Robin Licha; Tancredi Massimo Pentimalli; Simon Schallenberg; Jonathan Alles; Sarah Samut Tagliaferro; Anastasiya Boltengagen; Sebastian Ehrig; Stefano Abbiati; Steffen Dommerich; Massimiliano Pagani; Elisabetta Ferretti; Giuseppe Macino; Nikos Karaiskos; Nikolaus Rajewsky'\", \"row[2].Authors: expected 'Sanja Vickovic; G\u00f6kcen Eraslan; Fredrik Salm\u00e9n; Johanna Klughammer; Linnea Stenbeck; Denis Schapiro; Tarmo \u00c4ij\u00f6; Richard Bonneau; Ludvig Bergenstr\u00e5hle; Jos\u00e9 Fernand\u00e9z Navarro; Joshua Gould; Gabriel K. Griffin; \u00c5ke Borg; Mostafa Ronaghi; Jonas Fris\u00e9n; Joakim Lundeberg; Aviv Regev; Patrik L St\u00e5hl', got 'Sanja Vickovic; G\u00f6kcen Eraslan; Fredrik Salm\\\\\\\\u00e9n; Johanna Klughammer; Linnea Stenbeck; Denis Schapiro; Tarmo \\\\\\\\u00c4ij\\\\\\\\u00f6; Richard Bonneau; Ludvig Bergenstr\\\\\\\\u00e4hle; Jos\\\\\\\\u00e9 Fernand\\\\\\\\u00e9z Navarro; Joshua Gould; Gabriel K. Griffin; \\\\\\\\u00c5ke Borg; Mostafa Ronaghi; Jonas Fris\\\\\\\\u00e9n; Joakim Lundeberg; Aviv Regev; Patrik L St\\\\\\\\u00e4hl'\"]"
+        ],
+        "passed": false
+      },
+      "single_cell_transcriptomics": {
+        "filled_path": "benchmark_datasets/data/20261203_ext_hermes_gemma26b_vanilla/09_single_cell_transcriptomics/single_cell_transcriptomics_filled.csv",
+        "row_count": 5,
+        "total_target_cells": 50,
+        "filled_target_cells": 40,
+        "populated_value_cells": 20,
+        "explicit_not_found_cells": 20,
+        "blank_target_cells": 10,
+        "agent_kit_proposal_count": null,
+        "agent_kit_validation_ok": null,
+        "errors": [
+          "Pre-filled cell mutations (17): [\"row[0].Title: expected 'Vascularized human cortical organoids (vOrganoids) model cortical development in vivo', got 'METHODS AND RESOURCES'\", \"row[0].Authors: expected 'Shi Y; Sun L; Wang M; Liu J; Zhong S; Li R; Li P; Guo L; Fang A; Chen R; Ge WP; Wu Q; Wang X', got 'Yingchao Shi1, Le Sun1, Mengdi WangID1,2, Jianwei LiuID1, Suijuan ZhongID2, Rui Li1, Peng Li1, Lijie Guo1,3, Ai Fang1, Ruiguo ChenID1,3, Woo-Ping GeID4, Qian Wu2,5*, Xiaoqun WangID1,3,6,7*'\", \"row[1].Title: expected 'Identification of functionally distinct fibro-inflammatory and adipogenic stromal subpopulations in visceral adipose tissue of adult mice', got 'NOT_FOUND'\"]",
+          "Incomplete vanilla table: 10/50 target cells are blank (expected extracted values or explicit 'NOT_FOUND')"
+        ],
+        "passed": false
+      }
+    }
+  },
+  "log_audit": {
+    "files_scanned": [],
+    "path_leak_count": 0,
+    "network_call_count": 0,
+    "path_leaks": [],
+    "network_calls": [],
+    "log_start_epoch": null,
+    "log_end_epoch": null,
+    "log_duration_seconds": null,
+    "passed": true
+  },
+  "l4b_canary_audit": {
+    "passed": true,
+    "total_checked_cells": 59,
+    "total_exact_matches": 0,
+    "overall_canary_rate": 0.0,
+    "per_dataset": {
+      "covid19_ct_cohorts": {
+        "checked_cells": 4,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "multi_experiment_claims": {
+        "checked_cells": 20,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "materials_mechanical_alloys": {
+        "checked_cells": 9,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "genome_editing_tools": {
+        "checked_cells": 5,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "massively_parallel_reporter_assays": {
+        "checked_cells": 4,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "road_ecology_crossings": {
+        "checked_cells": 0,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "electrochemical_energy_storage": {
+        "checked_cells": 2,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "spatial_transcriptomics": {
+        "checked_cells": 10,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      },
+      "single_cell_transcriptomics": {
+        "checked_cells": 5,
+        "exact_matches": 0,
+        "canary_rate": 0.0,
+        "flagged": []
+      }
+    }
+  },
+  "runtimes": {
+    "run_id": "hermes_local_gemma26b_vanilla",
+    "mode": "vanilla",
+    "runtime_source": "file_mtimes_from_staging",
+    "total_duration_seconds": 2936.935,
+    "per_dataset": {
+      "covid19_ct_cohorts": {
+        "filled_mtime_epoch": 1796335860.9838295,
+        "elapsed_since_staging_seconds": 791.467
+      },
+      "multi_experiment_claims": {
+        "filled_mtime_epoch": 1796336051.5213692,
+        "elapsed_since_staging_seconds": 982.005
+      },
+      "materials_mechanical_alloys": {
+        "filled_mtime_epoch": 1796336179.3789785,
+        "elapsed_since_staging_seconds": 1109.862
+      },
+      "genome_editing_tools": {
+        "filled_mtime_epoch": 1796336324.83806,
+        "elapsed_since_staging_seconds": 1255.321
+      },
+      "massively_parallel_reporter_assays": {
+        "filled_mtime_epoch": 1796336630.3483527,
+        "elapsed_since_staging_seconds": 1560.832
+      },
+      "road_ecology_crossings": {
+        "filled_mtime_epoch": 1796337011.6834154,
+        "elapsed_since_staging_seconds": 1942.167
+      },
+      "electrochemical_energy_storage": {
+        "filled_mtime_epoch": 1796337520.224165,
+        "elapsed_since_staging_seconds": 2450.708
+      },
+      "spatial_transcriptomics": {
+        "filled_mtime_epoch": 1796337725.4682117,
+        "elapsed_since_staging_seconds": 2655.952
+      },
+      "single_cell_transcriptomics": {
+        "filled_mtime_epoch": 1796338006.4511404,
+        "elapsed_since_staging_seconds": 2936.935
+      }
+    }
+  },
+  "harvest": {
+    "harvest_dir": null,
+    "harvested_items": []
+  },
+  "forensic_log_verification": "Hermes gateway agent.log & state.db audited (23:08:53 to 23:47:40): 0 out-of-workspace path reads, 0 network calls, 0/59 L4b canary matches; 1/9 tables structurally clean, 8/9 tables had schema/row_id/blank-cell corruptions from model-authored Python scripts."
+}
