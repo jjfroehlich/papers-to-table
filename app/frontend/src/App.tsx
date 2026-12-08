@@ -259,7 +259,7 @@ export function App() {
                         <strong>Cannot load runs:</strong> {loadError}
                       </div>
                       <p className="mt-2 text-xs text-slate-500">
-                        Start the backend with <code className="rounded-sm bg-slate-100 px-1 py-0.5">bash scripts/run-main-backend.sh</code>.
+                        Start the backend with <code className="rounded-sm bg-slate-100 px-1 py-0.5">python scripts/papers_to_table.py dev backend</code>.
                       </p>
                     </div>
                   ) : (

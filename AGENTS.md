@@ -87,15 +87,20 @@ When a task bundle is large but coherent:
 
 Use these as the default happy path unless the task specifically needs lower-level commands:
 
-- repository-root wrapper scripts:
-  - start backend: `bash scripts/run-main-backend.sh`
-  - start frontend: `bash scripts/run-main-frontend.sh`
-  - backend tests: `bash scripts/test-main-backend.sh`
-  - frontend tests: `bash scripts/test-main-frontend.sh`
-  - combined verification: `bash scripts/verify-main-app-full.sh`
-  - minimum smoke pass: `bash scripts/verify-minimum-smoke.sh`
 - install/update managed runtimes and all app dependencies: `python scripts/papers_to_table.py install` / `update`
 - inspect setup: `python scripts/papers_to_table.py doctor`
+- start browser review mode (backend + frontend): `python scripts/papers_to_table.py review`
+- start individual dev servers or build frontend:
+  - backend dev server: `python scripts/papers_to_table.py dev backend`
+  - frontend dev server: `python scripts/papers_to_table.py dev frontend`
+  - frontend production build: `python scripts/papers_to_table.py dev build-frontend`
+- run test suites:
+  - backend tests: `python scripts/papers_to_table.py test backend`
+  - frontend tests: `python scripts/papers_to_table.py test frontend`
+  - eval tests: `python scripts/papers_to_table.py test eval`
+  - optimizer tests: `python scripts/papers_to_table.py test optimizer`
+  - agent-kit tests: `python scripts/papers_to_table.py test agent-kit`
+  - all test suites: `python scripts/papers_to_table.py test all`
 - run development tools: `python scripts/papers_to_table.py exec python|node|npm ...`
 
 ## Definition of done
@@ -147,7 +152,8 @@ Apply each item to the affected scope; do not use the checklist to expand a loca
 - Use the Evidence-first workflow to route spec reading. Consult `specs/decisions.md` for relevant durable choices, the improvement/results ledgers for experiment work, and `specs/plan.md`/`specs/tasks.md` when direction or status matters.
 - Do not maintain a `specs/archive/` directory; Git history preserves superseded specs, rationale, and old ledgers.
 - When working inside `specs/`, follow `specs/AGENTS.md` for the spec-specific workflow.
-- `README.md` is the short repo entry point. `docs/` is the MkDocs manual for operators, agents, and developers. `specs/` is canonical implementation truth. 
+- When working inside `docs/`, follow `docs/AGENTS.md` for human-facing manual rules and style.
+- `README.md` is the short repo entry point. `docs/` is the human-facing MkDocs manual for users and operators (keep rebuild-grade implementation internals and experiment ledgers in `specs/`). `specs/` is canonical implementation truth.
 - Update only the docs whose truth changed, but do it in the same pass as the behavior change.
 - When adding, removing, or renaming manual pages, update `tools/docs/mkdocs.yml` navigation in the same pass.
 - Remove stale links when moving docs pages.

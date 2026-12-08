@@ -228,6 +228,8 @@ VALID_WRAPPER_SUBCOMMANDS = {
     "eval",
     "optimizer",
     "docs",
+    "test",
+    "dev",
 }
 
 
@@ -275,6 +277,74 @@ def check_wrapper_commands(errors: list[str]) -> None:
         )
 
 
+INTERNAL_DOCS_EXCLUDED_PATHS = {
+    "docs/AGENTS.md",
+    "docs/README.md",
+    "docs/diagrams/refined_svg/README.md",
+    "docs/screenshots/refreshing-screenshots.md",
+}
+
+DOCS_ENGINEERING_LOG_PATTERNS = [
+    re.compile(r"\bpost-Batch-\d+\b", re.IGNORECASE),
+    re.compile(r"\bBatch\s+\d+[a-z]?-\d+\b", re.IGNORECASE),
+    re.compile(r"\b(?:q38[a-z]\d+|ft_j\d+_[a-z0-9_]+|s_ik\d+|s_m\d+)\b"),
+]
+
+MD_URL_TARGET_RE = re.compile(r"\]\([^)]*\)")
+
+
+def _mkdocs_excludes_agents_md(mkdocs_text: str) -> bool:
+    in_exclude_block = False
+    for line in mkdocs_text.splitlines():
+        if re.match(r"^\s*exclude_docs\s*:", line):
+            in_exclude_block = True
+            continue
+        if in_exclude_block:
+            if line.strip() and not line.startswith((" ", "\t")):
+                break
+            if line.strip() in {"/AGENTS.md", "AGENTS.md"}:
+                return True
+    return False
+
+
+def check_docs_hygiene(errors: list[str]) -> None:
+    """Guard user-facing docs/ against unpublished internal files and lab-log leakage."""
+    docs_agents = REPO_ROOT / "docs" / "AGENTS.md"
+    mkdocs_yml = REPO_ROOT / "tools" / "docs" / "mkdocs.yml"
+    if docs_agents.exists() and mkdocs_yml.exists():
+        mkdocs_text = mkdocs_yml.read_text(encoding="utf-8", errors="replace")
+        if not _mkdocs_excludes_agents_md(mkdocs_text):
+            fail(
+                errors,
+                "docs/AGENTS.md exists but is not excluded under exclude_docs in tools/docs/mkdocs.yml",
+            )
+
+    docs_dir = REPO_ROOT / "docs"
+    if not docs_dir.exists():
+        return
+
+    leaks: list[str] = []
+    for path in sorted(docs_dir.rglob("*.md")):
+        rel_path = rel(path)
+        if rel_path in INTERNAL_DOCS_EXCLUDED_PATHS:
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            prose_line = MD_URL_TARGET_RE.sub("]()", line)
+            for pattern in DOCS_ENGINEERING_LOG_PATTERNS:
+                match = pattern.search(prose_line)
+                if match:
+                    leaks.append(f"{rel_path}:{lineno}: '{match.group(0)}' in {line.strip()}")
+                    break
+
+    if leaks:
+        fail(
+            errors,
+            "Published docs/ pages contain internal engineering/experiment-log tokens (keep in specs/experiment-results.md):\n"
+            + "\n".join(leaks),
+        )
+
+
 def main() -> int:
     errors: list[str] = []
     check_required_files(errors)
@@ -283,6 +353,7 @@ def main() -> int:
     check_benchmarks(errors)
     check_skill_root(errors)
     check_wrapper_commands(errors)
+    check_docs_hygiene(errors)
 
     if errors:
         print("Spec drift check failed:\n", file=sys.stderr)

@@ -32,6 +32,8 @@ def test_central_cli_help_commands_exit_successfully():
         [sys.executable, "scripts/papers_to_table.py", "optimizer", "full-benchmark", "--help"],
         [sys.executable, "scripts/papers_to_table.py", "docs", "serve", "--help"],
         [sys.executable, "scripts/papers_to_table.py", "docs", "build", "--help"],
+        [sys.executable, "scripts/papers_to_table.py", "test", "--help"],
+        [sys.executable, "scripts/papers_to_table.py", "dev", "--help"],
     ]
 
     for command in commands:
@@ -126,11 +128,17 @@ def test_install_delegates_to_managed_environment(monkeypatch):
 
 def test_new_command_help_and_parser():
     cli = _load_cli_module()
-    for command in ("update", "doctor", "exec"):
+    for command in ("update", "doctor", "exec", "test", "dev"):
         result = subprocess.run([sys.executable, str(CLI_PATH), command, "--help"], capture_output=True, text=True)
         assert result.returncode == 0, result.stderr
     args = cli.build_parser().parse_args(["exec", "npm", "--prefix", "app/frontend", "run", "build"])
     assert args.arguments == ["npm", "--prefix", "app/frontend", "run", "build"]
+    test_args = cli.build_parser().parse_args(["test", "backend", "-q", "-k", "command_surface"])
+    assert test_args.target == "backend"
+    assert test_args.extra_args == ["-q", "-k", "command_surface"]
+    dev_args = cli.build_parser().parse_args(["dev", "build-frontend"])
+    assert dev_args.target == "build-frontend"
+    assert dev_args.extra_args == []
 
 
 def test_startup_rejects_incomplete_environment_before_launch(monkeypatch):

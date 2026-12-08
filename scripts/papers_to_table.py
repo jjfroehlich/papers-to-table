@@ -24,6 +24,7 @@ BACKEND_SRC_DIR = APP_DIR / "backend" / "src"
 FRONTEND_DIR = APP_DIR / "frontend"
 EVAL_DIR = REPO_ROOT / "tools" / "eval"
 OPTIMIZER_DIR = REPO_ROOT / "tools" / "optimizer"
+AGENT_KIT_DIR = REPO_ROOT / "skills" / "papers-to-table-agent-kit"
 MKDOCS_CONFIG = REPO_ROOT / "tools" / "docs" / "mkdocs.yml"
 DOCS_REQUIREMENTS = REPO_ROOT / "tools" / "docs" / "requirements.txt"
 
@@ -570,6 +571,87 @@ def cmd_docs_build(args: argparse.Namespace) -> int:
     return _run(cmd, cwd=REPO_ROOT, env=os.environ.copy())
 
 
+def _strip_leading_dashdash(extra: list[str]) -> list[str]:
+    if extra and extra[0] == "--":
+        return extra[1:]
+    return extra
+
+
+def _run_test_target(target: str, extra_args: list[str]) -> int:
+    if target == "backend":
+        env = _env_with_pythonpath(BACKEND_SRC_DIR)
+        cmd = [sys.executable, "-m", "pytest", "tests/backend"]
+        if not any(arg == "-m" or arg.startswith("-m") for arg in extra_args):
+            cmd.extend(["-m", "not e2e and not smoke"])
+        cmd.extend(extra_args)
+        return _run(cmd, cwd=APP_DIR, env=env)
+    if target == "frontend":
+        _, managed_node, managed_npm = Environment(REPO_ROOT).runtime()
+        cmd = [str(managed_node), str(managed_npm), "test", "--", "--run", *extra_args]
+        return _run(cmd, cwd=FRONTEND_DIR, env=os.environ.copy())
+    if target == "eval":
+        env = _env_with_pythonpath(EVAL_DIR)
+        cmd = [sys.executable, "-m", "pytest", "tests", *extra_args]
+        return _run(cmd, cwd=EVAL_DIR, env=env)
+    if target == "optimizer":
+        env = _env_with_pythonpath(OPTIMIZER_DIR)
+        env.setdefault("MPLBACKEND", "Agg")
+        cmd = [sys.executable, "-m", "pytest", "tests", *extra_args]
+        return _run(cmd, cwd=OPTIMIZER_DIR, env=env)
+    if target == "agent-kit":
+        cmd = [sys.executable, "-m", "pytest", str(AGENT_KIT_DIR / "tests"), *extra_args]
+        return _run(cmd, cwd=REPO_ROOT, env=os.environ.copy())
+    raise SetupError(f"Unknown test target: {target}")
+
+
+def cmd_test(args: argparse.Namespace) -> int:
+    extra_args = _strip_leading_dashdash(list(args.extra_args))
+    if args.target != "all":
+        return _run_test_target(args.target, extra_args)
+    if extra_args:
+        print(
+            "Extra arguments are not supported with 'test all'. Pass them to a single suite target instead.",
+            file=sys.stderr,
+        )
+        return 2
+    suites = ("backend", "frontend", "eval", "optimizer", "agent-kit")
+    results: list[tuple[str, int]] = []
+    for suite in suites:
+        print(f"== Running test suite: {suite} ==", flush=True)
+        code = _run_test_target(suite, [])
+        results.append((suite, code))
+        print(flush=True)
+    print("== Test Summary ==", flush=True)
+    for suite, code in results:
+        status = "PASS" if code == 0 else f"FAIL (exit {code})"
+        print(f"  {suite:<12} {status}", flush=True)
+    return 0 if all(code == 0 for _, code in results) else 1
+
+
+def cmd_dev(args: argparse.Namespace) -> int:
+    extra_args = _strip_leading_dashdash(list(args.extra_args))
+    if args.target == "backend":
+        env = _env_with_pythonpath(BACKEND_SRC_DIR)
+        cmd = [sys.executable, "-m", "uvicorn", "backend.app.main:app", "--reload", "--no-proxy-headers"]
+        if not any(arg == "--host" or arg.startswith("--host=") for arg in extra_args):
+            cmd.extend(["--host", "127.0.0.1"])
+        if not any(arg == "--port" or arg.startswith("--port=") for arg in extra_args):
+            cmd.extend(["--port", "8000"])
+        cmd.extend(extra_args)
+        return _run(cmd, cwd=APP_DIR, env=env)
+    if args.target == "frontend":
+        _, managed_node, managed_npm = Environment(REPO_ROOT).runtime()
+        cmd = [str(managed_node), str(managed_npm), "run", "dev"]
+        if extra_args:
+            cmd.extend(["--", *extra_args])
+        return _run(cmd, cwd=FRONTEND_DIR, env=os.environ.copy())
+    if args.target == "build-frontend":
+        _, managed_node, managed_npm = Environment(REPO_ROOT).runtime()
+        cmd = [str(managed_node), str(managed_npm), "run", "build", *extra_args]
+        return _run(cmd, cwd=FRONTEND_DIR, env=os.environ.copy())
+    raise SetupError(f"Unknown dev target: {args.target}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="papers-to-table")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -701,6 +783,38 @@ def build_parser() -> argparse.ArgumentParser:
     docs_build = docs_sub.add_parser("build", help="Build static docs")
     docs_build.add_argument("--strict", action="store_true")
     docs_build.set_defaults(func=cmd_docs_build)
+
+    test_cmd = subparsers.add_parser(
+        "test",
+        help="Run test suites (backend, frontend, eval, optimizer, agent-kit, all)",
+    )
+    test_cmd.add_argument(
+        "target",
+        choices=("backend", "frontend", "eval", "optimizer", "agent-kit", "all"),
+        help="Test suite to run",
+    )
+    test_cmd.add_argument(
+        "extra_args",
+        nargs=argparse.REMAINDER,
+        help="Additional arguments forwarded to the underlying test runner",
+    )
+    test_cmd.set_defaults(func=cmd_test)
+
+    dev_cmd = subparsers.add_parser(
+        "dev",
+        help="Run individual development servers or build the frontend",
+    )
+    dev_cmd.add_argument(
+        "target",
+        choices=("backend", "frontend", "build-frontend"),
+        help="Development target to run",
+    )
+    dev_cmd.add_argument(
+        "extra_args",
+        nargs=argparse.REMAINDER,
+        help="Additional arguments forwarded to the underlying command",
+    )
+    dev_cmd.set_defaults(func=cmd_dev)
 
     return parser
 
