@@ -9,6 +9,25 @@ from typing import Any
 STRUCTURED_FIELD_TYPES = {"boolean", "categorical", "numeric"}
 FIELD_TYPES = {*STRUCTURED_FIELD_TYPES, "text"}
 COMPLEXITY_TIERS = ("L1", "L2", "L3", "L4a", "L4b")
+COMPLEXITY_TIER_LABELS: dict[str, str] = {
+    "L1": "(a) Direct lookup",
+    "L2": "(b) Normalized value",
+    "L3": "(c) Derived or scoped",
+    "L4a": "(d) Study-wide verdict",
+    "L4b": "(e) Claim synthesis",
+}
+COMPLEXITY_TIER_ALIASES: dict[str, str] = {
+    "a": "L1",
+    "b": "L2",
+    "c": "L3",
+    "d": "L4a",
+    "e": "L4b",
+    "l1": "L1",
+    "l2": "L2",
+    "l3": "L3",
+    "l4a": "L4a",
+    "l4b": "L4b",
+}
 GRADING_MODES = ("deterministic", "atomic_checklist", "judge")
 FIELD_TYPE_ALIASES = {
     "bool": "boolean",

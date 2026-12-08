@@ -1,6 +1,13 @@
 import unittest
 
-from paper_eval.normalize import is_empty_value, normalize_boolean, normalize_categorical, normalize_numeric
+from paper_eval.compare_structured import compare_multi_value
+from paper_eval.normalize import (
+    is_empty_value,
+    normalize_boolean,
+    normalize_categorical,
+    normalize_deterministic_text,
+    normalize_numeric,
+)
 
 
 class NormalizeTests(unittest.TestCase):
@@ -38,6 +45,91 @@ class NormalizeTests(unittest.TestCase):
         self.assertTrue(is_empty_value("   "))
         self.assertTrue(is_empty_value(None))
         self.assertFalse(is_empty_value("NA"))
+
+    def test_parenthetical_abbreviation_normalization(self) -> None:
+        aliases = {
+            "mouse embryonic stem cells": "mESC",
+            "mESCs": "mESC",
+            "ovarian somatic cells": "OSC",
+            "OSCs": "OSC",
+            "Drosophila S2 cells": "S2",
+            "Homo sapiens": "human",
+            "foo (bar)": "exact_override",
+        }
+        # Exact match against gold "mESC"
+        self.assertEqual(
+            normalize_deterministic_text("mouse embryonic stem cells (mESCs)", aliases=aliases),
+            "mesc",
+        )
+        self.assertEqual(
+            normalize_categorical(
+                "mouse embryonic stem cells (mESCs)",
+                aliases=aliases,
+                allowed_values=["mESC", "OSC", "S2", "HEK293T", "HeLa"],
+            ),
+            "mesc",
+        )
+        # Works via Rule B even when only allowed_values has "mESC"
+        self.assertEqual(
+            normalize_categorical(
+                "mouse embryonic stem cells (mESCs)",
+                allowed_values=["mESC", "HEK293T"],
+            ),
+            "mesc",
+        )
+        # Rule A for taxonomic + common name
+        self.assertEqual(
+            normalize_categorical(
+                "Homo sapiens (human)",
+                aliases=aliases,
+                allowed_values=["human", "mouse"],
+            ),
+            "human",
+        )
+        # Multi-value comparison collapses redundant parentheticals
+        multi = compare_multi_value(
+            "OSC, S2",
+            "ovarian somatic cells (OSCs), Drosophila S2 cells (S2)",
+            field_type="categorical",
+            aliases=aliases,
+            allowed_values=["OSC", "S2"],
+        )
+        self.assertTrue(multi.is_correct)
+        self.assertEqual(multi.normalized_proposed, ["osc", "s2"])
+
+        # Guard against false positives: unrelated entities must NOT collapse
+        self.assertNotEqual(
+            normalize_categorical(
+                "HeLa (HEK293T)",
+                aliases=aliases,
+                allowed_values=["HeLa", "HEK293T"],
+            ),
+            "hek293t",
+        )
+        self.assertNotEqual(
+            normalize_categorical(
+                "HeLa (HEK293T)",
+                allowed_values=["HEK293T"],
+            ),
+            "hek293t",
+        )
+        self.assertNotEqual(
+            normalize_deterministic_text(
+                "HeLa (HEK293T)",
+                aliases={"HEK293T": "HEK293T"},
+            ),
+            "hek293t",
+        )
+
+        # Exact full-string alias with parentheses takes precedence
+        self.assertEqual(
+            normalize_deterministic_text("foo (bar)", aliases=aliases),
+            "exact override",
+        )
+        self.assertEqual(
+            normalize_categorical("foo (bar)", aliases=aliases),
+            "exact override",
+        )
 
 
 if __name__ == "__main__":

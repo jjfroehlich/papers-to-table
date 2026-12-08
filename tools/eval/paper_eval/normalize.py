@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Any
+from typing import Any, Callable
 
 from paper_eval.contracts import NormalizedNumber
 
@@ -40,6 +40,7 @@ _KNOWN_UNIT_SUFFIX_RE = re.compile(
     re.IGNORECASE,
 )
 _FIGURE_PREFIX_RE = re.compile(r"^figure\s+(?=\d)")
+_TRAILING_PAREN_RE = re.compile(r"^(?P<outer>.+?)\s*\((?P<inner>[^()]+)\)\s*$")
 _NUMERIC_TOKEN_RE = re.compile(_NUMBER_RE)
 _INEQUALITY_RE = re.compile(r"(<=|>=|<|>|≤|≥)")
 _PLUS_MINUS_RE = re.compile(r"(±|\+/-)")
@@ -151,6 +152,111 @@ def canonicalize_category_text(value: Any) -> str | None:
     return cleaned if cleaned else raw
 
 
+def _strip_plural_s(token: str) -> str:
+    if len(token) > 2 and token.endswith("s") and not token.endswith("ss"):
+        return token[:-1]
+    return token
+
+
+def _is_lexical_abbrev_pair(left: str, right: str) -> bool:
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    for short, long_text in ((left, right), (right, left)):
+        short_base = _strip_plural_s(short)
+        long_base = _strip_plural_s(long_text)
+        if short_base == long_base:
+            return True
+        short_tokens = short.split()
+        long_tokens = long_text.split()
+        if len(short_tokens) == 1 and len(long_tokens) == 1:
+            if len(short_base) >= 3 and (
+                long_base.startswith(short_base) or long_base.endswith(short_base)
+            ):
+                return True
+        if len(short_tokens) == 1 and len(long_tokens) >= 2:
+            if "and" in long_tokens or "or" in long_tokens:
+                continue
+            long_bases = [_strip_plural_s(t) for t in long_tokens]
+            if len(short_base) >= 2 and short_base in long_bases:
+                return True
+            initials_all = "".join(t[0] for t in long_tokens if t)
+            content_tokens = [
+                t for t in long_tokens if t not in {"of", "the", "in", "for", "a", "an", "to", "by", "with"}
+            ]
+            initials_content = "".join(t[0] for t in content_tokens if t)
+            if len(short_base) >= 2 and short_base in {initials_all, initials_content}:
+                return True
+            if long_tokens[-1] in {"cell", "cells"} and len(long_tokens) >= 3:
+                initials_no_cell = "".join(t[0] for t in long_tokens[:-1] if t)
+                if len(short_base) >= 2 and short_base == initials_no_cell:
+                    return True
+    return False
+
+
+def _resolve_parenthetical_alias(
+    raw_text: str,
+    canon_fn: Callable[[str], str],
+    alias_map: dict[str, str],
+    allowed_map: dict[str, str] | None = None,
+) -> str | None:
+    if not alias_map and not allowed_map:
+        return None
+    match = _TRAILING_PAREN_RE.match(raw_text.strip())
+    if not match:
+        return None
+    outer_norm = canon_fn(match.group("outer"))
+    inner_norm = canon_fn(match.group("inner"))
+    if not outer_norm or not inner_norm:
+        return None
+
+    known_targets: set[str] = set(alias_map.values())
+    if allowed_map:
+        known_targets.update(allowed_map.values())
+
+    def _lookup(norm: str) -> str | None:
+        if norm in alias_map:
+            target = alias_map[norm]
+            if allowed_map and target in allowed_map:
+                return allowed_map[target]
+            return target
+        if allowed_map and norm in allowed_map:
+            return allowed_map[norm]
+        if norm in known_targets:
+            return norm
+        singular = _strip_plural_s(norm)
+        if singular != norm:
+            if singular in alias_map:
+                target = alias_map[singular]
+                if allowed_map and target in allowed_map:
+                    return allowed_map[target]
+                return target
+            if allowed_map and singular in allowed_map:
+                return allowed_map[singular]
+            if singular in known_targets:
+                return singular
+        return None
+
+    outer_hit = _lookup(outer_norm)
+    inner_hit = _lookup(inner_norm)
+
+    if outer_hit is not None and inner_hit is not None:
+        if outer_hit == inner_hit:
+            return outer_hit
+        return None
+
+    if outer_hit is not None and inner_hit is None:
+        if _is_lexical_abbrev_pair(outer_norm, inner_norm) or _is_lexical_abbrev_pair(outer_hit, inner_norm):
+            return outer_hit
+        return None
+    if inner_hit is not None and outer_hit is None:
+        if _is_lexical_abbrev_pair(outer_norm, inner_norm) or _is_lexical_abbrev_pair(outer_norm, inner_hit):
+            return inner_hit
+        return None
+    return None
+
+
 def normalize_categorical(
     value: Any,
     *,
@@ -163,13 +269,19 @@ def normalize_categorical(
     def canonicalize(text: str) -> str:
         return canonicalize_category_text(text) or ""
 
-    normalized = canonicalize(str(value))
+    raw_text = str(value)
+    normalized = canonicalize(raw_text)
     alias_map = {canonicalize(key): canonicalize(mapped) for key, mapped in (aliases or {}).items()}
-    normalized = alias_map.get(normalized, normalized)
+    allowed_map = {canonicalize(item): canonicalize(item) for item in (allowed_values or [])}
 
-    if allowed_values:
-        allowed_map = {canonicalize(item): canonicalize(item) for item in allowed_values}
+    direct_hit = normalized in alias_map or normalized in allowed_map
+    normalized = alias_map.get(normalized, normalized)
+    if allowed_map:
         normalized = allowed_map.get(normalized, normalized)
+    if not direct_hit and (alias_map or allowed_map):
+        resolved = _resolve_parenthetical_alias(raw_text, canonicalize, alias_map, allowed_map or None)
+        if resolved is not None:
+            normalized = resolved
 
     return normalized
 
@@ -222,10 +334,16 @@ def normalize_deterministic_text(
         base = normalize_text_for_match(raw) or ""
         return _FIGURE_PREFIX_RE.sub("fig ", base)
 
-    canonical = _canon(value)
+    raw_text = str(value)
+    canonical = _canon(raw_text)
     if aliases:
         alias_map = {_canon(k): _canon(v) for k, v in aliases.items()}
-        canonical = alias_map.get(canonical, canonical)
+        if canonical in alias_map:
+            canonical = alias_map[canonical]
+        else:
+            resolved = _resolve_parenthetical_alias(raw_text, _canon, alias_map)
+            if resolved is not None:
+                canonical = resolved
     return canonical
 
 

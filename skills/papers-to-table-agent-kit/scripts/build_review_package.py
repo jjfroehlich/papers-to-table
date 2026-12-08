@@ -661,11 +661,14 @@ def _write_filled_table(
         value = proposal.get("proposed_value")
         rows_by_id[row_id][column_name] = value if is_non_empty(value) else ""
 
-    out_path = filled_table_path(run_dir, payload)
+    export_path = filled_table_path(run_dir, payload)
+    written_export = write_csv(export_path, out_rows, fieldnames)
     if output_dir is not None:
         from path_policy import no_links
-        out_path = no_links(output_dir) / out_path.name
-    return write_csv(out_path, out_rows, fieldnames)
+        ext_dir = no_links(output_dir)
+        if ext_dir.resolve() != written_export.parent.resolve():
+            return write_csv(ext_dir / export_path.name, out_rows, fieldnames)
+    return written_export
 
 
 def _copy_review_app_assets(run_dir: Path) -> list[str]:

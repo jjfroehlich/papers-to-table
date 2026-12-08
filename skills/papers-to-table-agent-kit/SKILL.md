@@ -13,7 +13,7 @@ Use this skill when an agent extracts structured information from research publi
 
 The default output is lean and extraction-first: one user-visible output folder with final CSV deliverables at the folder root and organized provenance/review artifacts under run subfolders. Human review is optional; honor any existing review decision.
 
-Read only the references needed for the current workflow:
+Read only the references needed for the current workflow (and use the exact installed CLI invocations in [Script Workflow](#script-workflow) below — never invent script filenames or hand-write generated validation/package files):
 
 - [Extraction workflow](references/extraction_workflow.md): scaffolding, authoring JSON example, validation, and building evidence-backed outputs.
 - [Shared evidence](references/shared_evidence.md): when one passage supports multiple columns or validation flags reused evidence.
@@ -111,7 +111,7 @@ Before scaffolding or extracting any cells:
 2. If a companion contains populated target values that the selected template lacks or contradicts, stop before creating the run. Ask which table is authoritative, or use the user's already explicit choice with `--authoritative-table PATH` and `--authoritative-sheet SHEET` when needed. Use `--allow-template-only` only after the user independently confirms that companion values should be disregarded. Do not infer that blanks are intentional.
 3. Inspect the effective baseline headers, schema, row identifiers, populated target cells, and PDF inventory. Report the counts of blank and populated target cells and choose the extraction mode deliberately.
 4. Match every input PDF to its table row(s) from publication identity: use DOI when available, then normalized title, authors, and year from the PDF front matter. Account for preprint/published-title variants and filename abbreviations. A filename similarity or shared row/PDF order is not sufficient evidence of identity.
-5. Write the canonical PDF stem into an explicit `pdf_id` column for each matched row before running the scaffold. Every input PDF must map to at least one row. Multiple rows may explicitly share the same `pdf_id` when a single paper contributes multiple experiments, conditions, materials, or entities; identify the row-scoping columns (such as experiment, condition, alloy, species, or construct) that distinguish rows sharing a PDF. A larger source table may contain table-only rows with blank `pdf_id`; those rows remain preserved but are not extraction targets for the supplied PDF set.
+5. Record the canonical PDF stem for each matched row before running the scaffold either by writing a `{row_id: pdf_id}` JSON file and passing `--pdf-map PATH_TO_JSON` (preferred when keeping `table_template.csv` untouched) or by writing an explicit `pdf_id` column. Every input PDF must map to at least one row. Multiple rows may explicitly share the same `pdf_id` when a single paper contributes multiple experiments, conditions, materials, or entities; identify the row-scoping columns (such as experiment, condition, alloy, species, or construct) that distinguish rows sharing a PDF. A larger source table may contain table-only rows with blank `pdf_id`; those rows remain preserved but are not extraction targets for the supplied PDF set.
 6. Stop and surface unresolved or competing matches instead of assigning them. Use `--allow-positional-pdf-fallback` only as an explicit one-to-one escape hatch when there are no explicit mappings, row and PDF counts are equal, and the one-to-one order was independently verified.
 
 The scaffold enforces this contract and fails before creating a run when baseline authority is unresolved or a PDF is unused or unknown (or when positional fallback is not strictly one-to-one). It writes `extraction/baseline_manifest.json` with source paths, hashes, candidate assessments, preserved-cell counts, and any explicit template-only override. Its JSON result reports baseline status, mapping mode, mapped rows, `unique_mapped_pdfs`, table-only rows, extraction mode, and blank/populated/eligible target-cell counts for the PDF-mapped extraction scope, plus source-table and table-only target-cell totals. Schema CSVs may encode categorical `allowed_values` as either a JSON array or a pipe-delimited string; the scaffold normalizes both to arrays.
@@ -181,9 +181,41 @@ Keep `rationale` separate from evidence text: evidence fields preserve source-gr
 
 Shared evidence is allowed only when the passage directly supports each affected value. Use [Shared evidence](references/shared_evidence.md) for the per-proposal `evidence_reuse` records and validation mechanics. Missing, stale, or unsupported reuse remains a completion blocker; validation establishes audit consistency, not scientific correctness.
 
+## Context-Window Hygiene And Subagent Batching
+
+Reading many full-text PDFs and authoring cell-by-cell quotes in a single conversation can exhaust or dilute the context window, leading to truncated sweeps or skipped cells on larger tables or multi-dataset jobs:
+
+1. **Assess batch size during preflight:** When a task spans multiple datasets/tables or more than ~5–8 PDFs (or fewer when running on a smaller local context window such as `16k–32k`), plan bounded work slices rather than reading every PDF into one root conversation.
+2. **Subagent authorization rule:** Delegating work to subagents affects token/API usage and local GPU concurrency, so subagent use requires user authorization (including standing authorization already given in the user's prompt or workspace instructions):
+   - When subagent use is **already authorized**, do not ask again: act as a lightweight coordinator (handling preflight, baseline authority, `pdf_id` row matching, scaffolding, merging/validating `review_input.json`, package build, and final handoff) without reading full PDF bodies into root context, and delegate bounded slices (`1` dataset or `3–6` PDFs/rows per subagent) to worker subagents.
+   - When subagent use is **undecided** and the task is large enough to risk context-window degradation, ask the user concisely whether delegating bounded paper batches to subagents is authorized (and, if local, confirm single-worker sequential execution) while continuing independent preflight, schema, and PDF-matching checks.
+   - When subagents are **declined or unavailable** in the current harness, keep root context lean by extracting PDF text to `OUTPUT_DIR/scratch_delete_after_success/RUN_ID/`, inspecting targeted pages/sections per paper, and checkpointing proposals to disk after every paper or small batch.
+3. **Concurrency discipline:**
+   - **Cloud API models:** Bounded parallel subagents (for example `2–4` concurrent paper-batch or dataset workers) are appropriate when authorized.
+   - **Local single-GPU servers (such as LM Studio with `parallel=1`):** Run **strictly `1` active subagent at a time** (never concurrent subagents) and size each slice (`1` small dataset or `3–4` PDFs) so every worker stays comfortably within the loaded context window without KV-cache thrashing or VRAM spillover.
+4. **Post-batch completeness check:** Before finalizing any dataset, verify on disk that `proposals` cover 100% of eligible target cells (each carrying either a grounded `proposed_value` or an explicit audited `proposal_status="no_data"` record) and pass `validate_review_package.py`.
+
 ## Script Workflow
 
-Use [Extraction workflow](references/extraction_workflow.md) for scaffold, validation/build, and scratch cleanup commands; follow the [Completion Gate](#completion-gate) for handoff. Use [Review/export](references/review_export_normalization.md#browser-setup-and-export) only when browser setup or decision application is in scope.
+Always invoke the exact installed helper scripts under `skills/papers-to-table-agent-kit/scripts/` (never invent script filenames such as `validate_extraction.py`, and never hand-write `validation_report.json`, `proposals.jsonl`, `evidence.jsonl`, `extraction_summary.json`, or `<dataset>_filled.csv` bypassing `validate_review_package.py` and `build_review_package.py`):
+
+```bash
+# 1. Prepare clean output workspace, write matched {row_id: pdf_id} JSON to scratch, and scaffold run_dir + extraction/review_input.json
+python skills/papers-to-table-agent-kit/scripts/prepare_output_workspace.py --output-dir OUTPUT_DIR --run-id RUN_ID --json
+python skills/papers-to-table-agent-kit/scripts/scaffold_benchmark_run.py --dataset-dir DATASET_DIR --run OUTPUT_DIR/runs/RUN_ID --output-root OUTPUT_DIR --output-table-name <requested_or_dataset>_filled.csv --pdf-map OUTPUT_DIR/scratch_delete_after_success/RUN_ID/pdf_map.json --extraction-mode fill_blanks --json
+
+# 2. Validate authored proposals in OUTPUT_DIR/runs/RUN_ID/extraction/review_input.json
+python skills/papers-to-table-agent-kit/scripts/validate_review_package.py --run OUTPUT_DIR/runs/RUN_ID --mode authoring --json
+
+# 3. Build normalized proposals.jsonl, evidence.jsonl, validation_report.json, RUN_DIR/exports/<name>_filled.csv, and OUTPUT_DIR/<name>_filled.csv
+python skills/papers-to-table-agent-kit/scripts/build_review_package.py --run OUTPUT_DIR/runs/RUN_ID --output-dir OUTPUT_DIR --json
+python skills/papers-to-table-agent-kit/scripts/cleanup_scratch.py --output-dir OUTPUT_DIR --json
+
+# 4. Run completion handoff gate (pass --review-state undecided|requested|declined|completed matching the user's review decision)
+python skills/papers-to-table-agent-kit/scripts/finalize_extraction_handoff.py --output-dir OUTPUT_DIR --run OUTPUT_DIR/runs/RUN_ID --review-state undecided --json
+```
+
+When delegating bounded dataset or paper-batch work to a subagent (including fixup passes), invoke your subagent tool directly in that turn rather than ending a message with a text-only intention to launch one. Use [Extraction workflow](references/extraction_workflow.md) for authoring JSON details and subagent slice merging; follow the [Completion Gate](#completion-gate) for handoff. Use [Review/export](references/review_export_normalization.md#browser-setup-and-export) only when browser setup or decision application is in scope.
 
 ## Final Handoff
 

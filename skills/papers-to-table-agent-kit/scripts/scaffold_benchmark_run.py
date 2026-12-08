@@ -277,11 +277,33 @@ def _explicit_pdf_value(row: dict[str, str]) -> str:
     return str(row.get("pdf_id") or row.get("PDF") or row.get("pdf") or row.get("pdf_file") or "").strip()
 
 
+def _load_pdf_map(path: Path) -> dict[str, str]:
+    raw = json.loads(path.read_text(encoding="utf-8-sig"))
+    mapping: dict[str, str] = {}
+    if isinstance(raw, dict):
+        for row_key, pdf_val in raw.items():
+            key = str(row_key or "").strip()
+            val = str(pdf_val or "").strip()
+            if key and val:
+                mapping[key] = val
+        return mapping
+    if isinstance(raw, list):
+        for item in raw:
+            if isinstance(item, dict):
+                key = str(item.get("row_id") or "").strip()
+                val = str(item.get("pdf_id") or "").strip()
+                if key and val:
+                    mapping[key] = val
+        return mapping
+    raise ValueError(f"--pdf-map must contain a JSON object {{row_id: pdf_id}} or list of {{row_id, pdf_id}} objects: {path}")
+
+
 def assign_row_pdf_ids(
     table_rows: list[dict[str, str]],
     pdf_entries: list[dict[str, str]],
     *,
     allow_positional_pdf_fallback: bool,
+    external_pdf_map: dict[str, str] | None = None,
 ) -> tuple[list[str | None], dict[str, object]]:
     pdf_by_alias: dict[str, str] = {}
     for pdf in pdf_entries:
@@ -290,7 +312,16 @@ def assign_row_pdf_ids(
         for alias in aliases:
             pdf_by_alias[alias.casefold()] = canonical
 
-    explicit_values = [_explicit_pdf_value(row) for row in table_rows]
+    ext_map = external_pdf_map or {}
+    if ext_map:
+        known_row_ids = {str(row.get("row_id") or f"row_{idx + 1}") for idx, row in enumerate(table_rows)}
+        unknown_rows = sorted(set(ext_map) - known_row_ids)
+        if unknown_rows:
+            raise ValueError(f"--pdf-map references unknown row_id(s): {unknown_rows}")
+    explicit_values = [
+        ext_map.get(str(row.get("row_id") or f"row_{idx + 1}"), "") or _explicit_pdf_value(row)
+        for idx, row in enumerate(table_rows)
+    ]
     if allow_positional_pdf_fallback:
         if any(explicit_values):
             raise ValueError("--allow-positional-pdf-fallback cannot be combined with explicit table PDF mappings.")
@@ -345,6 +376,8 @@ def scaffold(
     *,
     force: bool = False,
     output_root: Path | None = None,
+    output_table_name_override: str | None = None,
+    pdf_map: Path | None = None,
     extraction_mode: str = "fill_blanks",
     allow_positional_pdf_fallback: bool = False,
     authoritative_table: Path | None = None,
@@ -447,10 +480,12 @@ def scaffold(
             if name not in table_headers:
                 table_headers.append(name)
 
+    external_pdf_map = _load_pdf_map(pdf_map.resolve()) if pdf_map is not None else None
     row_pdf_ids, mapping_summary = assign_row_pdf_ids(
         table_rows,
         pdf_entries,
         allow_positional_pdf_fallback=allow_positional_pdf_fallback,
+        external_pdf_map=external_pdf_map,
     )
     row_ids = [row.get("row_id") or f"row_{index + 1}" for index, row in enumerate(table_rows)]
     duplicate_row_ids = sorted(row_id for row_id in set(row_ids) if row_ids.count(row_id) > 1)
@@ -520,7 +555,11 @@ def scaffold(
             }
         )
 
-    output_table_name = f"{safe_filename(dataset_dir.name, 'filled_table')}_filled.csv"
+    if output_table_name_override and output_table_name_override.strip():
+        clean_override = safe_filename(output_table_name_override.strip(), "filled_table")
+        output_table_name = clean_override if clean_override.lower().endswith(".csv") else f"{clean_override}.csv"
+    else:
+        output_table_name = f"{safe_filename(dataset_dir.name, 'filled_table')}_filled.csv"
     review_input = {
         "schema_version": "papers_to_table.review_input.v1",
         "extraction_mode": extraction_mode,
@@ -588,6 +627,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dataset-dir", required=True, type=Path, help="Benchmark dataset folder containing pdfs/, table_template.csv, and schema.*")
     parser.add_argument("--run", type=Path, help="Run directory to create or update with scaffold files. Defaults to OUTPUT_ROOT/runs/<dataset> when --output-root is set.")
     parser.add_argument("--output-root", type=Path, help="Output workspace root for final *_filled.csv files and organized runs/scratch/logs subfolders.")
+    parser.add_argument("--output-table-name", help="Explicit output CSV filename (e.g. covid19_ct_cohorts_filled.csv) when dataset_dir has a numeric prefix.")
+    parser.add_argument("--pdf-map", type=Path, help="JSON file mapping row_id -> pdf_id so read-only templates do not need an added pdf_id column.")
     parser.add_argument(
         "--extraction-mode",
         choices=sorted(EXTRACTION_MODES),
@@ -628,6 +669,8 @@ def main(argv: list[str] | None = None) -> int:
         run_dir,
         force=args.force,
         output_root=args.output_root,
+        output_table_name_override=args.output_table_name,
+        pdf_map=args.pdf_map,
         extraction_mode=args.extraction_mode,
         allow_positional_pdf_fallback=args.allow_positional_pdf_fallback,
         authoritative_table=args.authoritative_table,

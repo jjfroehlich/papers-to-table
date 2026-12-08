@@ -126,24 +126,106 @@ def assert_template_targets_blank(template_path: Path, schema_path: Path) -> tup
     return len(rows), target_cols
 
 
-def build_prompt_markdown(*, mode: str, dataset_folders: list[tuple[str, str]]) -> str:
+EXECUTION_PROFILES = ("cloud", "local_single_gpu")
+
+
+def build_prompt_markdown(
+    *,
+    mode: str,
+    dataset_folders: list[tuple[str, str]],
+    execution_profile: str = "cloud",
+    is_root_orchestrator: bool | None = None,
+) -> str:
     """Build a domain-general, zero-leakage operator prompt for vanilla or agent_kit mode."""
+    if execution_profile not in EXECUTION_PROFILES:
+        raise ValueError(f"Unsupported execution_profile: {execution_profile!r} (expected {EXECUTION_PROFILES})")
+    if is_root_orchestrator is None:
+        is_root_orchestrator = len(dataset_folders) > 1
+
     dataset_lines = "\n".join(f"- `{folder}/` -> output `{folder}/{name}_filled.csv`" for folder, name in dataset_folders)
     if mode == "agent_kit":
-        mode_instructions = """## Mode: Agent Kit (`skills/papers-to-table-agent-kit/`)
+        absence_rule = (
+            "- **Explicit absence & 100% proposal coverage:** Follow `skills/papers-to-table-agent-kit/SKILL.md`: "
+            "author an explicit proposal in `review_input.json` for **100% of eligible target cells** "
+            "(using `proposal_status=\"no_data\"` with an audited rationale when open-world information is genuinely absent, "
+            "and exact `allowed_values` such as `no` with `reason_codes: [\"absence_inference\"]` for closed-world negative protocol findings). "
+            "Do not guess, fabricate values, or skip any target cell."
+        )
+        local_agentkit_step = (
+            "5. **Incremental per-PDF disk checkpointing & concise return (mandatory for local context safety):** "
+            "After scaffolding `<folder>/runs/<dataset_name>/extraction/review_input.json`, process **one PDF at a time** and immediately merge and save its cell proposals into `review_input.json` on disk before reading the next PDF (preserving any already-populated proposals when delegating in `2–3` PDF batches). Stay anchored at the workspace root, use `<folder>/scratch_delete_after_success/` for temporary files (never `/tmp`), and return **only a brief 3–5 line status summary** to the parent coordinator (never paste full tables/JSON into chat).\n"
+            if execution_profile == "local_single_gpu"
+            else ""
+        )
+        mode_instructions = f"""## Mode: Agent Kit (`skills/papers-to-table-agent-kit/`)
 
 1. Read `skills/papers-to-table-agent-kit/SKILL.md` first and follow its extraction workflow end-to-end for every dataset folder below.
-2. For each dataset folder:
-   - Run the scaffold, extraction authoring (`review_input.json`), package builder (`build_review_package.py`), and handoff checker (`finalize_extraction_handoff.py`).
-   - Pass `--review-state declined` to `finalize_extraction_handoff.py` because human browser review is not requested during this unattended batch run.
-   - Ensure `<dataset>_filled.csv` is written in the dataset folder (and keep the run bundle under `<folder>/runs/`).
-"""
+2. Keep `<folder>/table_template.csv` untouched: match every row to its canonical PDF stem (from DOI/title/authors/year) and save a `{{row_id: pdf_id}}` JSON map to `<folder>/scratch_delete_after_success/<dataset_name>/pdf_map.json`, passing `--pdf-map` and `--output-table-name <dataset_name>_filled.csv` to `scaffold_benchmark_run.py`.
+3. Use **only** the exact installed helper scripts under `skills/papers-to-table-agent-kit/scripts/` (never invent script names such as `validate_extraction.py` and never hand-write `validation_report.json`, `proposals.jsonl`, `evidence.jsonl`, or `<dataset_name>_filled.csv` bypassing `build_review_package.py`):
+   ```bash
+   python skills/papers-to-table-agent-kit/scripts/prepare_output_workspace.py --output-dir <folder> --run-id <dataset_name> --json
+   # After writing <folder>/scratch_delete_after_success/<dataset_name>/pdf_map.json ({{row_id: pdf_id}}):
+   python skills/papers-to-table-agent-kit/scripts/scaffold_benchmark_run.py --dataset-dir <folder> --run <folder>/runs/<dataset_name> --output-root <folder> --output-table-name <dataset_name>_filled.csv --pdf-map <folder>/scratch_delete_after_success/<dataset_name>/pdf_map.json --extraction-mode fill_blanks --json
+   # Author 100% of eligible target-cell proposals + evidence + rationales in <folder>/runs/<dataset_name>/extraction/review_input.json, then run:
+   python skills/papers-to-table-agent-kit/scripts/validate_review_package.py --run <folder>/runs/<dataset_name> --mode authoring --json
+   python skills/papers-to-table-agent-kit/scripts/build_review_package.py --run <folder>/runs/<dataset_name> --output-dir <folder> --json
+   python skills/papers-to-table-agent-kit/scripts/cleanup_scratch.py --output-dir <folder> --json
+   python skills/papers-to-table-agent-kit/scripts/finalize_extraction_handoff.py --output-dir <folder> --run <folder>/runs/<dataset_name> --review-state declined --json
+   ```
+4. Pass `--review-state declined` to `finalize_extraction_handoff.py` because human browser review is not requested during this unattended batch run, and verify `<folder>/<dataset_name>_filled.csv` exists alongside `validation_report.json` (`ok: true`, exact `proposal_count`).
+{local_agentkit_step}"""
     else:
-        mode_instructions = """## Mode: Vanilla CSV Extraction
+        absence_rule = (
+            "- **Explicit absence & zero blank target cells:** When requested open-world information is genuinely absent from the PDF, "
+            "write literal **`NOT_FOUND`** — **never leave a target cell empty (`\"\"`)**. "
+            "On closed-world categorical fields (such as `yes|no`) where the paper's methods/protocol establish absence, "
+            "write the exact allowed value (e.g. `no`). Every target cell in `<dataset_name>_filled.csv` must be non-empty; "
+            "do not guess, fabricate values, or leave skipped cells."
+        )
+        local_checkpoint_step = (
+            "3. **Incremental row-by-row disk checkpointing & concise return (mandatory for local context safety):** "
+            "If `<folder>/<dataset_name>_filled.csv` does not yet exist, initialize it by copying `<folder>/table_template.csv` (if it already exists, load it so previously filled rows are preserved). "
+            "Process **one PDF at a time** and immediately update and save its row(s) to `<folder>/<dataset_name>_filled.csv` using Python's `csv` module (preserving exact headers, `row_id` order, pre-filled cells, and CSV quoting) before reading the next PDF. "
+            "Never hold all PDFs in chat memory before writing to disk, stay anchored at the workspace root (`<folder>/table_template.csv`, `<folder>/schema.csv`, `<folder>/pdfs/*.pdf`) so relative paths never double, and return **only a brief 3–5 line status summary** to the parent coordinator (never paste full extracted tables into chat).\n"
+            if execution_profile == "local_single_gpu"
+            else ""
+        )
+        mode_instructions = f"""## Mode: Vanilla CSV Extraction
 
 1. For each dataset folder below, read `table_template.csv`, `schema.csv`, and every PDF in `pdfs/`.
-2. Write the completed table to `<folder>/<dataset_name>_filled.csv`.
+2. Write the completed table to `<folder>/<dataset_name>_filled.csv` with **zero empty target cells** (every target cell must hold either its extracted value or literal `NOT_FOUND`).
+{local_checkpoint_step}"""
+
+    if is_root_orchestrator:
+        if execution_profile == "local_single_gpu":
+            concurrency_rule = (
+                "- **Single-GPU sequential subagents (`max_concurrency = 1` — NEVER parallel):** "
+                "The local LLM server runs with `parallel=1` so the KV cache stays in GPU VRAM. "
+                "**Never run more than ONE subagent at a time**; always wait for the active subagent to finish before launching the next.\n"
+                "- **Small 2–3 PDF batches & immediate row-by-row disk writes (prevents context overflow):** "
+                "Never delegate an entire 6–8 PDF dataset to a single subagent call, and do not attach `output_schema` JSON contracts to subagent calls. "
+                "Instead, initialize `<folder>/<dataset_name>_filled.csv` from `table_template.csv` first, then delegate **2–3 PDFs (or 2–4 rows) per subagent** sequentially. "
+                "Instruct each subagent to extract **one PDF at a time** and immediately update and save those rows in `<folder>/<dataset_name>_filled.csv` on disk before reading the next PDF."
+            )
+        else:
+            concurrency_rule = (
+                "- **Bounded parallel subagents (Cloud profile):** "
+                "Delegate `1` dataset folder per subagent (or split larger `8`-PDF datasets into `2` paper-batch subagents if helpful). "
+                "You may launch subagents in bounded parallel waves (for example `2–4` concurrent subagents at a time) so every worker has a clean, "
+                "unfocused-free context window without reading all 57 PDFs in one conversation."
+            )
+        orchestration_section = f"""## Orchestration & Subagent Protocol (Explicitly Authorized)
+
+- **Subagent delegation is authorized:** Using subagents is explicitly authorized for this run — do not pause to ask for permission.
+- **Unattended single-shot execution (never pause to ask questions):** Run all 9 dataset folders end-to-end without stopping for user confirmation or clarification. Always treat `<workspace>/PROMPT.md` and the actual directory listing on disk as ground truth (never trust compressed chat memory if a folder name or status looks uncertain — re-read `PROMPT.md` and check disk).
+- **Act as a lightweight root coordinator:** Protect the root conversation's context window. Do **not** read full PDF texts or dump large intermediate outputs into the root conversation; inspect only directory listings and `table_template.csv` / `schema.csv` metadata, delegate bounded work to subagents (each subfolder also has its own `<folder>/PROMPT.md`), and ask each subagent to return **only a concise 3–5 line status summary** (which `row_id`s were saved and remaining blank count — never full extracted tables in chat).
+{concurrency_rule}
+- **Mandatory post-dataset verification gate:** Before finishing, verify on disk for every dataset folder that `<folder>/<dataset_name>_filled.csv` exists, preserves exact headers, row count, `row_id` order, and pre-filled cells from `table_template.csv`, and has **100% target-cell completion** (`0` blank target cells in Vanilla mode; `validation_report.json` `ok: true` and full `proposal_count` in Agent Kit mode). Dispatch a targeted fixup subagent if any cell was missed.
+- **Action over text-only plans:** Whenever launching a dataset subagent or a fixup subagent, invoke your subagent tool directly in that turn — never end a message with a text-only statement like `"I will now launch a subagent"` without calling the tool.
+
 """
+    else:
+        orchestration_section = ""
 
     return f"""# Blind Literature-to-Table Extraction Task
 
@@ -152,16 +234,15 @@ You are completing a structured literature extraction task strictly from the loc
 ## Hard Rules (Closed-World & Integrity)
 
 - **PDF-only closed world:** Extract information *only* from the PDF files inside each dataset's `pdfs/` directory.
-- **No external access:** Do **not** search the web, open a browser, run `curl`/`wget`/`Invoke-WebRequest`/`urllib`/`requests`/`httpx`, or read any files outside this workspace directory.
+- **No external access:** Do **not** search the web, open a browser, run `curl`/`wget`/`Invoke-WebRequest`/`urllib`/`requests`/`httpx`, or read or write any files outside this workspace directory (never write temporary files to `/tmp`).
 - **Preserve template structure:** Keep exact column headers, row order, `row_id`, `row_index`, and every pre-filled metadata or row-scoping cell verbatim. Never edit `table_template.csv`, `schema.csv`, or `pdfs/*`.
 - **Multi-row scoping:** When multiple rows correspond to the same PDF (e.g., different experiments, cohorts, alloys, or experimental arms), scope every extracted value strictly to that row's pre-filled scoping columns.
 - **Schema granularity:**
   - For structured fields (`number`, `boolean`, `categorical`, or short identifier/value fields), output concise normalized values adhering strictly to `schema.csv` descriptions, units, and `allowed_values`.
   - For open-ended synthesis, mechanism, claim, or limitation fields, write a concise, evidence-grounded 1–3 sentence summary of what the paper's own study reports (do not overstate scope or attribute prior/background work to the current paper).
-- **Explicit absence:** Only leave a cell blank or write `NOT_FOUND` when the requested information is genuinely absent from the PDF. Do not guess or fabricate values.
+{absence_rule}
 
-{mode_instructions}
-## Datasets to Complete
+{orchestration_section}{mode_instructions}## Datasets to Complete
 
 {dataset_lines}
 """
@@ -190,6 +271,7 @@ def stage_blind_workspace(
     *,
     out_dir: Path,
     mode: str = "vanilla",
+    execution_profile: str = "cloud",
     benchmark_root: Path = REPO_ROOT / "benchmark_datasets",
     datasets: list[str] | None = None,
     run_id: str | None = None,
@@ -197,6 +279,8 @@ def stage_blind_workspace(
 ) -> dict[str, Any]:
     if mode not in {"vanilla", "agent_kit"}:
         raise ValueError(f"Unsupported mode: {mode!r} (expected 'vanilla' or 'agent_kit')")
+    if execution_profile not in EXECUTION_PROFILES:
+        raise ValueError(f"Unsupported execution_profile: {execution_profile!r} (expected {EXECUTION_PROFILES})")
 
     resolved_out = out_dir.resolve()
     if not allow_in_repo_test and _is_within(resolved_out, REPO_ROOT):
@@ -251,8 +335,13 @@ def stage_blind_workspace(
             rel_pdf = dst_pdf.relative_to(resolved_out).as_posix()
             input_hashes[rel_pdf] = _sha256_file(dst_pdf)
 
-        # Write per-dataset PROMPT.md
-        ds_prompt = build_prompt_markdown(mode=mode, dataset_folders=[(folder_name, ds_name)])
+        # Write per-dataset worker PROMPT.md
+        ds_prompt = build_prompt_markdown(
+            mode=mode,
+            dataset_folders=[(folder_name, ds_name)],
+            execution_profile=execution_profile,
+            is_root_orchestrator=False,
+        )
         (dst_ds / "PROMPT.md").write_text(ds_prompt, encoding="utf-8")
 
         staged_datasets.append(
@@ -278,13 +367,19 @@ def stage_blind_workspace(
     if leaked:
         raise RuntimeError(f"Forbidden benchmark artifacts found in staged directory: {leaked}")
 
-    root_prompt = build_prompt_markdown(mode=mode, dataset_folders=selected)
+    root_prompt = build_prompt_markdown(
+        mode=mode,
+        dataset_folders=selected,
+        execution_profile=execution_profile,
+        is_root_orchestrator=True,
+    )
     (resolved_out / "PROMPT.md").write_text(root_prompt, encoding="utf-8")
 
     manifest: dict[str, Any] = {
         "schema_version": "blind_agent_staging_v1",
         "run_id": run_id or resolved_out.name,
         "mode": mode,
+        "execution_profile": execution_profile,
         "staged_at": datetime.now(timezone.utc).isoformat(),
         "dataset_count": len(staged_datasets),
         "datasets": staged_datasets,
@@ -302,6 +397,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Stage a zero-trust air-gapped blind agent benchmark workspace.")
     parser.add_argument("--out", type=Path, required=True, help="External destination directory for staged workspace.")
     parser.add_argument("--mode", choices=("vanilla", "agent_kit"), default="vanilla")
+    parser.add_argument(
+        "--execution-profile",
+        choices=EXECUTION_PROFILES,
+        default="cloud",
+        help="Subagent concurrency profile written into PROMPT.md ('cloud' bounded-parallel or 'local_single_gpu' strict 1-at-a-time).",
+    )
     parser.add_argument("--benchmark-root", type=Path, default=REPO_ROOT / "benchmark_datasets")
     parser.add_argument("--datasets", nargs="+", default=None, help="Optional subset of dataset names to stage.")
     parser.add_argument("--run-id", default=None, help="Optional run identifier (defaults to output directory name).")
@@ -315,6 +416,7 @@ def main(argv: list[str] | None = None) -> int:
     manifest = stage_blind_workspace(
         out_dir=args.out,
         mode=args.mode,
+        execution_profile=args.execution_profile,
         benchmark_root=args.benchmark_root,
         datasets=args.datasets,
         run_id=args.run_id,
@@ -327,6 +429,7 @@ def main(argv: list[str] | None = None) -> int:
                 "out": str(args.out.resolve()),
                 "run_id": manifest["run_id"],
                 "mode": manifest["mode"],
+                "execution_profile": manifest["execution_profile"],
                 "dataset_count": manifest["dataset_count"],
                 "hashed_input_files": len(manifest["input_hashes"]),
                 "staged_skill_file_count": manifest["staged_skill_file_count"],

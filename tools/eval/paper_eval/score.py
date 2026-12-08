@@ -1031,22 +1031,6 @@ def _score_atomic_checklist_cell(
         if getattr(evaluation, "raw_recall", None) is not None
         else float(evaluation.score)
     )
-    diagnostic_flags: list[str] = []
-    if faithfulness_flag == "CONTRADICTION_OR_FABRICATION":
-        score_value = 0.0
-        is_correct = False
-        diagnostic_flags.append("checklist_faithfulness_contradiction")
-    elif faithfulness_flag == "SCOPE_INFLATION_OR_PRIOR_WORK":
-        score_value = min(raw_recall * 0.5, 0.5)
-        is_correct = False
-        diagnostic_flags.append("checklist_scope_or_attribution_penalty")
-    else:
-        score_value = float(evaluation.score)
-        is_correct = score_value >= threshold
-
-    if len(str(proposal.proposed_value or "").split()) > 120:
-        diagnostic_flags.append("checklist_excessive_verbosity")
-
     raw_judge_results = getattr(evaluation, "judge_results_by_label", None) or {}
     per_judge_results: dict[str, dict[str, Any]] = {}
     for label, info in raw_judge_results.items():
@@ -1070,11 +1054,33 @@ def _score_atomic_checklist_cell(
             "faithfulness_flag": j_flag,
         }
 
+    is_multi_judge = len(per_judge_results) >= 2
+    diagnostic_flags: list[str] = []
+    if faithfulness_flag == "CONTRADICTION_OR_FABRICATION":
+        score_value = float(evaluation.score) if is_multi_judge else 0.0
+        is_correct = False
+        diagnostic_flags.append("checklist_faithfulness_contradiction")
+    elif faithfulness_flag == "SCOPE_INFLATION_OR_PRIOR_WORK":
+        score_value = float(evaluation.score) if is_multi_judge else min(raw_recall * 0.5, 0.5)
+        is_correct = False
+        diagnostic_flags.append("checklist_scope_or_attribution_penalty")
+    else:
+        score_value = float(evaluation.score)
+        is_correct = score_value >= threshold
+
+    if len(str(proposal.proposed_value or "").split()) > 120:
+        diagnostic_flags.append("checklist_excessive_verbosity")
+
     if per_judge_results:
         judge_scores = [float(info["score"]) for info in per_judge_results.values()]
         judge_score_mean = sum(judge_scores) / len(judge_scores)
-        if len(per_judge_results) >= 2:
+        if is_multi_judge:
             cell_level_disagreement = len({info["verdict"] for info in per_judge_results.values()}) > 1
+            faithfulness_disagreement = (
+                len({info["faithfulness_flag"] for info in per_judge_results.values()}) > 1
+            )
+            if faithfulness_disagreement:
+                diagnostic_flags.append("checklist_faithfulness_disagreement")
             item_disagreement = (
                 int(getattr(evaluation, "item_disagreement_count", 0) or 0) > 0
                 or any(int(info.get("item_disagreement_count") or 0) > 0 for info in per_judge_results.values())
@@ -1092,7 +1098,9 @@ def _score_atomic_checklist_cell(
                         if len(item_vals) > 1:
                             item_disagreement = True
                             break
-            judge_disagreement = bool(cell_level_disagreement or item_disagreement)
+            judge_disagreement = bool(
+                cell_level_disagreement or item_disagreement or faithfulness_disagreement
+            )
         else:
             judge_disagreement = False
     else:

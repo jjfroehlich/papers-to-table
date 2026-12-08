@@ -276,16 +276,42 @@ def _extract_pdf_page_text(pdf_path: Path) -> dict[int, dict[str, str]]:
     try:
         from pypdf import PdfReader  # type: ignore[import-not-found]
     except Exception:
+        PdfReader = None
+    if PdfReader is not None:
+        pages = {}
+        try:
+            reader = PdfReader(str(pdf_path))
+            for page_index, page in enumerate(reader.pages, start=1):
+                text = str(page.extract_text() or "").strip()
+                if text:
+                    pages[page_index] = {"source_text": text, "normalized_source_text": " ".join(text.split())}
+            return pages
+        except Exception:
+            pass
+    try:
+        import pypdfium2 as pdfium  # type: ignore[import-not-found]
+    except Exception:
         return {}
     pages = {}
+    doc = None
     try:
-        reader = PdfReader(str(pdf_path))
-        for page_index, page in enumerate(reader.pages, start=1):
-            text = str(page.extract_text() or "").strip()
+        doc = pdfium.PdfDocument(str(pdf_path))
+        for page_index in range(1, len(doc) + 1):
+            page = doc[page_index - 1]
+            textpage = page.get_textpage()
+            text = str(textpage.get_text_bounded() or "").strip()
+            textpage.close()
+            page.close()
             if text:
                 pages[page_index] = {"source_text": text, "normalized_source_text": " ".join(text.split())}
     except Exception:
         return {}
+    finally:
+        if doc is not None:
+            try:
+                doc.close()
+            except Exception:
+                pass
     return pages
 
 

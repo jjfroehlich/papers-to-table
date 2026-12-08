@@ -233,29 +233,33 @@ def _response_format_for(mode: str) -> dict[str, Any] | None:
     return None
 
 
-def _checklist_response_format_for(mode: str) -> dict[str, Any] | None:
+def _checklist_response_format_for(mode: str, *, item_count: int | None = None) -> dict[str, Any] | None:
     if mode == "json_schema":
+        items_schema: dict[str, Any] = {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "item_index": {"type": "integer"},
+                    "verdict": {"type": "string", "enum": ["YES", "NO"]},
+                    "reason": {"type": ["string", "null"]},
+                },
+                "required": ["item_index", "verdict", "reason"],
+                "additionalProperties": False,
+            },
+        }
+        if item_count is not None and item_count > 0:
+            items_schema["minItems"] = item_count
+            items_schema["maxItems"] = item_count
         return {
             "type": "json_schema",
             "json_schema": {
-                "name": "paper_eval_checklist_judge_v2",
+                "name": "paper_eval_checklist_judge",
                 "strict": True,
                 "schema": {
                     "type": "object",
                     "properties": {
-                        "items": {
-                            "type": "array",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "item_index": {"type": "integer"},
-                                    "verdict": {"type": "string", "enum": ["YES", "NO"]},
-                                    "reason": {"type": ["string", "null"]},
-                                },
-                                "required": ["item_index", "verdict", "reason"],
-                                "additionalProperties": False,
-                            },
-                        },
+                        "items": items_schema,
                         "faithfulness_flag": {
                             "type": "string",
                             "enum": [
@@ -527,7 +531,9 @@ class LMStudioTextJudge:
                 payload["reasoning_effort"] = "none"
             elif "gpt-oss" in lowered_model:
                 payload["reasoning_effort"] = "low"
-            response_format = _checklist_response_format_for(mode)
+            response_format = _checklist_response_format_for(
+                mode, item_count=len(checklist_request.checklist_items)
+            )
             if response_format is not None:
                 payload["response_format"] = response_format
             data = json.dumps(payload).encode("utf-8")
@@ -817,7 +823,7 @@ def _bounded_text(value: Any, limit: int) -> tuple[str | None, bool]:
     return f"{clipped}…"[:limit], True
 
 
-CHECKLIST_PROMPT_VERSION = "atomic_checklist_v2"
+CHECKLIST_PROMPT_VERSION = "atomic_checklist"
 FAITHFULNESS_FLAG_CLEAN = "CLEAN"
 FAITHFULNESS_FLAG_SCOPE = "SCOPE_INFLATION_OR_PRIOR_WORK"
 FAITHFULNESS_FLAG_CONTRADICTION = "CONTRADICTION_OR_FABRICATION"
@@ -893,13 +899,16 @@ _CHECKLIST_SYSTEM_PROMPT = (
     "Part 1 (Recall): For each atomic factual criterion in checklist_items, decide whether proposed_value "
     "satisfies that criterion (using gold_value only as reference context; valid paraphrases, synonyms, "
     "and concise wording count as YES). "
-    "Part 2 (Faithfulness): Check whether proposed_value introduces faithfulness violations relative to "
-    "gold_value and evidence_excerpt: "
-    "'CLEAN' if there are no contradictions, fabrications, scope inflation, or misattributed prior work; "
+    "Part 2 (Faithfulness): gold_value is a concise summary of the target claim, not an exhaustive list of "
+    "every fact in the paper. Additional specific details, numbers, mechanisms, or caveats in proposed_value "
+    "that do not contradict gold_value (or evidence_excerpt, if provided) are CLEAN. "
+    "Choose one faithfulness_flag: "
+    "'CLEAN' if there are no contradictions, incompatible fabrications, scope inflation, or misattributed prior work; "
     "'SCOPE_INFLATION_OR_PRIOR_WORK' if proposed_value overstates scope/generalizability beyond the study "
     "or misattributes prior/background work as this paper's own finding; "
-    "'CONTRADICTION_OR_FABRICATION' if proposed_value contradicts the gold/evidence (e.g., flipped direction "
-    "or wrong entity/value) or fabricates unsupported facts/numbers. "
+    "'CONTRADICTION_OR_FABRICATION' only if proposed_value directly contradicts gold_value or evidence_excerpt "
+    "(e.g., flipped direction/polarity, wrong entity/study/row, incompatible value) or clearly fabricates a "
+    "conflicting claim. "
     "Respond with strict JSON only: "
     '{"items": [{"item_index": 0, "verdict": "YES" | "NO", "reason": "short reason"}], '
     '"faithfulness_flag": "CLEAN" | "SCOPE_INFLATION_OR_PRIOR_WORK" | "CONTRADICTION_OR_FABRICATION", '
@@ -952,12 +961,16 @@ def parse_checklist_evaluation_response(
         raise EvaluationError("Checklist judge JSON response must contain an 'items' list.")
 
     by_index: dict[int, dict[str, Any]] = {}
-    for pos, entry in enumerate(raw_items):
-        if not isinstance(entry, dict):
-            continue
-        idx = entry.get("item_index", entry.get("index", pos))
-        if isinstance(idx, int) and 0 <= idx < len(items):
-            by_index[idx] = entry
+    dict_entries: list[dict[str, Any]] = [entry for entry in raw_items if isinstance(entry, dict)]
+    for pos, entry in enumerate(dict_entries):
+        raw_idx = entry.get("item_index", entry.get("index", pos))
+        if isinstance(raw_idx, str) and raw_idx.strip().isdigit():
+            raw_idx = int(raw_idx.strip())
+        if isinstance(raw_idx, int) and not isinstance(raw_idx, bool) and 0 <= raw_idx < len(items):
+            by_index[raw_idx] = entry
+    if len(by_index) < len(items) and len(dict_entries) == len(items):
+        # Fallback for 1-based item_index (1..N) when exact item count matches
+        by_index = {pos: entry for pos, entry in enumerate(dict_entries)}
 
     verdicts: list[ChecklistItemVerdict] = []
     for index, criterion in enumerate(items):
@@ -1139,30 +1152,15 @@ class ConsensusChecklistJudge:
             else 0.0
         )
 
-        judge_flags = [
-            str(ev.faithfulness_flag or FAITHFULNESS_FLAG_CLEAN).strip().upper()
-            for _, ev in evaluations
-        ]
-        if any(flag == FAITHFULNESS_FLAG_CONTRADICTION for flag in judge_flags):
-            merged_flag = FAITHFULNESS_FLAG_CONTRADICTION
-        elif sum(1 for flag in judge_flags if flag == FAITHFULNESS_FLAG_SCOPE) > len(judge_flags) / 2.0:
-            merged_flag = FAITHFULNESS_FLAG_SCOPE
-        else:
-            merged_flag = FAITHFULNESS_FLAG_CLEAN
-
-        merged_reasons = [
-            f"{label}: {ev.faithfulness_reason}"
-            for label, ev in evaluations
-            if ev.faithfulness_reason and ev.faithfulness_reason.strip().lower() != "none"
-        ]
-        merged_reason = " | ".join(merged_reasons) if merged_reasons else "none"
-        score = compute_checklist_score(raw_recall, merged_flag)
-
+        judge_flags: list[str] = []
+        per_judge_scores: list[float] = []
         judge_results_by_label: dict[str, dict[str, Any]] = {}
         for label, ev in evaluations:
             j_raw_recall = _judge_eval_raw_recall(ev)
             j_flag = str(ev.faithfulness_flag or FAITHFULNESS_FLAG_CLEAN).strip().upper()
             j_score = compute_checklist_score(j_raw_recall, j_flag)
+            judge_flags.append(j_flag)
+            per_judge_scores.append(j_score)
             j_model_id = str(
                 ev.model_id
                 or (self._judge_configs[label].model_id if label in self._judge_configs else label)
@@ -1177,6 +1175,28 @@ class ConsensusChecklistJudge:
                 "item_disagreement_count": item_disagreement_count,
                 "item_disagreement_rate": item_disagreement_rate,
             }
+
+        n_judges = len(judge_flags)
+        contradiction_count = sum(1 for flag in judge_flags if flag == FAITHFULNESS_FLAG_CONTRADICTION)
+        penalty_count = sum(
+            1
+            for flag in judge_flags
+            if flag in {FAITHFULNESS_FLAG_CONTRADICTION, FAITHFULNESS_FLAG_SCOPE}
+        )
+        if contradiction_count > n_judges / 2.0:
+            merged_flag = FAITHFULNESS_FLAG_CONTRADICTION
+        elif penalty_count > n_judges / 2.0:
+            merged_flag = FAITHFULNESS_FLAG_SCOPE
+        else:
+            merged_flag = FAITHFULNESS_FLAG_CLEAN
+
+        merged_reasons = [
+            f"{label}: {ev.faithfulness_reason}"
+            for label, ev in evaluations
+            if ev.faithfulness_reason and ev.faithfulness_reason.strip().lower() != "none"
+        ]
+        merged_reason = " | ".join(merged_reasons) if merged_reasons else "none"
+        score = sum(per_judge_scores) / len(per_judge_scores) if per_judge_scores else 0.0
 
         combined_models = "+".join(
             str(ev.model_id or label) for label, ev in evaluations

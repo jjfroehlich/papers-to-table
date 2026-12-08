@@ -2026,3 +2026,98 @@ def test_reuse_record_matches_published_json_schemas(tmp_path: Path) -> None:
         Draft202012Validator(proposal_schema).validate(proposal)
     payload["proposals"][0]["evidence_reuse"]["extra"] = True
     assert list(Draft202012Validator(authoring_schema).iter_errors(payload))
+
+
+def test_scaffold_pdf_map_and_output_dir_build_pass_handoff() -> None:
+    tmp_path = make_workspace("scaffold_pdf_map_handoff")
+    try:
+        dataset_dir = tmp_path / "01_demo_cohort"
+        write_dummy_pdf(dataset_dir / "pdfs" / "paper_a.pdf", "Paper A")
+        template_path = dataset_dir / "table_template.csv"
+        write_csv(
+            template_path,
+            [{"row_id": "row_1", "Title": "Paper A", "Finding": ""}],
+            ["row_id", "Title", "Finding"],
+        )
+        template_before = template_path.read_bytes()
+        write_csv(
+            dataset_dir / "schema.csv",
+            [{"column_name": "Finding", "description": "Main reported finding", "field_type": "text"}],
+            ["column_name", "description", "field_type"],
+        )
+        run_cmd(str(PREPARE_WORKSPACE_SCRIPT), "--output-dir", str(dataset_dir), "--run-id", "demo_cohort", "--json")
+        pdf_map_path = dataset_dir / "scratch_delete_after_success" / "demo_cohort" / "pdf_map.json"
+        pdf_map_path.write_text(json.dumps({"row_1": "paper_a"}), encoding="utf-8")
+
+        run_dir = dataset_dir / "runs" / "demo_cohort"
+        scaffold_res = json.loads(
+            run_cmd(
+                str(SCAFFOLD_SCRIPT),
+                "--dataset-dir",
+                str(dataset_dir),
+                "--run",
+                str(run_dir),
+                "--output-root",
+                str(dataset_dir),
+                "--output-table-name",
+                "demo_cohort_filled.csv",
+                "--pdf-map",
+                str(pdf_map_path),
+                "--extraction-mode",
+                "fill_blanks",
+                "--json",
+            ).stdout
+        )
+        assert template_path.read_bytes() == template_before
+        assert scaffold_res["mapped_rows"] == 1
+        payload_path = run_dir / "extraction" / "review_input.json"
+        payload = json.loads(payload_path.read_text(encoding="utf-8"))
+        assert payload["output_table_name"] == "demo_cohort_filled.csv"
+        payload["proposals"] = [
+            {
+                "row_id": "row_1",
+                "column_name": "Finding",
+                "proposed_value": "supported finding",
+                "rationale": "The page-one quote directly reports 'supported finding' for row_1 Finding.",
+                "evidence": [
+                    {
+                        "pdf_id": "paper_a",
+                        "source_type": "direct_quote",
+                        "page_number": 1,
+                        "quote_text": "The paper reports a supported finding.",
+                    }
+                ],
+            }
+        ]
+        payload_path.write_text(json.dumps(payload), encoding="utf-8")
+
+        build_res = json.loads(
+            run_cmd(
+                str(BUILD_SCRIPT),
+                "--run",
+                str(run_dir),
+                "--output-dir",
+                str(dataset_dir),
+                "--json",
+            ).stdout
+        )
+        assert Path(build_res["filled_table_path"]).resolve() == (dataset_dir / "demo_cohort_filled.csv").resolve()
+        assert (dataset_dir / "demo_cohort_filled.csv").exists()
+        assert (run_dir / "exports" / "demo_cohort_filled.csv").exists()
+
+        handoff_res = json.loads(
+            run_cmd(
+                str(FINALIZE_HANDOFF_SCRIPT),
+                "--output-dir",
+                str(dataset_dir),
+                "--run",
+                str(run_dir),
+                "--review-state",
+                "declined",
+                "--json",
+            ).stdout
+        )
+        assert handoff_res["ok"] is True
+        assert handoff_res["required_final_prompt"] is None
+    finally:
+        shutil.rmtree(tmp_path, ignore_errors=True)

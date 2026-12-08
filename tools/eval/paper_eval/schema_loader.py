@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from paper_eval.contracts import (
+    COMPLEXITY_TIER_ALIASES,
     COMPLEXITY_TIERS,
     GRADING_MODES,
     ColumnSchema,
@@ -58,12 +59,13 @@ def _parse_complexity_tier(value: Any, *, column_name: str) -> str | None:
     text = str(value).strip()
     if not text:
         return None
-    if text not in COMPLEXITY_TIERS:
+    canonical = COMPLEXITY_TIER_ALIASES.get(text.casefold(), text)
+    if canonical not in COMPLEXITY_TIERS:
         raise ContractError(
             f"Unsupported complexity_tier '{value}' for schema column '{column_name}' "
-            f"(supported: {', '.join(COMPLEXITY_TIERS)})."
+            f"(supported: {', '.join(COMPLEXITY_TIERS)} or aliases a-e)."
         )
-    return text
+    return canonical
 
 
 def _parse_grading_mode(value: Any, *, column_name: str) -> str | None:

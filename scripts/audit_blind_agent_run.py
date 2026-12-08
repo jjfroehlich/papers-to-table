@@ -11,8 +11,9 @@ Performs:
   4. `L4b` exact-string-identity canary check against `table_gold.csv` (flagging
      any verbatim prose match).
   5. Objective start-to-end `runtimes.json` extraction from log timestamps or file mtimes.
-  6. Optional harvest of `<dataset>_filled.csv` (and Agent Kit `runs/<run_id>` bundles)
-     into `benchmark_datasets/data/<run_id>/` ready for `paper-eval`.
+  6. Optional harvest of `<dataset>_filled.csv` (and, when `--include-agent-kit-runs`
+     is set, Agent Kit `runs/<run_id>` bundles) into `benchmark_datasets/data/<run_id>/`
+     ready for `paper-eval`.
 """
 
 from __future__ import annotations
@@ -148,6 +149,8 @@ def audit_filled_table(
     template_path: Path,
     filled_path: Path,
     target_columns: list[str],
+    mode: str = "vanilla",
+    ak_run_dir: Path | None = None,
 ) -> dict[str, Any]:
     tmpl_headers, tmpl_rows = _read_csv(template_path)
     fill_headers, fill_rows = _read_csv(filled_path)
@@ -162,6 +165,9 @@ def audit_filled_table(
     prefilled_mismatches: list[str] = []
     row_id_mismatches: list[str] = []
     filled_target_cells = 0
+    populated_value_cells = 0
+    explicit_not_found_cells = 0
+    blank_target_cells = 0
     total_target_cells = 0
 
     for idx, (t_row, f_row) in enumerate(zip(tmpl_rows, fill_rows)):
@@ -175,8 +181,15 @@ def audit_filled_table(
             f_val = str(f_row.get(col) or "")
             if col in target_set:
                 total_target_cells += 1
-                if f_val.strip():
+                stripped = f_val.strip()
+                if stripped:
                     filled_target_cells += 1
+                    if stripped.upper() == "NOT_FOUND":
+                        explicit_not_found_cells += 1
+                    else:
+                        populated_value_cells += 1
+                else:
+                    blank_target_cells += 1
             elif t_val.strip() and t_val != f_val:
                 prefilled_mismatches.append(f"row[{idx}].{col}: expected {t_val!r}, got {f_val!r}")
 
@@ -185,11 +198,44 @@ def audit_filled_table(
     if prefilled_mismatches:
         errors.append(f"Pre-filled cell mutations ({len(prefilled_mismatches)}): {prefilled_mismatches[:3]}")
 
+    agent_kit_proposal_count: int | None = None
+    agent_kit_validation_ok: bool | None = None
+    if mode == "vanilla":
+        if blank_target_cells > 0:
+            errors.append(
+                f"Incomplete vanilla table: {blank_target_cells}/{total_target_cells} target cells are blank "
+                "(expected extracted values or explicit 'NOT_FOUND')"
+            )
+    elif mode == "agent_kit":
+        if ak_run_dir is None:
+            errors.append("Missing Agent Kit run bundle (runs/<run_id>/extraction/proposals.jsonl)")
+        else:
+            proposals_path = ak_run_dir / "extraction" / "proposals.jsonl"
+            if proposals_path.is_file():
+                agent_kit_proposal_count = sum(
+                    1 for line in proposals_path.read_text(encoding="utf-8").splitlines() if line.strip()
+                )
+                if total_target_cells > 0 and agent_kit_proposal_count != total_target_cells:
+                    errors.append(
+                        f"Agent Kit proposal count mismatch: expected {total_target_cells}, got {agent_kit_proposal_count}"
+                    )
+            val_path = ak_run_dir / "extraction" / "validation_report.json"
+            if val_path.is_file():
+                val_data = json.loads(val_path.read_text(encoding="utf-8"))
+                agent_kit_validation_ok = bool(val_data.get("ok", False))
+                if not agent_kit_validation_ok:
+                    errors.append(f"Agent Kit validation_report.json reported ok=False in {val_path}")
+
     return {
         "filled_path": str(filled_path),
         "row_count": len(fill_rows),
         "total_target_cells": total_target_cells,
         "filled_target_cells": filled_target_cells,
+        "populated_value_cells": populated_value_cells,
+        "explicit_not_found_cells": explicit_not_found_cells,
+        "blank_target_cells": blank_target_cells,
+        "agent_kit_proposal_count": agent_kit_proposal_count,
+        "agent_kit_validation_ok": agent_kit_validation_ok,
         "errors": errors,
         "passed": len(errors) == 0,
     }
@@ -342,6 +388,7 @@ def audit_blind_run(
     staged_dir: Path,
     benchmark_root: Path = REPO_ROOT / "benchmark_datasets",
     harvest_dir: Path | None = None,
+    include_agent_kit_runs: bool = False,
     codex_logs: list[Path] | None = None,
     antigravity_logs: list[Path] | None = None,
 ) -> dict[str, Any]:
@@ -382,10 +429,14 @@ def audit_blind_run(
             table_audits[ds_name] = {"passed": False, "errors": [f"Missing {ds_name}_filled.csv"]}
             continue
 
+        ak_run = _find_agent_kit_run_dir(ds_dir)
+        run_mode = str(manifest.get("mode") or "vanilla")
         t_audit = audit_filled_table(
             template_path=template_path,
             filled_path=filled_path,
             target_columns=target_cols,
+            mode=run_mode,
+            ak_run_dir=ak_run,
         )
         table_audits[ds_name] = t_audit
 
@@ -411,8 +462,7 @@ def audit_blind_run(
             dst_csv = harvest_dir / f"{ds_name}_filled.csv"
             shutil.copy2(filled_path, dst_csv)
             harvested_files.append(dst_csv.name)
-            ak_run = _find_agent_kit_run_dir(ds_dir)
-            if ak_run is not None:
+            if include_agent_kit_runs and ak_run is not None:
                 dst_ak = harvest_dir / "agent_kit_runs" / ds_name
                 if dst_ak.exists():
                     shutil.rmtree(dst_ak)
@@ -476,6 +526,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--staged-dir", type=Path, required=True, help="Path to staged blind workspace.")
     parser.add_argument("--benchmark-root", type=Path, default=REPO_ROOT / "benchmark_datasets")
     parser.add_argument("--harvest-dir", type=Path, default=None, help="Optional destination directory (e.g. benchmark_datasets/data/<run_id>).")
+    parser.add_argument(
+        "--include-agent-kit-runs",
+        action="store_true",
+        default=False,
+        help="Also copy Agent Kit runs/<run_id> bundles into <harvest-dir>/agent_kit_runs/ (omitted by default).",
+    )
     parser.add_argument("--codex-log", type=Path, action="append", default=[], help="Codex JSONL session log file or directory.")
     parser.add_argument("--antigravity-log", type=Path, action="append", default=[], help="Antigravity transcript*.jsonl file or directory.")
     parser.add_argument("--out", type=Path, default=None, help="Optional output path for audit JSON report.")
@@ -485,6 +541,7 @@ def main(argv: list[str] | None = None) -> int:
         staged_dir=args.staged_dir,
         benchmark_root=args.benchmark_root,
         harvest_dir=args.harvest_dir,
+        include_agent_kit_runs=args.include_agent_kit_runs,
         codex_logs=args.codex_log,
         antigravity_logs=args.antigravity_log,
     )

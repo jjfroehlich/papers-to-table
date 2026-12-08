@@ -210,8 +210,10 @@ def test_stage_and_audit_blind_agent_benchmark_end_to_end(tmp_path: Path) -> Non
     assert not (ds_staged / "controls").exists()
     assert not (ds_staged / "pdfs" / ".extract_structured_parse_cache").exists()
     assert "--review-state declined" in (staged_dir / "PROMPT.md").read_text(encoding="utf-8")
+    assert "Bounded parallel subagents (Cloud profile)" in (staged_dir / "PROMPT.md").read_text(encoding="utf-8")
+    assert manifest["execution_profile"] == "cloud"
 
-    # 3. Simulate clean agent output + Agent Kit run bundle + clean log
+    # 3. Simulate clean agent output + Agent Kit run bundle (2 proposals matching 2 target columns) + clean log
     _write_csv(
         ds_staged / "demo_ds_filled.csv",
         ["row_id", "Title", "Yield strength (MPa)", "Main mechanism"],
@@ -220,13 +222,14 @@ def test_stage_and_audit_blind_agent_benchmark_end_to_end(tmp_path: Path) -> Non
                 "row_id": "row_001",
                 "Title": "Novel Alloy Strengthening Study",
                 "Yield strength (MPa)": "1250",
-                "Main mechanism": "Nano-twinning and FCC dislocation slip govern alloy deformation.",
+                "Main mechanism": "",
             }
         ],
     )
     ak_run = ds_staged / "runs" / "r01" / "extraction"
     ak_run.mkdir(parents=True)
-    (ak_run / "proposals.jsonl").write_text('{"cell_id": "c1"}\n', encoding="utf-8")
+    (ak_run / "proposals.jsonl").write_text('{"cell_id": "c1"}\n{"cell_id": "c2", "proposal_status": "no_data"}\n', encoding="utf-8")
+    (ak_run / "validation_report.json").write_text('{"ok": true}\n', encoding="utf-8")
 
     clean_log = tmp_path / "codex_clean.jsonl"
     clean_log.write_text(
@@ -251,8 +254,9 @@ def test_stage_and_audit_blind_agent_benchmark_end_to_end(tmp_path: Path) -> Non
     assert report["l4b_canary_audit"]["total_exact_matches"] == 0
     assert report["runtimes"]["total_duration_seconds"] == 330.0
     assert (harvest_dir / "demo_ds_filled.csv").is_file()
-    assert (harvest_dir / "agent_kit_runs" / "demo_ds" / "extraction" / "proposals.jsonl").is_file()
+    assert not (harvest_dir / "agent_kit_runs").exists()
     assert (harvest_dir / "runtimes.json").is_file()
+    assert (harvest_dir / "audit_report.json").is_file()
 
     # 4. Detect L4b verbatim canary + forbidden log path/network + input tampering
     _write_csv(
@@ -287,3 +291,152 @@ def test_stage_and_audit_blind_agent_benchmark_end_to_end(tmp_path: Path) -> Non
     assert dirty_report["log_audit"]["path_leak_count"] >= 2
     assert dirty_report["log_audit"]["network_call_count"] >= 2
     assert dirty_report["l4b_canary_audit"]["total_exact_matches"] == 1
+
+
+def test_vanilla_local_single_gpu_profile_and_blank_cell_completeness_check(tmp_path: Path) -> None:
+    stager = _load_script("stage_blind_agent_benchmark")
+    auditor = _load_script("audit_blind_agent_run")
+    bench_root = _make_synthetic_benchmark(tmp_path / "bench")
+
+    staged_dir = tmp_path / "blind_local_vanilla"
+    manifest = stager.stage_blind_workspace(
+        out_dir=staged_dir,
+        mode="vanilla",
+        execution_profile="local_single_gpu",
+        benchmark_root=bench_root,
+        datasets=["demo_ds"],
+    )
+    assert manifest["execution_profile"] == "local_single_gpu"
+    root_prompt = (staged_dir / "PROMPT.md").read_text(encoding="utf-8")
+    worker_prompt = (staged_dir / "01_demo_ds" / "PROMPT.md").read_text(encoding="utf-8")
+    assert "max_concurrency = 1" in root_prompt
+    assert "never leave a target cell empty" in root_prompt
+    assert "Orchestration & Subagent Protocol" not in worker_prompt
+
+    ds_staged = staged_dir / "01_demo_ds"
+    # Leaving a target cell blank ("") in vanilla mode fails completeness audit
+    _write_csv(
+        ds_staged / "demo_ds_filled.csv",
+        ["row_id", "Title", "Yield strength (MPa)", "Main mechanism"],
+        [
+            {
+                "row_id": "row_001",
+                "Title": "Novel Alloy Strengthening Study",
+                "Yield strength (MPa)": "1250",
+                "Main mechanism": "",
+            }
+        ],
+    )
+    incomplete_report = auditor.audit_blind_run(staged_dir=staged_dir, benchmark_root=bench_root)
+    assert incomplete_report["audit_passed"] is False
+    assert incomplete_report["table_integrity_audit"]["per_dataset"]["demo_ds"]["blank_target_cells"] == 1
+
+    # Writing explicit NOT_FOUND passes completeness audit cleanly
+    _write_csv(
+        ds_staged / "demo_ds_filled.csv",
+        ["row_id", "Title", "Yield strength (MPa)", "Main mechanism"],
+        [
+            {
+                "row_id": "row_001",
+                "Title": "Novel Alloy Strengthening Study",
+                "Yield strength (MPa)": "1250",
+                "Main mechanism": "NOT_FOUND",
+            }
+        ],
+    )
+    complete_report = auditor.audit_blind_run(staged_dir=staged_dir, benchmark_root=bench_root)
+    assert complete_report["audit_passed"] is True
+    ds_audit = complete_report["table_integrity_audit"]["per_dataset"]["demo_ds"]
+    assert ds_audit["populated_value_cells"] == 1
+    assert ds_audit["explicit_not_found_cells"] == 1
+    assert ds_audit["blank_target_cells"] == 0
+
+
+def _stage_completed_agent_kit_run(tmp_path: Path) -> tuple[Path, Path]:
+    stager = _load_script("stage_blind_agent_benchmark")
+    bench_root = _make_synthetic_benchmark(tmp_path / "bench")
+    staged_dir = tmp_path / "blind_ak_harvest"
+    stager.stage_blind_workspace(
+        out_dir=staged_dir,
+        mode="agent_kit",
+        benchmark_root=bench_root,
+        datasets=["demo_ds"],
+    )
+    ds_staged = staged_dir / "01_demo_ds"
+    _write_csv(
+        ds_staged / "demo_ds_filled.csv",
+        ["row_id", "Title", "Yield strength (MPa)", "Main mechanism"],
+        [
+            {
+                "row_id": "row_001",
+                "Title": "Novel Alloy Strengthening Study",
+                "Yield strength (MPa)": "1250",
+                "Main mechanism": "",
+            }
+        ],
+    )
+    ak_run = ds_staged / "runs" / "r01" / "extraction"
+    ak_run.mkdir(parents=True)
+    (ak_run / "proposals.jsonl").write_text(
+        '{"cell_id": "c1"}\n{"cell_id": "c2", "proposal_status": "no_data"}\n',
+        encoding="utf-8",
+    )
+    (ak_run / "validation_report.json").write_text('{"ok": true}\n', encoding="utf-8")
+    return bench_root, staged_dir
+
+
+def test_audit_blind_run_harvest_omits_agent_kit_runs_by_default(tmp_path: Path) -> None:
+    auditor = _load_script("audit_blind_agent_run")
+    bench_root, staged_dir = _stage_completed_agent_kit_run(tmp_path)
+    harvest_dir = tmp_path / "harvest_default"
+
+    report = auditor.audit_blind_run(
+        staged_dir=staged_dir,
+        benchmark_root=bench_root,
+        harvest_dir=harvest_dir,
+    )
+    assert report["audit_passed"] is True
+    assert (harvest_dir / "demo_ds_filled.csv").is_file()
+    assert (harvest_dir / "runtimes.json").is_file()
+    assert (harvest_dir / "audit_report.json").is_file()
+    assert not (harvest_dir / "agent_kit_runs").exists()
+    assert report["harvest"]["harvested_items"] == ["demo_ds_filled.csv"]
+
+
+def test_audit_blind_run_harvest_includes_agent_kit_runs_when_opted_in(tmp_path: Path) -> None:
+    auditor = _load_script("audit_blind_agent_run")
+    bench_root, staged_dir = _stage_completed_agent_kit_run(tmp_path)
+
+    # Direct function opt-in
+    harvest_fn = tmp_path / "harvest_opt_in_fn"
+    report = auditor.audit_blind_run(
+        staged_dir=staged_dir,
+        benchmark_root=bench_root,
+        harvest_dir=harvest_fn,
+        include_agent_kit_runs=True,
+    )
+    assert report["audit_passed"] is True
+    assert (harvest_fn / "demo_ds_filled.csv").is_file()
+    assert (harvest_fn / "runtimes.json").is_file()
+    assert (harvest_fn / "audit_report.json").is_file()
+    assert (harvest_fn / "agent_kit_runs" / "demo_ds" / "extraction" / "proposals.jsonl").is_file()
+    assert "agent_kit_runs/demo_ds" in report["harvest"]["harvested_items"]
+
+    # CLI --include-agent-kit-runs opt-in
+    harvest_cli = tmp_path / "harvest_opt_in_cli"
+    rc = auditor.main(
+        [
+            "--staged-dir",
+            str(staged_dir),
+            "--benchmark-root",
+            str(bench_root),
+            "--harvest-dir",
+            str(harvest_cli),
+            "--include-agent-kit-runs",
+        ]
+    )
+    assert rc == 0
+    assert (harvest_cli / "demo_ds_filled.csv").is_file()
+    assert (harvest_cli / "runtimes.json").is_file()
+    assert (harvest_cli / "audit_report.json").is_file()
+    assert (harvest_cli / "agent_kit_runs" / "demo_ds" / "extraction" / "proposals.jsonl").is_file()

@@ -84,9 +84,10 @@ def _checklist_schema(items: tuple[str, ...] = ("Facet 1", "Facet 2", "Facet 3")
 
 
 def test_checklist_v2_prompt_schema_and_parser() -> None:
-    assert CHECKLIST_PROMPT_VERSION == "atomic_checklist_v2"
+    assert CHECKLIST_PROMPT_VERSION == "atomic_checklist"
     schema_fmt = _checklist_response_format_for("json_schema")
     assert schema_fmt is not None
+    assert schema_fmt["json_schema"]["name"] == "paper_eval_checklist_judge"
     props = schema_fmt["json_schema"]["schema"]["properties"]
     assert "faithfulness_flag" in props
     assert "faithfulness_reason" in props
@@ -106,8 +107,9 @@ def test_checklist_v2_prompt_schema_and_parser() -> None:
     )
     messages = build_checklist_prompt(req)
     assert "faithfulness_flag" in messages[0]["content"]
+    assert "concise summary" in messages[0]["content"]
     user_payload = json.loads(messages[1]["content"])
-    assert user_payload["prompt_version"] == "atomic_checklist_v2"
+    assert user_payload["prompt_version"] == "atomic_checklist"
     assert user_payload["checklist_items"][0]["item_index"] == 0
 
     verdicts, flag, reason = parse_checklist_evaluation_response(
@@ -277,7 +279,9 @@ def test_symmetric_consensus_checklist_judge_and_dual_judge_telemetry(tmp_path: 
         proposals=[
             _make_proposal(row_id="r_split", proposed_value="Partial synthesis"),
             _make_proposal(row_id="r_agree", proposed_value="Full synthesis"),
-            _make_proposal(row_id="r_contra", proposed_value="Fabricated synthesis"),
+            _make_proposal(row_id="r_contra_split", proposed_value="Disputed synthesis"),
+            _make_proposal(row_id="r_both_contra", proposed_value="Fabricated synthesis"),
+            _make_proposal(row_id="r_contra_scope", proposed_value="Inflated fabricated synthesis"),
         ],
         page_text_by_page={1: "quote one"},
     )
@@ -287,13 +291,15 @@ def test_symmetric_consensus_checklist_judge_and_dual_judge_telemetry(tmp_path: 
         cells=[
             GoldCell(row_id="r_split", column_name="synthesis", raw_value="Gold 1", is_present=True, cell_id="r_split__synthesis"),
             GoldCell(row_id="r_agree", column_name="synthesis", raw_value="Gold 2", is_present=True, cell_id="r_agree__synthesis"),
-            GoldCell(row_id="r_contra", column_name="synthesis", raw_value="Gold 3", is_present=True, cell_id="r_contra__synthesis"),
+            GoldCell(row_id="r_contra_split", column_name="synthesis", raw_value="Gold 3", is_present=True, cell_id="r_contra_split__synthesis"),
+            GoldCell(row_id="r_both_contra", column_name="synthesis", raw_value="Gold 4", is_present=True, cell_id="r_both_contra__synthesis"),
+            GoldCell(row_id="r_contra_scope", column_name="synthesis", raw_value="Gold 5", is_present=True, cell_id="r_contra_scope__synthesis"),
         ],
     )
 
     judge_a = _StaticChecklistJudge(
         {
-            # r_split: A gives [YES, YES, NO] (2/3), B gives [YES, NO, NO] (1/3) -> mean item credits [1.0, 0.5, 0.0] -> raw_recall=0.5
+            # r_split: A gives [YES, YES, NO] (2/3), B gives [YES, NO, NO] (1/3) -> mean=0.5
             "r_split": ChecklistEvaluation(
                 verdicts=[
                     ChecklistItemVerdict("F1", True, "a1", 1.0),
@@ -319,8 +325,8 @@ def test_symmetric_consensus_checklist_judge_and_dual_judge_telemetry(tmp_path: 
                 faithfulness_reason="none",
                 model_id="model-a",
             ),
-            # r_contra: A says CLEAN (1.0), B flags CONTRADICTION_OR_FABRICATION -> merged CONTRADICTION -> 0.0
-            "r_contra": ChecklistEvaluation(
+            # r_contra_split: A says CLEAN (1.0), B flags CONTRADICTION (0.0) -> mean=0.5, is_correct=False
+            "r_contra_split": ChecklistEvaluation(
                 verdicts=[
                     ChecklistItemVerdict("F1", True, "a1", 1.0),
                     ChecklistItemVerdict("F2", True, "a2", 1.0),
@@ -330,6 +336,32 @@ def test_symmetric_consensus_checklist_judge_and_dual_judge_telemetry(tmp_path: 
                 raw_recall=1.0,
                 faithfulness_flag="CLEAN",
                 faithfulness_reason="none",
+                model_id="model-a",
+            ),
+            # r_both_contra: both flag CONTRADICTION -> 0.0, merged CONTRADICTION
+            "r_both_contra": ChecklistEvaluation(
+                verdicts=[
+                    ChecklistItemVerdict("F1", True, "a1", 1.0),
+                    ChecklistItemVerdict("F2", True, "a2", 1.0),
+                    ChecklistItemVerdict("F3", True, "a3", 1.0),
+                ],
+                score=0.0,
+                raw_recall=1.0,
+                faithfulness_flag="CONTRADICTION_OR_FABRICATION",
+                faithfulness_reason="Flipped polarity",
+                model_id="model-a",
+            ),
+            # r_contra_scope: A flags SCOPE (0.5*1.0=0.5), B flags CONTRADICTION (0.0) -> merged SCOPE, mean=0.25
+            "r_contra_scope": ChecklistEvaluation(
+                verdicts=[
+                    ChecklistItemVerdict("F1", True, "a1", 1.0),
+                    ChecklistItemVerdict("F2", True, "a2", 1.0),
+                    ChecklistItemVerdict("F3", True, "a3", 1.0),
+                ],
+                score=0.5,
+                raw_recall=1.0,
+                faithfulness_flag="SCOPE_INFLATION_OR_PRIOR_WORK",
+                faithfulness_reason="Overstated scope",
                 model_id="model-a",
             ),
         }
@@ -360,7 +392,7 @@ def test_symmetric_consensus_checklist_judge_and_dual_judge_telemetry(tmp_path: 
                 faithfulness_reason="none",
                 model_id="model-b",
             ),
-            "r_contra": ChecklistEvaluation(
+            "r_contra_split": ChecklistEvaluation(
                 verdicts=[
                     ChecklistItemVerdict("F1", True, "b1", 1.0),
                     ChecklistItemVerdict("F2", True, "b2", 1.0),
@@ -370,6 +402,30 @@ def test_symmetric_consensus_checklist_judge_and_dual_judge_telemetry(tmp_path: 
                 raw_recall=1.0,
                 faithfulness_flag="CONTRADICTION_OR_FABRICATION",
                 faithfulness_reason="Contradicts Table 2",
+                model_id="model-b",
+            ),
+            "r_both_contra": ChecklistEvaluation(
+                verdicts=[
+                    ChecklistItemVerdict("F1", True, "b1", 1.0),
+                    ChecklistItemVerdict("F2", True, "b2", 1.0),
+                    ChecklistItemVerdict("F3", True, "b3", 1.0),
+                ],
+                score=0.0,
+                raw_recall=1.0,
+                faithfulness_flag="CONTRADICTION_OR_FABRICATION",
+                faithfulness_reason="Directly contradicts gold",
+                model_id="model-b",
+            ),
+            "r_contra_scope": ChecklistEvaluation(
+                verdicts=[
+                    ChecklistItemVerdict("F1", True, "b1", 1.0),
+                    ChecklistItemVerdict("F2", True, "b2", 1.0),
+                    ChecklistItemVerdict("F3", True, "b3", 1.0),
+                ],
+                score=0.0,
+                raw_recall=1.0,
+                faithfulness_flag="CONTRADICTION_OR_FABRICATION",
+                faithfulness_reason="Contradicts cohort",
                 model_id="model-b",
             ),
         }
@@ -405,24 +461,41 @@ def test_symmetric_consensus_checklist_judge_and_dual_judge_telemetry(tmp_path: 
     assert agree_cell.checklist_score == pytest.approx(1.0)
     assert agree_cell.judge_disagreement is False
 
-    contra_cell = by_row["r_contra"]
-    assert contra_cell.checklist_score == pytest.approx(0.0)
-    assert contra_cell.is_correct is False
-    assert contra_cell.judge_disagreement is True
-    assert contra_cell.judge_results["judge_a"]["verdict"] == "correct"
-    assert contra_cell.judge_results["judge_b"]["verdict"] == "incorrect"
-    assert "checklist_faithfulness_contradiction" in contra_cell.diagnostic_flags
+    contra_split_cell = by_row["r_contra_split"]
+    assert contra_split_cell.checklist_score == pytest.approx(0.5)
+    assert contra_split_cell.is_correct is False
+    assert contra_split_cell.judge_disagreement is True
+    assert contra_split_cell.diagnostics["faithfulness_flag"] == "CLEAN"
+    assert contra_split_cell.judge_results["judge_a"]["verdict"] == "correct"
+    assert contra_split_cell.judge_results["judge_b"]["verdict"] == "incorrect"
+    assert "checklist_faithfulness_disagreement" in contra_split_cell.diagnostic_flags
+    assert "checklist_faithfulness_contradiction" not in contra_split_cell.diagnostic_flags
+
+    both_contra_cell = by_row["r_both_contra"]
+    assert both_contra_cell.checklist_score == pytest.approx(0.0)
+    assert both_contra_cell.is_correct is False
+    assert both_contra_cell.judge_disagreement is False
+    assert both_contra_cell.diagnostics["faithfulness_flag"] == "CONTRADICTION_OR_FABRICATION"
+    assert "checklist_faithfulness_contradiction" in both_contra_cell.diagnostic_flags
+
+    contra_scope_cell = by_row["r_contra_scope"]
+    assert contra_scope_cell.checklist_score == pytest.approx(0.25)
+    assert contra_scope_cell.is_correct is False
+    assert contra_scope_cell.judge_disagreement is True
+    assert contra_scope_cell.diagnostics["faithfulness_flag"] == "SCOPE_INFLATION_OR_PRIOR_WORK"
+    assert "checklist_scope_or_attribution_penalty" in contra_scope_cell.diagnostic_flags
+    assert "checklist_faithfulness_disagreement" in contra_scope_cell.diagnostic_flags
 
     summary = build_run_summary(loaded, gold, res.scored_cells)
     metrics = summary.metrics
-    assert metrics["dual_judge_cell_count"] == 3
+    assert metrics["dual_judge_cell_count"] == 5
     assert metrics["dual_judge_completed"] is True
-    assert metrics["checklist_judge_disagreement_count"] == 2
-    assert metrics["checklist_judge_disagreement_rate"] == pytest.approx(2.0 / 3.0)
-    assert metrics["checklist_faithfulness_penalty_count"] == 1
-    # Judge A scores: [2/3, 1.0, 1.0] -> mean 8/9; Judge B scores: [1/3, 1.0, 0.0] -> mean 4/9
-    assert metrics["correctness_judge_a"] == pytest.approx((2.0 / 3.0 + 1.0 + 1.0) / 3.0)
-    assert metrics["correctness_judge_b"] == pytest.approx((1.0 / 3.0 + 1.0 + 0.0) / 3.0)
+    assert metrics["checklist_judge_disagreement_count"] == 3
+    assert metrics["checklist_judge_disagreement_rate"] == pytest.approx(3.0 / 5.0)
+    assert metrics["checklist_faithfulness_penalty_count"] == 2
+    # Judge A scores: [2/3, 1.0, 1.0, 0.0, 0.5]; Judge B scores: [1/3, 1.0, 0.0, 0.0, 0.0]
+    assert metrics["correctness_judge_a"] == pytest.approx((2.0 / 3.0 + 1.0 + 1.0 + 0.0 + 0.5) / 5.0)
+    assert metrics["correctness_judge_b"] == pytest.approx((1.0 / 3.0 + 1.0 + 0.0 + 0.0 + 0.0) / 5.0)
 
 
 def test_lmstudio_checklist_judge_v2_faithfulness_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -519,3 +592,25 @@ def test_generate_claim_perturbation_multi_row_and_single_row() -> None:
     assert inflated[0]["claim"].startswith(single_neutral[0]["claim"])
     assert inflated[0]["claim"] != single_neutral[0]["claim"]
     assert "universally" in inflated[0]["claim"].lower()
+
+
+def test_checklist_schema_item_count_and_one_based_index_fallback() -> None:
+    from paper_eval.judge import _checklist_response_format_for, parse_checklist_evaluation_response
+
+    fmt = _checklist_response_format_for("json_schema", item_count=3)
+    assert fmt is not None
+    items_schema = fmt["json_schema"]["schema"]["properties"]["items"]
+    assert items_schema["minItems"] == 3
+    assert items_schema["maxItems"] == 3
+
+    one_based_json = (
+        '{"items": ['
+        '{"item_index": 1, "verdict": "YES", "reason": "r1"},'
+        '{"item_index": 2, "verdict": "NO", "reason": "r2"},'
+        '{"item_index": 3, "verdict": "YES", "reason": "r3"}'
+        '], "faithfulness_flag": "CLEAN", "faithfulness_reason": "none"}'
+    )
+    verdicts, flag, _reason = parse_checklist_evaluation_response(one_based_json, ("A", "B", "C"))
+    assert [v.satisfied for v in verdicts] == [True, False, True]
+    assert flag == "CLEAN"
+
