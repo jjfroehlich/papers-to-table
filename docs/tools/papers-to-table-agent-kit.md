@@ -1,64 +1,52 @@
-# Papers-To-Table Agent Kit
+# Papers-to-table Agent Kit
 
-The **Agent Kit** turns a general-purpose AI agent (like Codex or Claude) into an evidence-first paper-to-table assistant. It is completely standalone—you don't need to install the papers-to-table app, LM Studio, or any local model.
-
-Hand the agent your PDFs, table, and column descriptions. It returns a filled CSV with page-level evidence and can open a local browser workspace so you can verify every value against its source PDF before exporting.
+The **Agent Kit** lets an AI coding agent (such as Codex, Claude, or Antigravity) fill tables from PDFs with verifiable source quotes. It runs on its own, without installing the papers-to-table app or LM Studio.
 
 ![Two agent skills, with the portable agent kit highlighted](../diagrams/refined_svg/04_agent_skills_agent_kit_refined.svg)
 
-## Why Use It
+## Installation and usage
 
-- **Use the agent you already have:** relies on the agent's own reading and reasoning—no local app setup required.
-- **Structured tables, not chat summaries:** fills your exact rows and columns and outputs a clean CSV.
-- **Inspectable by default:** every proposed value carries supporting passages, page references, and a brief rationale.
-- **Visual review when it counts:** the bundled browser UI shows each proposed value side by side with the PDF.
-- **Safe with existing data:** pre-filled cells are preserved unless you explicitly ask the agent to check them.
-
-## What Your Agent Will Do
-
-1. Read your table and schema, asking you to clarify anything ambiguous.
-2. Match PDFs to table rows (including multi-row tables where one paper contributes multiple experiments, conditions, or materials) and flag uncertain matches.
-3. Extract missing values—matching schema granularity from concise values to multi-sentence attributed syntheses, and distinguishing closed-world negative answers (`no` from `allowed_values`) from open-world missing data—along with supporting quotes, page numbers, and explanations.
-4. Deliver an agent-extracted CSV—and, if you ask for review, open the browser workspace and export a separate reviewed CSV of accepted cells.
-
-You don't need to edit internal JSON files or run helper scripts yourself. (You can ask for CSV-only output, though skipping the evidence package means browser review won't be available.)
-
-## Browser Review
-
-![Agent Kit browser review workspace](../screenshots/agent-kit-review-workspace.png)
-
-Compare each proposed value against its quoted passages (numbered `Quote 1`, `Quote 2`, … when multiple quotes support a cell) and source PDF, then accept, edit, or reject it. The workspace supports search, per-cell drafts, typed and length-adaptive multiline editors, 3-line table previews, PDF fit/focus controls, bulk selection (`Ctrl/Cmd`-click, `Shift`-click, or drag), **Undo last action**, and a before/after export preview. Exporting writes a new reviewed CSV without touching your original table.
-
-## Installation
-
-Tell your agent:
+Ask your agent to install the skill:
 
 ```text
 Install the papers-to-table Agent Kit from https://github.com/jjfroehlich/papers-to-table/tree/main/skills/papers-to-table-agent-kit/
 ```
 
-Or copy the full `skills/papers-to-table-agent-kit/` folder (keeping `assets/`, `references/`, `scripts/`, and `templates/` together) into your agent's skills directory.
-
-Then prompt naturally:
+Or copy `skills/papers-to-table-agent-kit/` (including `assets/`, `references/`, `scripts/`, and `templates/`) into your agent's skills directory, then prompt naturally:
 
 ```text
 Use the papers-to-table Agent Kit to fill this literature table from these PDFs. Preserve evidence for every proposed value.
 ```
 
-## When to Use the Local App Instead
+## How it works
 
-Choose the [Local App skill](papers-to-table-local-app.md) if you want inference to stay local via LM Studio, need repeatable batch runs from a single config, or want the main app's full diagnostic run bundle.
+1. Checks your table and schema, asking before proceeding if column definitions are ambiguous.
+2. Matches each PDF to its row (including multi-row papers covering multiple experiments or conditions).
+3. Fills blank cells with values, quotes, page numbers, and short notes. It also separates explicit `no` answers from missing data (`unclear`).
+4. Writes an unreviewed CSV first, then opens a browser review view so you can check quotes and export a reviewed CSV.
 
-## Trust & Benchmarks
+On corpora larger than roughly 5–8 PDFs, the kit asks before delegating paper batches to subagents (or you can add *"Subagent batching is authorized"* to your prompt). Cloud models can run 2–4 subagents in parallel. On a single local GPU, run 1 subagent at a time so the model stays in GPU memory.
 
-Evidence makes extraction auditable, not infallible—still review important values, especially inferred ones without direct quotes.
+## Browser review
 
-In our 2026-06-15 benchmark (`20260615_004637_compare_models`, 3 replicates × 15 papers × 31 columns), Codex with GPT-5.5 xhigh achieved similar accuracy with and without the Agent Kit—meaning the structured evidence workflow didn't hurt extraction quality.
+![Agent Kit browser review workspace](../screenshots/agent-kit-review-workspace.png)
 
-![Codex benchmark score distributions with and without the Agent Kit](../plots/20260615_004637_compare_models_plots_v2/20260615_004637_compare_models_plots_v2_agent_kit.jpg)
+Open the URL printed by your agent to check each proposed value beside its numbered quotes and highlighted PDF page. Accept, edit, reject, or mark no data (with undo and multi-cell selection), then preview changes before exporting your reviewed CSV.
 
-*See [Benchmark Datasets](benchmark-datasets.md) for how to interpret these scores.*
+## Offline HTML review and exports
 
-## Help with review and exports
+Exports are written to `RUN/exports/` (keep exported CSVs paired with their `.raw.json` files; see [Spreadsheet files](../main-app/outputs-and-artifacts.md#spreadsheet-files)). To export a single offline HTML file that bundles the PDFs for sharing or offline review:
 
-Open the full review URL printed by the agent. For save conflicts or legacy runs, see [Troubleshooting](../getting-started/troubleshooting.md#review-and-export-problems). For offline HTML review and `.raw.json` companions, see [Outputs and Artifacts](../main-app/outputs-and-artifacts.md#agent-kit-exports-and-offline-review).
+```bash
+python skills/papers-to-table-agent-kit/scripts/build_review_package.py --run RUN --with-review
+```
+
+Click **Finish review** in your browser to download `decisions.json`, then apply your decisions back to the run. Always generate review HTML yourself with the installed kit rather than opening untrusted HTML files:
+
+```bash
+python skills/papers-to-table-agent-kit/scripts/apply_review_decisions.py --run RUN --decisions downloaded_decisions.json
+```
+
+## When to use Agent Kit vs. Local App
+
+Agent Kit is built for cloud coding agents so you get verifiable PDF quotes without any local setup (see [Approaches compared](../approaches-compared.md)). Because 24 GB local models tend to stall inside general coding agents, use the [papers-to-table local app](../main-app/browser-review.md) (or the [Local App skill](papers-to-table-local-app.md)) for local GPU runs. For expired review links or legacy runs, see [Troubleshooting](../getting-started/troubleshooting.md#review-and-export-problems).

@@ -1,79 +1,37 @@
 # Architecture
 
+This page explains how papers-to-table parses PDFs, finds relevant passages without neural embeddings, prompts local models, and anchors quotes to PDF highlights.
+
 ![Main-app extraction, review, and export lifecycle](../diagrams/refined_svg/02_main_app_lifecycle_refined.svg)
 
+## System boundaries and local safeguards
 
-## Detailed Run Lifecycle
+Three independent tools share the repository: the **Main App** (`app/`, React UI + FastAPI), **Eval** (`tools/eval/`, gold-table scorer), and **Optimizer** (`tools/optimizer/`, benchmark runner). They communicate only through saved files and CLI calls. Browser and headless runs execute the same backend pipeline.
 
-Browser and headless runs use the same backend executor.
+Browser sessions require a session token in the URL `#` fragment and allow LM Studio connections only on `localhost`. PDF parsing runs inside an isolated worker process with memory, time, and page caps so a corrupt file cannot crash the app. Source spreadsheets and PDFs are copied into `inputs/` and never modified in place.
 
-1. Resolve paths and verify input, parser, provider, and output readiness.
-2. Create `{output_dir}/{run_id}` and write initial metadata.
-3. Parse PDFs into normalized documents, figures, and diagnostics (with `parser.lazy_page_rendering=True` by default so full-page PNGs render on demand only when requested by figure review or the browser PDF viewer).
-4. Match extracted paper metadata to table rows. Explicit DOI fields and DOI-shaped Link/URL values are normalized first; exact and near-complete titles then use both token overlap and shorter-title containment, with ambiguity checks still applied. A DOI whose candidate row sharply contradicts the extracted title keeps weighted evidence but not the automatic identifier-match floor, so an unrelated front-matter DOI cannot override a near-exact title.
-5. Stage a new row for each unmatched PDF, using available title, author, year, and DOI metadata. Matching artifacts keep that case counted as unmatched and staged-new rather than relabeling it as an existing-row match; extraction is nevertheless unblocked against the staged row index.
-6. Build or load a prepared index for each paper, splitting large Markdown tables into 8-row header-bound subtables and propagating 2-level hierarchical section breadcrumbs (e.g. `Experiment 2 > Participants`).
-7. Retrieve relevant text, table, caption, and figure chunks for each eligible cell (incorporating explicit or auto-detected row-scoping context when multiple rows map to the same PDF, with universal backmatter downweighting).
-8. Build deterministic zero-LLM heuristic style profiles for columns that have pre-filled cells when enabled; columns with `0` pre-filled cells inject no style block.
-9. Build and send each cell prompt through the configured provider adapter, sharing a KV-cacheable paper-level prefix (`Title`, `Authors`, `Publication Year`, compact `Section Outline`, and `Abstract`) across all cells of the same PDF.
-10. If evidence is weak or missing, optionally run one recall-rescue pass. It may use bounded whole-document context when configured.
-11. Parse, validate, and format-normalize the structured response.
-12. Optionally review relevant figures with the vision path.
-13. If the collected candidates remain uncertain, run at most one candidate-selection call.
-14. Persist one canonical proposal per cell, with its evidence and optional selection diagnostics.
-15. Update proposals, diagnostics, provider diagnostics, and progress artifacts throughout the run.
-16. Record human review decisions. In headless mode, `--accept-all` records automation decisions.
-17. Export a new spreadsheet containing accepted proposals only.
+## How information is found (no embeddings or vector database)
 
-### Extraction Mechanics
+![Zero-embedding retrieval, prompt assembly, and PDF highlight anchoring](../diagrams/refined_svg/05_retrieval_and_anchoring_refined.svg)
 
-- Prepared indexes live under `retrieval/_indexes/`. Fingerprint and scoring-context guards prevent stale reuse; diagnostics identify indexes built, loaded from disk, or reused from memory.
-- Normalization repairs recoverable structure, types, and formatting. It does not rewrite the answer's meaning.
-- Each cell persists one final proposal with its text, rescue, recovery, and figure evidence.
-- The main app finishes proposal generation before optimizer-launched eval begins.
-- LM Studio operations share a lock by default. Configurable request, vision, model, and lock-wait timeouts are recorded in provider diagnostics.
+Papers-to-table does not use neural embeddings or a vector database. In `retrieval.mode: "hybrid"` (default), passage search combines keyword scoring (BM25) with query-term coverage; `"lexical"` uses keyword scoring alone. For each cell, the app ranks passages in milliseconds and boosts chunks that fit the question (such as tables for numbers or captions for figures). It also adds neighboring text and a short paper header (title, authors, year, section outline, and abstract).
 
-## Figure Review
+Skipping embeddings leaves all GPU memory for the extraction model and writes reproducible per-paper JSON indexes under `retrieval/_indexes/`. Across 30 benchmark PDFs (303 cells), keyword + coverage search reached higher `recall@12` (71.3%) than local neural-embedding fusion (67.7%), because scientific extraction depends on exact acronyms, units, counts, and table headers.
 
-Figure review is a selective per-cell check, not a required pass for every figure.
+## Extraction pipeline stages
 
-- **Eligibility:** `figure_review.enabled` is on, a vision model and figures are available, and the cell has a visual request or weak, missing, or conflicting text evidence. Strong non-visual answers are not sent to vision only for confirmation.
-- **Planning:** A text-only planner may skip vision, select figures, or request full-page images. The default cap is one planner call, two selected figures, and two vision calls per cell.
-- **Images & Caching:** Valid figure crops are preferred. Layout-sensitive checks may use a planner-requested full page (`full_page_preferred`); missing or suspicious crops use a fallback page (`full_page_fallback`), rendering full-page PNGs lazily when `parser.lazy_page_rendering=True`. Per-run vision calls are cached by `(pdf_id, figure_id, image_source, column_name, column_description)` so repeated checks across rows/columns reuse results without duplicate inference. Retrieval remains figure-level, not panel-level.
-- **Evidence:** Usable vision results are stored with the proposal. Conflicts remain competing evidence for optional candidate selection.
-- **Prompt-only mode:** Structured prompt-only vision is allowed by default. Set `figure_review.skip_when_prompt_only_degraded` to skip it.
+### 1. Parsing and row matching
 
+Each PDF is parsed with Docling (plus optional OCR when `parser.ocr_enabled` is true) into ordered text blocks, figures, and paper metadata. Results are cached so unchanged PDFs are not parsed twice. Large tables are split into smaller chunks that keep their column headers, and page images render only when needed.
 
-## Flowchart
+Parsed PDFs match to spreadsheet rows by DOI and title similarity (`matching.ambiguity_threshold`). Unmatched PDFs stage new rows in browser mode, and multi-row papers (`is_row_scope`) attach condition context to both search and prompts.
 
+### 2. Cached paper headers and optional fallbacks
 
-```mermaid
-flowchart TD
-  UI["Browser UI"] --> API["FastAPI backend"]
-  API --> CFG["Config + selected paths"]
-  API --> RUN["Run executor"]
-  RUN --> PF["Preflight"]
-  PF --> PARSE["Parse PDFs"]
-  PARSE --> MATCH["Match PDFs to rows"]
-  MATCH --> ROWS["Append unmatched PDF rows<br/>when needed"]
-  ROWS --> STYP["Generate heuristic style profiles<br/>(zero LLM calls; skipped if column empty)"]
-  STYP --> RET["Retrieve relevant text,<br/>tables, captions, figures"]
-  RET --> PROMPT["Build per-cell extraction prompts"]
-  PROMPT --> LLM["Call text model via provider adapter<br/>(LM Studio / compatible OpenAI API)"]
-  LLM --> PARSEOUT["Parse + validate structured response"]
-  PARSEOUT --> RESCUE{"Selective recall rescue<br/>eligible?"}
-  RESCUE -->|Yes| RESCUEPASS["One bounded rescue pass<br/>with optional whole-document context"]
-  RESCUE -->|No| FIGCHK
-  RESCUEPASS --> FIGCHK
-  FIGCHK{"Figure review enabled<br/>and supported?"}
-  FIGCHK -->|Yes| FIGPLAN["Generic figure planner<br/>selects figures or skips vision"]
-  FIGPLAN --> FIGREV["Targeted vision calls<br/>for figure checks"]
-  FIGCHK -->|No| CAND
-  FIGREV --> CAND{"Candidate selection<br/>needed?"}
-  CAND -->|Yes| SELECT["One bounded selector call"]
-  CAND -->|No| PROP
-  SELECT --> PROP["Best proposal + evidence + diagnostics"]
-  PROP --> REVIEW["Human review decisions"]
-  REVIEW --> EXPORT["Accepted-only workbook export"]
-  PROP --> EVAL["Eval companion"]
-```
+The app processes one paper at a time and puts the paper header at the start of every prompt. That way LM Studio can reuse the processed header across all columns of the same PDF instead of reading it again for each cell. Bibliographic columns fill from paper metadata without calling the model. Other fields request structured JSON at `temperature: 0.0` and return a value, status (`found`, `inferred`, or `unclear`), verbatim quotes, and a short rationale.
+
+If the first text pass already finds a clear answer with a verbatim quote, extraction stops in one call. When evidence is weak or a column asks about a figure, the app can run a few capped follow-up steps: a wider search (`recall_rescue`), a quote check, a vision check on up to 2 figures, or a final tie-breaker call.
+
+### 3. PDF highlight anchoring
+
+Each returned quote is matched back to the PDF in three steps. An exact text match gives exact highlight coordinates. If line wraps or OCR break an exact match, word overlap highlights the approximate area. If neither matches, the app keeps the quote and page number without guessing a box. Proposals and quotes are saved to `proposals/proposals.jsonl` and `evidence/` for [Browser review](browser-review.md) and [export](outputs-and-artifacts.md).

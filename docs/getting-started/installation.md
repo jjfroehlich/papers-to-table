@@ -1,46 +1,70 @@
-# Installation
+# Install and quickstart
 
-## Main App and Companion Tools
+Papers-to-table installs into an isolated, project-local Python and Node environment so your system runtimes and global packages stay untouched.
 
-You'll need Python 3.11+ (with `pip` and `venv`) and Git. Node and npm are installed automatically—you don't need to set them up yourself. On Windows, Git Bash is only needed if you run Bash wrapper scripts or optimizer shell workflows.
+## Requirements
 
-Supported platforms are Windows, macOS, and glibc-based Linux (x64 or ARM64) with a modern browser. If a brand-new Python release isn't yet supported by one of the dependencies, use the previous minor Python version.
+- Windows, macOS, or Linux (x64 or ARM64) with a modern browser
+- Python 3.11+ (`pip` and `venv`) and Git (if a brand-new Python minor release lacks wheels, use the previous stable version; Git Bash on Windows is only needed for Optimizer shell scripts under `tools/optimizer/scripts/`)
+- [LM Studio](model-choice.md#lm-studio-setup) for local model inference (Node.js is downloaded and managed automatically by the installer)
+
+## Install
+
+Clone the repository and run setup from a terminal:
 
 ```bash
 git clone https://github.com/jjfroehlich/papers-to-table.git papers-to-table
 cd papers-to-table
 python scripts/papers_to_table.py install
 python scripts/papers_to_table.py doctor
-python scripts/papers_to_table.py review
 ```
 
-The installer sets up a project-local Python `.venv` and the latest Node LTS without touching your system runtimes, configs, or existing results. First-time setup needs internet access and downloads several large dependencies.
+`install` creates `.venv`, verifies Node LTS under `.runtime/`, and installs the main app, Eval, and Optimizer. Once installation finishes and your model is downloaded in LM Studio, `review`, `preflight`, `headless`, and `doctor` all run offline.
 
-To actually run extractions, install [LM Studio](lm-studio.md) and download [a model](model-choice.md).
+## Try a 5-minute test run
 
-When you run `review`, open the complete URL printed in your terminal (including the `#` fragment). From there you can pick your table, schema, PDFs, and output folder, approve folder access when prompted, and start a run. See [Browser Review](../main-app/browser-review.md) for the full walkthrough.
+With [LM Studio running and a model downloaded](model-choice.md#lm-studio-setup), test the workflow on a small built-in dataset (`benchmark_datasets/massively_parallel_reporter_assays/`):
 
-## Updating and Diagnostics
+1. Copy the example config and set `provider.text_model.model_id` to your downloaded model:
+   ```bash
+   cp app/config.example.json app/config.json
+   ```
+2. Check your config, file paths, parser, and LM Studio connection:
+   ```bash
+   python scripts/papers_to_table.py preflight --config app/config.json
+   ```
+3. Launch the browser app and open the full URL printed in your terminal (including the `#` session token fragment):
+   ```bash
+   python scripts/papers_to_table.py review
+   ```
+4. Click **Check inputs**, then **Start run**. When extraction finishes, click **Start human review** to verify cells beside their PDF highlights and **Export reviewed workbook** (see [Browser review](../main-app/browser-review.md)).
 
-Stop any running app servers, pull the latest Git changes, and refresh the local environment:
+## Core CLI commands
+
+| Task | Command |
+| --- | --- |
+| Check readiness | `python scripts/papers_to_table.py preflight --config app/config.json` |
+| Browser review UI | `python scripts/papers_to_table.py review` |
+| Browse other runs | `python scripts/papers_to_table.py review --runs-dir /path/to/runs` |
+| Headless extract | `python scripts/papers_to_table.py headless --config app/config.json` |
+| Headless auto-export | `python scripts/papers_to_table.py headless --config app/config.json --accept-all --export` |
+| Check environment | `python scripts/papers_to_table.py doctor` |
+
+Headless `--export` requires prior browser review unless you pass `--accept-all` (see [Headless mode](../main-app/headless.md)).
+
+## Updating and developer commands
+
+After `git pull`, stop any running app servers and refresh dependencies (configs and existing run folders stay untouched):
 
 ```bash
 python scripts/papers_to_table.py update
 python scripts/papers_to_table.py doctor
 ```
 
-`update` refreshes dependencies and Node LTS without running `git pull`. After installation, normal startup and `doctor` work offline (assuming your local model is already downloaded).
-
-If something goes wrong, check [Troubleshooting](troubleshooting.md). For migrating old run folders, see [Legacy runs](troubleshooting.md#legacy-runs).
-
-## Development Commands
-
-Run tools inside the managed environment without manually activating `.venv`:
+To run tests, build the frontend, or invoke tools inside the managed environment without activating `.venv` manually:
 
 ```bash
+python scripts/papers_to_table.py test backend
+python scripts/papers_to_table.py dev build-frontend
 python scripts/papers_to_table.py exec node --version
-cd app && python ../scripts/papers_to_table.py exec python -m pytest tests/backend
-python scripts/papers_to_table.py exec npm --prefix app/frontend run build
 ```
-
-For building these docs locally or running platform checks, see the [documentation guide](https://github.com/jjfroehlich/papers-to-table/blob/main/docs/README.md).

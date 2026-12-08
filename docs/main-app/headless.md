@@ -1,8 +1,19 @@
-# Headless And Accept-All
+# Headless mode
 
-Use headless mode when you want to run extraction from the terminal, a script, or an AI agent without opening the browser UI.
+Headless mode runs the same extraction pipeline and writes the same run bundle as browser mode, controlled from a terminal, script, or AI agent.
 
-## Basic Command
+## Extract headless, review later in the browser
+
+Run batch extraction unattended, then inspect highlighted PDF quotes in the browser afterward:
+
+```bash
+python scripts/papers_to_table.py headless --config app/config.json
+python scripts/papers_to_table.py review
+```
+
+## Unattended extract and export (`--accept-all`)
+
+`--export` refuses to export unreviewed proposals unless you pass `--accept-all`. Auto-accepted cells are recorded as `automation_accept_all` in the audit log so automated outputs stay distinct from human-reviewed tables:
 
 ```bash
 python scripts/papers_to_table.py headless \
@@ -11,7 +22,7 @@ python scripts/papers_to_table.py headless \
   --export
 ```
 
-You can also override paths on the command line instead of editing `app/config.json`:
+You can also override paths on the command line without editing `app/config.json`:
 
 ```bash
 python scripts/papers_to_table.py headless \
@@ -23,20 +34,6 @@ python scripts/papers_to_table.py headless \
   --export
 ```
 
-## How `--accept-all` Works
+## Checking headless output
 
-- `--export` refuses to export unreviewed proposals unless you explicitly pass `--accept-all`.
-- Auto-accepted values are **not** human-reviewed—the run artifacts record them as `automation_accept_all` so nothing looks falsely verified.
-
-## Output & What to Check
-
-The command prints a JSON summary with your resolved config, preflight status, run ID, artifact paths, reviewer summary, and export paths.
-
-Before trusting exported values downstream, inspect:
-- `summaries/run_summary.json` and `summaries/reviewer_summary.json` for warnings or degraded-mode flags.
-- `review/decisions.jsonl`, `exports/audit_log_*.json`, and `exports/diagnostics_*.json` for the full audit trail.
-
-### Decision Sources
-- `human_individual`: individually reviewed in the browser UI.
-- `human_bulk_accept`: bulk-accepted in the browser UI.
-- `automation_accept_all`: auto-accepted via headless or agent `--accept-all`.
+The command prints a JSON summary with resolved config, preflight status, run ID, and output paths. Check `summaries/run_summary.json` and `summaries/reviewer_summary.json` for warnings or missing cells before using exported values downstream (see [Outputs and artifacts](outputs-and-artifacts.md#review-history-and-selective-reruns)).

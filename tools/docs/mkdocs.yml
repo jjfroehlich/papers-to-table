@@ -5,6 +5,7 @@ site_dir: ../../site
 
 docs_dir: ../../docs
 exclude_docs: |
+  /AGENTS.md
   /README.md
   /diagrams/refined_svg/README.md
   /screenshots/refreshing-screenshots.md
@@ -16,7 +17,7 @@ theme:
   palette:
     - scheme: default
       primary: grey
-      accent: deep orange
+      accent: teal
   font: false
   features:
     - navigation.sections
@@ -48,24 +49,23 @@ validation:
     omitted_files: ignore
 
 nav:
-  - Start:
-      - Basics: index.md
   - Getting Started:
-      - Installation: getting-started/installation.md
-      - Model Provider (LM Studio): getting-started/lm-studio.md
-      - Model Choice: getting-started/model-choice.md
-      - Prepare Table and Schema: getting-started/prepare-schema.md
+      - Summary: index.md
+      - Approaches compared: approaches-compared.md
+      - Install and quickstart: getting-started/installation.md
+      - LM Studio and models: getting-started/model-choice.md
+      - Prepare table and schema: getting-started/prepare-schema.md
       - Configuration: getting-started/configuration.md
-      - Preflight And Run Commands: getting-started/preflight-and-run.md
       - Troubleshooting: getting-started/troubleshooting.md
   - Main App:
-      - Browser Review: main-app/browser-review.md
-      - Headless and Accept-All: main-app/headless.md
-      - Outputs and Artifacts: main-app/outputs-and-artifacts.md
+      - Browser review: main-app/browser-review.md
+      - Headless mode: main-app/headless.md
+      - Outputs and artifacts: main-app/outputs-and-artifacts.md
       - Architecture: main-app/architecture.md
-  - Companion Tools:
-      - Benchmark Datasets: tools/benchmark-datasets.md
+  - AI Agent Skills:
+      - Agent Kit (standalone): tools/papers-to-table-agent-kit.md
+      - Local App skill: tools/papers-to-table-local-app.md
+  - Benchmarking & Evaluation:
+      - Benchmark datasets: tools/benchmark-datasets.md
       - Eval: tools/eval.md
       - Optimizer: tools/optimizer.md
-      - Papers-to-Table Agent Kit: tools/papers-to-table-agent-kit.md
-      - Papers-to-Table Local App Skill: tools/papers-to-table-local-app.md

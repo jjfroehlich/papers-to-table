@@ -1,32 +1,58 @@
 # Papers-to-table
 
-Papers-to-table is a local-first tool for extracting structured information from scientific PDFs into tables—whether that's technical parameters, experimental results, or author claims. Every proposed value is linked to a quote and highlighted in the source PDF so you can verify it before exporting. Companion tools handle benchmark scoring and parameter sweeps.
+Papers-to-table extracts structured data from scientific PDFs into spreadsheets using language models, highlighting every source quote in the PDF for human review.
 
-![Benchmark score distributions for local papers-to-table models and Codex with the agent-kit skill](plots/20260615_004637_compare_models_plots_v2/20260615_004637_compare_models_plots_v2_main_plot_docs.jpg)
+![Illustrative papers-to-table workflow from source PDF to reviewed table](diagrams/refined_svg/01_readme_user_overview_refined_larger.svg)
 
-*The realistic ceiling is [closer to 80–90% than 100%](tools/benchmark-datasets.md#interpreting-benchmark-scores) because some benchmark fields have more than one valid answer. Shown: [Eval scores](tools/eval.md) across 3 replicates × 3 benchmark datasets (15 papers, 31 fields = 1,395 extractions per tool). Each point is one dataset replicate; bars show the mean.*
+## Choose your workflow
 
-## What It Does
+<table class="metric-table">
+  <thead>
+    <tr>
+      <th>Workflow</th>
+      <th>Use case</th>
+      <th class="center">Local install</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><a href="getting-started/installation/">Local app</a> (<a href="main-app/browser-review/">Browser review</a>)</td>
+      <td>Extract privately on your GPU and verify cells beside the PDF</td>
+      <td class="center">Yes</td>
+    </tr>
+    <tr>
+      <td><a href="tools/papers-to-table-agent-kit/">Agent Kit</a></td>
+      <td>Extract and review PDF quotes with Codex, Claude, or Antigravity</td>
+      <td class="center">No</td>
+    </tr>
+    <tr>
+      <td><a href="main-app/headless/">Headless mode</a></td>
+      <td>Run batch extractions from a terminal or script</td>
+      <td class="center">Yes</td>
+    </tr>
+    <tr>
+      <td><a href="tools/papers-to-table-local-app/">Local App skill</a></td>
+      <td>Let an AI agent run your local LM Studio pipeline</td>
+      <td class="center">Yes</td>
+    </tr>
+    <tr>
+      <td><a href="tools/eval/">Eval</a> &amp; <a href="tools/optimizer/">Optimizer</a></td>
+      <td>Score models, prompts, and settings against gold tables</td>
+      <td class="center">Yes</td>
+    </tr>
+  </tbody>
+</table>
 
-- Takes a spreadsheet, a column schema, and a folder of PDFs.
-- Parses the PDFs and matches them to your table rows.
-- Proposes source-linked values for empty cells.
-- Lets you accept, edit, reject, or mark proposals as no data in a browser UI.
-- Exports a clean workbook copy alongside full audit artifacts.
+## Review interface
 
-## Primary Workflow
+Every proposed cell is linked to its source quote and page highlight in the PDF viewer so you can accept, edit, reject, or mark no data before exporting. You can fill blank tables from scratch or audit pre-filled spreadsheets (`verify_mode`); your original files are never modified, and only accepted values are written to the exported workbook.
 
-The main way to use papers-to-table is **browser mode**, where you launch runs, inspect highlighted PDF evidence, and export only the values you accept.
+![Three-pane browser review workspace showing proposal queue, evidence card, and highlighted PDF page](screenshots/review-workspace.png)
 
-![Technical papers-to-table workflow](diagrams/refined_svg/01_readme_overview_refined.svg)
+## How well does it work?
 
-## Other Workflows
+Across our 9-domain benchmark (57 PDFs, 666 target cells), cloud coding agents reach 92.6–97.8%, and with [Agent Kit](tools/papers-to-table-agent-kit.md) an agent adds reviewable PDF quotes and a review interface while keeping its accuracy. Running locally on a single 24 GB GPU, papers-to-table reaches 88.6% with Qwen 3.8 27B (`Q4_K_M`).
 
-- **Headless CLI:** run extraction from the terminal or a script without the browser UI.
-- **Eval:** score extracted tables against human-verified "gold" benchmark datasets.
-- **Optimizer:** run repeatable sweeps comparing models, prompts, and config settings.
+![Benchmark scores across 9 scientific domains for cloud coding agents and local papers-to-table models](plots/20261130_9dataset_release/9dataset_main_plot_summary.png)
 
-## Agent Skills
-
-- **[Local App skill](tools/papers-to-table-local-app.md):** lets an AI agent drive your local papers-to-table install with LM Studio.
-- **[Agent Kit](tools/papers-to-table-agent-kit.md):** standalone skill for commercial agents (like Codex or Claude) with its own evidence-backed review UI—no local app install needed.
+*Unweighted 9-domain scores across 57 PDFs and 666 target cells. See [Approaches compared](approaches-compared.md) for local coding-agent baselines, cost, and runtime plots.*

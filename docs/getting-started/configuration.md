@@ -1,11 +1,8 @@
 # Configuration
 
-The main app is configured via a JSON file:
+The main app reads settings from `app/config.json` (start by copying `app/config.example.json`). In browser mode, `table_path`, `schema_path`, `pdf_dir`, and `output_dir` can stay blank in `app/config.json` and be chosen per run in the UI.
 
-- `app/config.example.json`: checked-in template with recommended defaults.
-- `app/config.json`: your local config for real runs.
-
-## Minimal Example
+## Minimal example
 
 ```json
 {
@@ -17,82 +14,74 @@ The main app is configured via a JSON file:
     "token": "lm_studio",
     "base_url": "http://localhost:1234",
     "text_model": {
-      "model_id": "qwen/qwen3.8-27b"
+      "model_id": "qwen/qwen3.8-27b",
+      "load_context_length": 16384
     }
   }
 }
 ```
 
-Currently the default provider is LM Studio (`provider.token = "lm_studio"`), and `model_id` must match the exact model ID shown in LM Studio.
+## Key settings
 
-## Current Defaults
+The tables below list runtime defaults when a key is omitted. Note that `app/config.example.json` sets `load_context_length: 16384`, `working_context_budget: 14000`, and `figure_review.enabled: true`.
 
-- **Provider:** `lm_studio` (`http://localhost:1234`)
-- **Text & vision model:** `qwen/qwen3.8-27b` (`load_context_length: 16384`; use `google/gemma-4-e4b` on low-VRAM `<16 GB` machines or `google/gemma-4-26b-a4b` for faster 24 GB dev checks)
-- **Retrieval:** `hybrid`, `top_k: 12` (recall rescue and whole-document mode off)
-- **Figure review:** off in code defaults, enabled in `config.example.json` (prompt-only vision fallback allowed)
-- **Candidate selection:** enabled, max 1 selector call per cell
+### Inputs, provider, and models
 
-## Key Parameters
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `table_path` | — | CSV or XLSX spreadsheet to fill or verify |
+| `schema_path` | — | `schema.csv` defining target columns |
+| `pdf_dir` | — | Folder containing source PDFs |
+| `output_dir` | `"./runs"` | Folder for run bundles and exports |
+| `verify_mode` | `false` | Check pre-filled cells against PDFs instead of skipping them (incompatible with `eval_mode`) |
+| `provider.token` | `"lm_studio"` | Local provider identifier |
+| `provider.base_url` | `"http://localhost:1234"` | Local LM Studio server URL (`localhost` only) |
+| `provider.text_model.model_id` | `"qwen/qwen3.8-27b"` | Model ID for text extraction and planning |
+| `provider.vision_model.model_id` | `"qwen/qwen3.8-27b"` | Optional model ID for figure review |
+| `provider.*.temperature` | `0.0` | Sampling temperature (`0.0` for deterministic local runs) |
+| `provider.*.reasoning_effort` | `"none"` | `"none"`, `"low"`, `"medium"`, or `"high"` |
+| `provider.text_model.working_context_budget` | `12000` | Prompt context character budget (`14000` in example config) |
+| `provider.text_model.load_context_length` | `null` | Model load context window; defaults to `working_context_budget` (`16384` in example config) |
 
-### Inputs & Outputs
-*(Can also be picked directly in the browser UI.)*
+### Parser, matching, retrieval, and figure review
 
-- `table_path`: spreadsheet you want to fill or verify.
-- `schema_path`: CSV defining what each target column means.
-- `pdf_dir`: folder containing your PDFs.
-- `output_dir`: where run bundles and exported workbooks are saved.
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `parser.backend` | `"docling"` | Layout parser for blocks, tables, and figures |
+| `parser.ocr_enabled` | `false` | Run `ocrmypdf` OCR on scanned image-only PDFs (`ocr_language` defaults to `"en"`) |
+| `parser.lazy_page_rendering` | `true` | Render page PNGs on demand rather than upfront |
+| `matching.ambiguity_threshold` | `0.15` | Minimum score margin before flagging ambiguous PDF-to-row matches |
+| `matching.row_scope_columns` | `[]` | Scoping columns for multi-row PDFs (alternative to `is_row_scope=true` in `schema.csv`) |
+| `retrieval.mode` | `"hybrid"` | `"hybrid"` (keyword scoring + query-term coverage) or `"lexical"` (keyword scoring alone) |
+| `retrieval.top_k` | `12` | Retrieved chunks per cell before adding up to `max_neighbor_chunks` (`4`) |
+| `retrieval.recall_rescue_enabled` | `false` | Optional wider second pass (`top_k` ≥ 18) when first-pass evidence is weak |
+| `style_profiles.enabled` | `true` | Infer length and unit formatting from pre-filled cells without calling an LLM |
+| `figure_review.enabled` | `false` | Enable selective vision checks on figures (`true` in example config) |
+| `figure_review.skip_when_strong_text_evidence` | `true` | Skip vision on non-visual columns when text evidence is already strong |
+| `extraction.candidate_selection_enabled` | `true` | Run 1 selector call when text, rescue, or figure candidates conflict |
+| `diagnostics.verbose_provider_logging` | `false` | Write full provider request/response logs to `diagnostics/` |
 
-### Provider
-- `provider.base_url`: local provider URL (usually `http://localhost:1234`).
-- `provider.text_model.model_id` / `provider.vision_model.model_id`: models used for text extraction and figure review.
-- `provider.text_model.temperature` / `provider.vision_model.temperature`: deterministic extraction default `0.0`.
-- `provider.text_model.reasoning_effort` / `provider.vision_model.reasoning_effort`: defaults to `"none"` for fast, deterministic structured extraction.
-- `provider.text_model.working_context_budget`: character budget for assembled prompt context (checked-in default is `14000` for a `16384`-token window).
-- `provider.text_model.load_context_length`: context window requested when loading the model (checked-in default `16384`; `null` derives from `working_context_budget`; if set, must be ≥ `working_context_budget`).
+## Common overrides
 
-### Parser, Matching & Retrieval
-- `parser.lazy_page_rendering`: renders PDF page PNGs on demand (only when a figure crop/full-page review or browser PDF viewer requests a specific page) rather than pre-rendering every page during parsing (default `true`).
-- `matching.ambiguity_threshold`: controls how strict PDF-to-row matching is before flagging ambiguity (lower like `0.1` is stricter; higher like `0.9` is looser).
-- `matching.row_scope_columns`: optional list of pre-filled table columns (e.g. `["Target Experiment"]` or `["Cohort", "Arm"]`) used to disambiguate multiple rows belonging to the same PDF and scope retrieval/extraction prompts. Pre-filled non-metadata columns that distinguish rows sharing a PDF are also auto-detected; you can mark scoping columns explicitly in config or with `is_row_scope=true` in the schema.
-- `retrieval.mode`: `hybrid` (default, 0.7 BM25 + 0.3 query-term recall; legacy `"hybrid_experimental"` alias accepted) or `lexical` (BM25 only).
-- `retrieval.top_k`: number of retrieved chunks sent to the model (default `12`).
-- `retrieval.max_neighbor_chunks`: caps rank-ordered neighbor chunk expansion per cell (default `4`).
-- `retrieval.recall_rescue_enabled` / `retrieval.recall_rescue_max_cells_per_paper` / `retrieval.whole_document_mode`: optional fallback passes when initial evidence is weak (both fallback passes off by default; when enabled, recall rescue caps at `recall_rescue_max_cells_per_paper` = `2` cells/paper using prepared-index `top_k=18` while skipping verbatim-anchored `inferred_strong` cells; whole-document context caps at `whole_document_max_chars`, default `20000`).
-- `style_profiles.enabled`: derives deterministic zero-LLM heuristic format profiles from existing pre-filled cells (default `true`; columns with `0` pre-filled cells inject no style block).
+For GPUs under 16 GB VRAM, switch both text and vision models to `google/gemma-4-e4b`:
 
-### Figure Review, Selection & Diagnostics
-- `figure_review.enabled`: enables targeted vision checks on relevant figures.
-- `figure_review.skip_when_strong_text_evidence`: skips figure review when first-pass text already has a confident, verbatim-anchored answer on a non-visual column (default `true`).
-- `figure_review.planner_enabled`: runs a text-only planner first to decide if vision is needed and which figures to inspect (default `true`, max `1` planner call, `2` figures, `2` vision calls, `1` retry per cell).
-- `figure_review.skip_when_prompt_only_degraded`: set `true` to skip vision when structured JSON schema mode isn't available (default `false`).
-- `extraction.candidate_selection_enabled`: runs at most `1` selector call when collected candidates conflict or look weak (default `true`).
-- `extraction.rationale_mode`: controls model-authored rationales (`"all_proposals"` default, `"weak_only"`, or `"disabled"`).
-- `extraction.concise_value_guard_enabled`: normalizes explicit abstention phrases (`"Not reported"`, `"Not stated"`, etc.) to `unclear` and flags sentence-style prose leakage on short fields (default `true`).
-- `diagnostics.verbose_provider_logging`: saves detailed provider request/response logs for debugging.
+```json
+"provider": {
+  "token": "lm_studio",
+  "base_url": "http://localhost:1234",
+  "text_model": { "model_id": "google/gemma-4-e4b", "load_context_length": 16384 },
+  "vision_model": { "model_id": "google/gemma-4-e4b", "load_context_length": 16384 }
+}
+```
+
+To audit an existing populated spreadsheet side by side against its PDFs, set `"verify_mode": true` (see [Browser review](../main-app/browser-review.md#verifying-an-already-filled-table-verify-mode)).
 
 ## Processing limits
 
-The default limits cover typical literature reviews. If a trusted workload needs higher bounds, raise only what you need—either via `resource_limits` in headless config or by passing a JSON file to `review`:
+Built-in safety caps protect your machine from oversized files and runaway parses. Default limits allow up to 100 MiB and 1,000 pages per PDF, 2 GiB of inputs per run, and 8 GiB / 10 minutes per parser worker. To raise a cap for a trusted workload, set `resource_limits` in headless config or pass a JSON overrides file when starting browser review:
 
 ```bash
 python scripts/papers_to_table.py review --resource-limits limits.json
 ```
 
-For example, `{"file_bytes": 209715200}` raises the per-file cap to 200 MiB. Browser-selected configs and imported runs can't override launch limits.
-
-| Resource | Default limit |
-| --- | --- |
-| Individual file | 100 MiB |
-| Upload batch | 1 GiB / 200 files |
-| Inputs per run | 2 GiB |
-| PDF pages | 1,000 per PDF / 20,000 per run |
-| Rendered image | 48 megapixels |
-| Document extraction | 20 million text characters / 5,000 figures |
-| Table | 100,000 rows / 1,000 columns / 2 million populated cells |
-| Cell text | 1 million characters |
-| Expanded XLSX archive | 512 MiB / 10,000 members / 100:1 expansion ratio |
-| Native parser worker | 8 GiB / 10 minutes per document, one worker at a time |
-| Run artifacts | 20 GiB |
-
-See the [resource-limit schema](https://github.com/jjfroehlich/papers-to-table/blob/main/specs/contracts/schemas/resource_limits.schema.json) for all field names, and [Troubleshooting](troubleshooting.md#processing-limit-reached) if you hit a cap.
+For example, `{"file_bytes": 209715200}` raises the per-file cap to 200 MiB (see `specs/contracts/schemas/resource_limits.schema.json` for all field names, or [Troubleshooting](troubleshooting.md#processing-limit-reached)).

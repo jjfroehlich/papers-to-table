@@ -1,55 +1,51 @@
-# Outputs And Artifacts
+# Outputs and artifacts
 
-By default, every main-app run writes a self-contained bundle under `app/runs/{run_id}/` (or wherever `output_dir` points).
+Every main-app run writes a self-contained **run bundle** under `app/runs/{run_id}/` (or your configured `output_dir`), leaving source PDFs and spreadsheets untouched.
 
-## Folder Layout
+## Key files at a glance
 
-- `run.json`: live run status and high-level metadata.
-- `config.snapshot.json`: exact config used for the run.
-- `inputs/`: copied input table, schema, and PDFs.
-- `parsed/` & `matching/`: parsed PDF documents, page images, figures, and PDF-to-row match records.
-- `style_profiles/` & `retrieval/`: per-column style examples and prepared retrieval indexes (`retrieval/_indexes/`).
-- `proposals/proposals.jsonl` & `evidence/`: generated cell proposals and linked source evidence.
-- `review/decisions.jsonl`: append-only log of all review decisions and undo actions.
-- `summaries/`: `run_summary.json` (status and warnings) and `reviewer_summary.json` (review counts and whether auto-accept was used).
-- `diagnostics/`: detailed runtime stats, provider diagnostics, and traces.
-- `exports/`: reviewed workbooks (`workbook_*.xlsx`), `audit_log_*.json`, and `diagnostics_*.json`.
+| File or folder | Purpose |
+| --- | --- |
+| `exports/workbook_*.xlsx` | Reviewed workbook (keep paired with `.raw.json`) |
+| `summaries/run_summary.json` | Run status, counts, and warnings |
+| `exports/audit_log_*.json` | Cell-by-cell export audit log |
+| `proposals/proposals.jsonl` | Extracted proposals (`evidence/` holds linked quotes) |
+| `diagnostics/run_stats.json` | Model call counts, timings, and parse stats |
 
-## What's Inside Proposals & Run Stats
+## Run bundle layout
 
-Each proposal in `proposals/proposals.jsonl` records `proposal_status`, `evidence_status`, `review_bucket`, `reason_codes`, and linked evidence IDs. When relevant, it also attaches optional diagnostics for `candidate_answers` (text, rescue, recovery, or figure candidates), `selection_diagnostics`, `figure_planner_diagnostics`, and `figure_review_diagnostics`.
+```text
+{output_dir}/{run_id}/
+├── run.json                  # Status, models, and metadata
+├── config.snapshot.json      # Resolved run config
+├── inputs/                   # Copied table, schema, and PDFs
+├── parsed/                   # PDF blocks, figures, and parse diagnostics
+├── matching/                 # PDF-to-row matches and staged rows
+├── style_profiles/           # Per-column format hints
+├── retrieval/                # Retrieved chunks and _indexes/
+├── proposals/
+│   └── proposals.jsonl       # Canonical proposal per eligible cell
+├── evidence/                 # Quote, calculation, and figure records
+├── review/
+│   └── decisions.jsonl       # Append-only review and undo log
+├── summaries/                # run_summary.json & reviewer_summary.json
+├── diagnostics/              # Runtime stats and provider traces
+└── exports/                  # Numbered workbooks, .raw.json, and audit logs
+```
 
-Run stats roll up text/vision model calls, retrieval index reuse (`built` / `disk` / `memory`), figure planner and vision counts (including `figure_review_succeeded_without_hit_count`), candidate selection changes, and recall-rescue / whole-document usage.
+## Review history and selective reruns
 
-## Review History & Reruns
+`review/decisions.jsonl` keeps a complete history of review actions: each decision records a unique `action_id` and its source, and undoing adds a new entry instead of deleting past decisions. Selective child reruns record the parent run, selected cells, frozen PDF matches, and inherited accepted values in `lineage.json`.
 
-- `review/decisions.jsonl` keeps the full append-only history: every action has an `action_id`, and undo appends a compensating record (`undo_of`, or `reopened` when returning a cell to pending).
-- Decision sources are always labeled (`human_individual`, `human_bulk_accept`, or `automation_accept_all`).
-- Only explicitly accepted proposals are exported; earlier exports are never modified by later review edits.
-- Linked selective reruns record their parent digest, selected cells, frozen PDF mappings, and inherited accepted values in `lineage.json`.
+| Decision source | Meaning |
+| --- | --- |
+| `human_individual` | Reviewed one cell at a time in the browser UI |
+| `human_bulk_accept` | Accepted via the browser bulk-accept action |
+| `human_bulk_selection` | Applied to a multi-cell selection in the browser UI |
+| `automation_accept_all` | Auto-accepted via headless or agent `--accept-all` |
 
 ## Spreadsheet files
 
-Always keep an exported spreadsheet together with its `.raw.json` companion file. The spreadsheet is escaped for safe opening in Excel/LibreOffice, while the companion preserves the exact original typed values for lossless evaluation and downstream scripts.
+Keep every exported CSV or XLSX file together with its paired `.raw.json` companion file. Spreadsheet exports escape formula-like strings for safe opening in Excel and LibreOffice, while `.raw.json` stores exact unescaped values for lossless evaluation and scripts. Each export writes a new numbered file (`name.xlsx`, `name_2.xlsx`) instead of overwriting prior exports. If either file is missing or edited externally, re-export from the run bundle (see [Troubleshooting](../getting-started/troubleshooting.md#incomplete-or-changed-spreadsheet-export)).
 
-- Formula-like CSV text is prefixed with an apostrophe, and XLSX strings are stored as plain text rather than executable formulas.
-- Exports create numbered files (`name.csv`, `name_2.csv`, ...) instead of silently overwriting older exports.
-- If a spreadsheet or its `.raw.json` companion is missing or modified, re-export from the run data (see [Troubleshooting](../getting-started/troubleshooting.md#incomplete-or-changed-spreadsheet-export)).
-
-## Agent Kit exports and offline review
-
-Agent Kit writes exports to `RUN/exports/` by default (or `--output-dir`), keeping unreviewed filled CSVs separate from reviewed CSVs. Replacing an existing reviewed CSV requires explicit confirmation in the browser or `--replace SHA256` on the CLI.
-
-To build a standalone offline review HTML file (with PDFs embedded):
-
-```bash
-python skills/papers-to-table-agent-kit/scripts/build_review_package.py --run RUN --with-review
-```
-
-Review in your browser, click **Finish review** to download `decisions.json`, and apply it back to the run:
-
-```bash
-python skills/papers-to-table-agent-kit/scripts/apply_review_decisions.py --run RUN --decisions downloaded_decisions.json
-```
-
-Decisions are cryptographically bound to the run content they were reviewed against. Always generate review HTML with the installed kit rather than opening untrusted HTML files from unknown sources.
+Standalone [Agent Kit](../tools/papers-to-table-agent-kit.md#offline-html-review-and-exports) runs write their filled CSVs, accepted-only reviewed CSVs, and offline HTML review packages under `RUN/exports/`.

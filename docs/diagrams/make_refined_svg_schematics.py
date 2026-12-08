@@ -17,17 +17,17 @@ COLORS = {
     "paper": "#F7F8FA",
     "surface": "#FFFFFF",
     "ink": "#102033",
-    "muted": "#5F6F82",
-    "line": "#AAB6C4",
+    "muted": "#475569",
+    "line": "#94A3B8",
     "border": "#D9E0E8",
     "blue": "#2563EB",
     "blue_soft": "#EAF1FF",
-    "teal": "#078B83",
-    "teal_soft": "#E5F6F3",
-    "green": "#168A4B",
-    "green_soft": "#E8F6ED",
-    "amber": "#D97706",
-    "amber_soft": "#FFF3DE",
+    "teal": "#0D8A82",
+    "teal_soft": "#E5F5F3",
+    "green": "#095C56",
+    "green_soft": "#D8ECEA",
+    "amber": "#C27803",
+    "amber_soft": "#FDF5E6",
     "slate_soft": "#EEF2F6",
 }
 
@@ -219,8 +219,8 @@ def diagram_readme() -> str:
     y, w, h, gap = 205, 238, 138, 38
     nodes = [
         ("Inputs", "PDFs, table, schema, config", "pdf", COLORS["blue"], COLORS["blue_soft"]),
-        ("Local processing", "preflight, parse, retrieve", "local", COLORS["teal"], COLORS["teal_soft"]),
-        ("Cell proposals", "value, quote, page reference", "evidence", COLORS["blue"], COLORS["blue_soft"]),
+        ("Local processing", "parse, retrieve, extract", "local", COLORS["teal"], COLORS["teal_soft"]),
+        ("Cell proposals", "value, quote, PDF highlight", "evidence", COLORS["blue"], COLORS["blue_soft"]),
         ("Human review", "accept, edit, reject, no data", "review", COLORS["amber"], COLORS["amber_soft"]),
         ("Accepted export", "new XLSX plus audit artifacts", "export", COLORS["green"], COLORS["green_soft"]),
     ]
@@ -467,51 +467,239 @@ def lane(s: SVG, x: float, y: float, w: float, h: float, title: str, color: str,
 
 
 def diagram_lifecycle() -> str:
-    s = SVG(1640, 980, "Main-app details v2", "Four-lane lifecycle from setup through extraction, explicit review, and accepted-only export.")
+    s = SVG(
+        1680,
+        980,
+        "Main-app details",
+        "Four-lane lifecycle from setup and isolated PDF parsing through zero-embedding retrieval, local LLM extraction, optional evidence-gated fallbacks, quote anchoring, explicit review, and accepted-only export.",
+    )
     heading(s, "Main-app details")
     top, height = 128, 788
-    specs = [(42,270,"1  Setup",COLORS["blue"],COLORS["blue_soft"]),(330,270,"2  Prepare documents",COLORS["teal"],COLORS["teal_soft"]),(618,626,"3  Extract proposals",COLORS["blue"],COLORS["blue_soft"]),(1262,336,"4  Review & export",COLORS["amber"],COLORS["amber_soft"])]
-    for x,w,title,color,soft in specs: lane(s,x,top,w,height,title,color,soft)
-    # setup and preparation
+    specs = [
+        (36, 264, "1  Setup", COLORS["blue"], COLORS["blue_soft"]),
+        (324, 268, "2  Prepare documents", COLORS["teal"], COLORS["teal_soft"]),
+        (616, 676, "3  Extract proposals", COLORS["blue"], COLORS["blue_soft"]),
+        (1316, 328, "4  Review & export", COLORS["amber"], COLORS["amber_soft"]),
+    ]
+    for x, w, title, color, soft in specs:
+        lane(s, x, top, w, height, title, color, soft)
+
+    # Lane 1 (Setup) and Lane 2 (Prepare documents)
     for x, items, color, soft in [
-        (68, [("Config", "paths and overrides", "settings"),("Preflight", "inputs, parser, provider", "check"),("Ready", "run bundle starts", "bundle")], COLORS["blue"], COLORS["blue_soft"]),
-        (356, [("Parse PDFs", "configured parser", "pdf"),("Metadata", "title, DOI, authors, year", "schema"),("Match rows", "matched, ambiguous, missing", "table")], COLORS["teal"], COLORS["teal_soft"]),
+        (
+            58,
+            [
+                ("Config", "paths and overrides", "settings"),
+                ("Preflight", "inputs, parser, provider", "check"),
+                ("Ready", "run bundle starts", "bundle"),
+            ],
+            COLORS["blue"],
+            COLORS["blue_soft"],
+        ),
+        (
+            348,
+            [
+                ("Parse PDFs", "Docling + pypdfium2 worker", "pdf"),
+                ("Metadata", "title, DOI, authors, year", "schema"),
+                ("Match rows", "matched, staged new, row-scoped", "table"),
+            ],
+            COLORS["teal"],
+            COLORS["teal_soft"],
+        ),
     ]:
-        for i,(title,body,name) in enumerate(items):
-            y=222+i*188
-            card(s,x,y,218,104,title,body,name,color,soft)
-            if i<2: s.line(x+109,y+104,x+109,y+176,color=COLORS["line"],arrow=True)
-    s.line(286, 650, 346, 650, color=COLORS["line"], arrow=True)
-    # extraction primary rail
-    primary=[("Retrieve evidence","text, tables, captions, figures","evidence"),("Build prompt","schema plus row context","schema"),("Local model call","validated structured output","model"),("Normalize & persist","one proposal record per cell","bundle")]
-    for i,(title,body,name) in enumerate(primary):
-        y=204+i*156
-        card(s,650,y,344,98,title,body,name,COLORS["blue"],COLORS["blue_soft"])
-        if i<3:s.line(822,y+98,822,y+146,color=COLORS["line"],arrow=True)
-    s.path("M 574 650 H 610 V 253 H 640", color=COLORS["line"], sw=2.5)
-    s.arrow(650,253,610,253,COLORS["line"])
-    # optional rail
-    opts=[("Recall rescue","extra context","search",COLORS["amber"],COLORS["amber_soft"]),("Figure review","targeted vision","evidence",COLORS["teal"],COLORS["teal_soft"]),("Candidate select","one arbitration","table",COLORS["amber"],COLORS["amber_soft"])]
-    opt_ys = [201, 513, 669]
-    for (title,body,name,color,soft), y in zip(opts, opt_ys):
-        s.rect(1038,y,158,104,shadow=False)
-        icon_badge(s,1066,y+52,name,color,soft,38)
-        s.text(1092,y+42,title,size=14,weight=700,max_width=92)
-        s.text(1092,y+75,body,size=12.5,fill=COLORS["muted"],max_width=92)
-        s.line(994, y+52, 1028, y+52, color=color, sw=2, arrow=True, dashed=True)
-    # proposal handoff and review
-    s.rect(668,822,528,64,fill=COLORS["surface"],stroke=COLORS["teal"],sw=1.5,rx=12)
-    s.text(692,848,"CANONICAL HANDOFF",size=12,weight=700,fill=COLORS["teal"])
-    s.text(692,872,"value · evidence · diagnostics · review state · provenance",size=14,weight=600)
-    s.line(822,770,822,812,color=COLORS["teal"],arrow=True)
-    review=[("Review proposals","explicit human decisions","review",COLORS["amber"],COLORS["amber_soft"]),("Accepted decisions","accepted or accepted with edit","accepted",COLORS["green"],COLORS["green_soft"]),("Export copy","workbook plus audit artifacts","export",COLORS["green"],COLORS["green_soft"])]
-    for i,(title,body,name,color,soft) in enumerate(review):
-        y=232+i*208
-        card(s,1290,y,280,112,title,body,name,color,soft)
-        if i<2:s.line(1430,y+112,1430,y+196,color=COLORS["line"],arrow=True)
-    s.path("M 1196 854 H 1238 V 288 H 1280",color=COLORS["line"],sw=2.5)
-    s.arrow(1290,288,1238,288,COLORS["line"])
-    pill(s,1322,814,214,"ACCEPTED CHANGES ONLY",COLORS["green"],COLORS["green_soft"])
+        for i, (title, body, name) in enumerate(items):
+            y = 222 + i * 188
+            card(s, x, y, 220, 104, title, body, name, color, soft)
+            if i < 2:
+                s.line(x + 110, y + 104, x + 110, y + 178, color=COLORS["line"], arrow=True)
+
+    # Lane 1 (Ready) -> Lane 2 (Parse PDFs)
+    s.path("M 278 650 H 312 V 274 H 338", color=COLORS["line"], sw=2.5)
+    s.arrow(348, 274, 312, 274, COLORS["line"])
+
+    # Lane 3 primary extraction rail
+    primary = [
+        ("Retrieve evidence", "BM25-lite + coverage, rerank (no embeddings)", "evidence"),
+        ("Build prompt", "KV-cached paper prefix + schema + chunks", "schema"),
+        ("Local model call", "LM Studio json_schema + concise guard", "model"),
+        ("Anchor & persist", "PDF bbox highlights + 1 proposal/cell", "bundle"),
+    ]
+    primary_ys = [201, 353, 505, 665]
+    for i, ((title, body, name), y) in enumerate(zip(primary, primary_ys)):
+        card(s, 642, y, 338, 104, title, body, name, COLORS["blue"], COLORS["blue_soft"])
+        if i < 3:
+            s.line(811, y + 104, 811, primary_ys[i + 1] - 6, color=COLORS["line"], arrow=True)
+
+    # Lane 2 (Match rows) -> Lane 3 (Retrieve evidence)
+    s.path("M 568 650 H 604 V 253 H 632", color=COLORS["line"], sw=2.5)
+    s.arrow(642, 253, 604, 253, COLORS["line"])
+
+    # Lane 3 optional evidence-gated rail (branches after Local model call and merges back into Anchor & persist)
+    s.rect(1030, 201, 244, 540, fill="#FFFDF9", stroke=COLORS["amber"], sw=1.3, rx=16, dashed=True)
+    pill(s, 1052, 215, 200, "OPTIONAL · BOUNDED", COLORS["amber"], COLORS["amber_soft"])
+    opts = [
+        ("Recall rescue", "expanded top-k or whole-doc", "search", COLORS["amber"], COLORS["amber_soft"]),
+        ("Figure review", "planner → targeted vision", "evidence", COLORS["amber"], COLORS["amber_soft"]),
+        ("Candidate select", "1 bounded call if conflicts", "table", COLORS["amber"], COLORS["amber_soft"]),
+    ]
+    opt_ys = [265, 415, 565]
+    for (title, body, name, color, soft), y in zip(opts, opt_ys):
+        s.rect(1044, y, 196, 108, shadow=False)
+        icon_badge(s, 1072, y + 54, name, color, soft, 38)
+        s.text(1098, y + 40, title, size=14, weight=700, max_width=132)
+        s.text(1098, y + 66, body, size=12.5, fill=COLORS["muted"], max_width=132)
+
+    # Entry branches from Local model call (980, 557) -> optional steps
+    s.path("M 980 557 H 1006", color=COLORS["amber"], sw=2.0, dashed=True)
+    s.path("M 1006 319 V 619", color=COLORS["amber"], sw=2.0, dashed=True)
+    for (_, _, _, color, _), y in zip(opts, opt_ys):
+        cy = y + 54
+        s.line(1006, cy, 1044, cy, color=color, sw=2.0, arrow=True, dashed=True)
+
+    # Return bus from optional steps -> Anchor & persist (980, 717)
+    s.path("M 1240 319 H 1258 V 717 H 990", color=COLORS["amber"], sw=2.0, dashed=True)
+    s.path("M 1240 469 H 1258", color=COLORS["amber"], sw=2.0, dashed=True)
+    s.path("M 1240 619 H 1258", color=COLORS["amber"], sw=2.0, dashed=True)
+    s.arrow(980, 717, 1010, 717, COLORS["amber"])
+    s.text(1142, 707, "if triggered, merge back", size=11.5, weight=600, fill=COLORS["amber"], anchor="middle")
+
+    # Canonical handoff (persisted run bundle) & Lane 4 (Review & export)
+    s.rect(642, 822, 626, 64, fill=COLORS["surface"], stroke=COLORS["teal"], sw=1.5, rx=12)
+    s.text(666, 848, "PERSISTED RUN BUNDLE · CANONICAL HANDOFF", size=12, weight=700, fill=COLORS["teal"])
+    s.text(666, 872, "value · evidence · diagnostics · review state · provenance", size=14, weight=600)
+    s.line(811, 769, 811, 814, color=COLORS["teal"], arrow=True)
+
+    review = [
+        ("Review proposals", "inspect PDF highlights & decide", "review", COLORS["amber"], COLORS["amber_soft"]),
+        ("Accepted decisions", "accepted or accepted with edit", "accepted", COLORS["green"], COLORS["green_soft"]),
+        ("Export copy", "workbook + .raw.json + audit", "export", COLORS["green"], COLORS["green_soft"]),
+    ]
+    for i, (title, body, name, color, soft) in enumerate(review):
+        y = 232 + i * 208
+        card(s, 1340, y, 280, 112, title, body, name, color, soft)
+        if i < 2:
+            s.line(1480, y + 112, 1480, y + 198, color=COLORS["line"], arrow=True)
+    s.path("M 1268 854 H 1304 V 288 H 1330", color=COLORS["line"], sw=2.5)
+    s.arrow(1340, 288, 1304, 288, COLORS["line"])
+    pill(s, 1373, 814, 214, "ACCEPTED CHANGES ONLY", COLORS["green"], COLORS["green_soft"])
+    return s.finish()
+
+
+def diagram_retrieval_and_anchoring() -> str:
+    s = SVG(
+        1640,
+        664,
+        "Zero-embedding retrieval, prompt assembly, and PDF highlight anchoring",
+        "Zoomed-in view of Main-app Lane 2 (Prepare documents) and Lane 3 (Extract proposals), showing how papers-to-table parses PDFs, builds a prepared lexical index without neural embeddings or a vector database, scores and reranks chunks, reuses a KV-cached paper prefix, and anchors quotes to PDF bounding boxes.",
+    )
+    heading(s, "How information is found & anchored")
+    pill(
+        s,
+        48,
+        72,
+        764,
+        "ZOOMS INTO MAIN-APP LANES 2–3 · ZERO NEURAL EMBEDDINGS · NO VECTOR DATABASE",
+        COLORS["ink"],
+        COLORS["slate_soft"],
+    )
+
+    w, h, top_y = 280, 412, 206
+    xs = [50, 382, 688, 994, 1300]
+
+    # Top lane-correspondence backdrops matching Main-app details (Lane 2 = Teal, Lane 3 = Blue)
+    lane2_x, lane2_w = xs[0] - 16, w + 32
+    lane3_x, lane3_w = xs[1] - 16, (xs[4] + w) - xs[1] + 32
+    lane_y, lane_h = 122, 514
+    lane(s, lane2_x, lane_y, lane2_w, lane_h, "2  Prepare documents", COLORS["teal"], COLORS["teal_soft"])
+    lane(s, lane3_x, lane_y, lane3_w, lane_h, "3  Extract proposals", COLORS["blue"], COLORS["blue_soft"])
+
+    stages = [
+        (
+            "1",
+            "Parse & structure",
+            "↳ Parse PDFs",
+            "pdf",
+            COLORS["teal"],
+            COLORS["teal_soft"],
+            [
+                ("Docling + pypdfium2", "Typed blocks, reading order, PDF bboxes"),
+                ("Figures & metadata", "Captions, crops, front-matter title/DOI"),
+                ("Lazy PNGs + cache", "On-demand page render; SHA-256 cache"),
+            ],
+        ),
+        (
+            "2",
+            "Chunk & index",
+            "↳ Retrieve evidence (1/2)",
+            "table",
+            COLORS["blue"],
+            COLORS["blue_soft"],
+            [
+                ("2-level sections", "e.g. Experiment 2 > Participants"),
+                ("8-row subtables", "Splits large tables; repeats headers"),
+                ("Dual text + reuse", "display_text vs typed retrieval_text"),
+            ],
+        ),
+        (
+            "3",
+            "Score & rerank",
+            "↳ Retrieve evidence (2/2)",
+            "search",
+            COLORS["blue"],
+            COLORS["blue_soft"],
+            [
+                ("Row-scoped query", "Column + schema + row scope + hints"),
+                ("Hybrid lexical score", "0.7 BM25-lite + 0.3 term coverage"),
+                ("evidence_aware_v1", "Boosts nums/tables/figs; demotes refs; ≤4 neighbors"),
+            ],
+        ),
+        (
+            "4",
+            "Prompt & extract",
+            "↳ Build prompt → Model call",
+            "model",
+            COLORS["blue"],
+            COLORS["blue_soft"],
+            [
+                ("KV-cached prefix", "Title, Authors, Outline, Abstract"),
+                ("Primary-first context", "Top-k hits before neighbors + style"),
+                ("Structured output", "json_schema ladder + concise guard"),
+            ],
+        ),
+        (
+            "5",
+            "Anchor & rank",
+            "↳ Anchor & persist",
+            "evidence",
+            COLORS["blue"],
+            COLORS["blue_soft"],
+            [
+                ("1. Exact highlight", "Normalized match → PDF bbox (1.0)"),
+                ("2. Approx highlight", "Token overlap ≥30% → approx box"),
+                ("3. Fallback + rank", "Quote + page backfill; ranked primary"),
+            ],
+        ),
+    ]
+
+    for i, ((step, title, step_ref, icon_name, color, soft, blocks), x) in enumerate(zip(stages, xs)):
+        s.rect(x, top_y, w, h, shadow=True, rx=16)
+        s.rect(x, top_y, w, 6, fill=color, stroke=color, sw=0, rx=3)
+        s.circle(x + 20, top_y - 8, 16, fill=color, stroke=soft, sw=3)
+        s.text(x + 20, top_y - 3, step, size=13.5, weight=700, fill="#FFFFFF", anchor="middle")
+        icon_badge(s, x + 38, top_y + 48, icon_name, color, soft, 42)
+        s.text(x + 68, top_y + 42, title, size=17.5, weight=700)
+        s.text(x + 68, top_y + 64, step_ref, size=12, weight=600, fill=color, max_width=w - 80)
+        s.line(x + 18, top_y + 86, x + w - 18, top_y + 86, color=COLORS["border"], sw=1.2)
+
+        for bi, (btitle, bbody) in enumerate(blocks):
+            by = top_y + 104 + bi * 96
+            s.rect(x + 16, by, w - 32, 84, fill=COLORS["slate_soft"], stroke="none", sw=0, rx=10)
+            s.text(x + 28, by + 26, btitle, size=13.5, weight=700, fill=color)
+            s.text(x + 28, by + 48, bbody, size=12.5, fill=COLORS["muted"], max_width=w - 56)
+
+        if i < 4:
+            s.line(x + w, top_y + h / 2, xs[i + 1] - 4, top_y + h / 2, color=COLORS["line"], sw=2.5, arrow=True)
+
     return s.finish()
 
 
@@ -521,17 +709,17 @@ def diagram_optimizer() -> str:
     s.rect(44,126,1070,568,fill=COLORS["blue_soft"],stroke=COLORS["blue"],sw=1.5,rx=20)
     icon_badge(s, 98, 163, "loop", COLORS["blue"], COLORS["surface"], 38)
     pill(s,124,148,354,"REPEAT: CANDIDATE × BENCHMARK × REPLICATE",COLORS["blue"],COLORS["surface"])
-    sequence=[("Candidate settings","model, prompt, retrieval","settings",COLORS["blue"],COLORS["blue_soft"]),("Main-app run","headless eval mode","local",COLORS["teal"],COLORS["teal_soft"]),("Persisted run bundle","proposals, evidence, diagnostics","bundle",COLORS["teal"],COLORS["teal_soft"]),("Eval scoring","gold comparison + judges","eval",COLORS["blue"],COLORS["blue_soft"]),("Per-run result","metrics and caveats","table",COLORS["blue"],COLORS["blue_soft"])]
+    sequence=[("Candidate settings","model, prompt, retrieval","settings",COLORS["blue"],COLORS["blue_soft"]),("Main-app run","headless eval mode","local",COLORS["teal"],COLORS["teal_soft"]),("Persisted run bundle","proposals, evidence, diagnostics","bundle",COLORS["teal"],COLORS["teal_soft"]),("Eval scoring","deterministic + LLM judges","eval",COLORS["blue"],COLORS["blue_soft"]),("Per-run result","metrics and caveats","table",COLORS["blue"],COLORS["blue_soft"])]
     xs=[72,278,492,720,930]
     widths=[174,184,196,184,154]
     for i,((title,body,name,color,soft),x,w) in enumerate(zip(sequence,xs,widths)):
         card(s,x,270,w,150,title,body,name,color,soft)
         if i<4:s.line(x+w,345,xs[i+1]-10,345,color=COLORS["line"],arrow=True)
-    inputs=[("Benchmark","masked inputs and gold answers","table"),("Judge A","independent LLM judge","eval"),("Judge B","independent LLM judge","eval")]
+    inputs=[("Benchmark","masked inputs and gold answers","table"),("Judge A","primary LLM judge","eval"),("Judge B","2nd judge (consensus)","eval")]
     for i,(title,body,name) in enumerate(inputs):
         x=566+i*170
         s.rect(x,500,152,98,shadow=False)
-        icon_badge(s,x+28,549,name,COLORS["blue"],COLORS["surface"],38)
+        icon_badge(s,x+28,549,name,COLORS["blue"],COLORS["blue_soft"],38)
         s.text(x+52,535,title,size=13.5,weight=700,max_width=92)
         s.text(x+52,562,body,size=11.5,fill=COLORS["muted"],max_width=92)
         target_x = 796 + i * 16
@@ -548,28 +736,59 @@ def diagram_optimizer() -> str:
 
 def diagram_agents(active: str | None = None) -> str:
     active_label = active or "both"
-    s=SVG(
+    s = SVG(
         1440,
-        390,
+        450,
         f"Two agent skills: {active_label} highlighted",
-        "Comparison of the local-app and agent-kit skills, with the skill described on this page highlighted.",
+        "Comparison of the local-app and agent-kit skills, showing each skill's workflow and highlighting the skill described on this page.",
     )
-    heading(s,"Two agent skills")
+    heading(s, "Two agent skills")
     entries = [
-        (48, '"local-app"', "Uses the locally installed papers-to-table app with LM Studio", "creates run bundle + accepted export", "terminal", COLORS["blue"], COLORS["blue_soft"]),
-        (744, '"agent-kit"', "Standalone and portable; works with cloud-based agents such as Codex and Claude", "adds an interface for human review", "bundle", COLORS["green"], COLORS["green_soft"]),
+        (
+            48,
+            '"local-app"',
+            "Drives your locally installed papers-to-table app with LM Studio",
+            ["Agent", "Local CLI + LM Studio", "Run bundle + review"],
+            "repeatable local runs + full diagnostics + review/export",
+            "terminal",
+            COLORS["teal"],
+            COLORS["teal_soft"],
+        ),
+        (
+            744,
+            '"agent-kit"',
+            "Standalone and portable; works with cloud-based agents such as Codex and Claude",
+            ["Agent reads PDFs", "review_input.json", "CSV + optional review"],
+            "no local app install or LM Studio required",
+            "bundle",
+            COLORS["blue"],
+            COLORS["blue_soft"],
+        ),
     ]
-    for x, title, body, outcome, name, color, soft in entries:
+    for x, title, body, steps, outcome, name, color, soft in entries:
         key = title.strip('"')
         highlighted = active is None or key == active
         card_color = color if highlighted else COLORS["line"]
         card_soft = soft if highlighted else COLORS["slate_soft"]
         ink = COLORS["ink"] if highlighted else COLORS["muted"]
-        s.rect(x,104,648,220,fill=card_soft,stroke=card_color,sw=1.6,rx=18,shadow=highlighted)
-        icon_badge(s,x+62,214,name,card_color,COLORS["surface"],54)
-        s.text(x+112,165,title,size=27,weight=700,fill=ink)
-        s.text(x+112,207,body,size=16,fill=COLORS["muted"],max_width=470)
-        s.text(x+112,270,outcome,size=16,weight=700,fill=card_color,max_width=470)
+        s.rect(x, 102, 648, 294, fill=card_soft, stroke=card_color, sw=1.6, rx=18, shadow=highlighted)
+        icon_badge(s, x + 58, 174, name, card_color, COLORS["surface"], 54)
+        s.text(x + 106, 158, title, size=26, weight=700, fill=ink)
+        s.text(x + 106, 196, body, size=15.5, fill=COLORS["muted"], max_width=510)
+
+        # Compact 3-chip architectural mini-flow
+        chip_widths = [148, 192, 198]
+        chip_gap = 22
+        cx = x + 32
+        cy = 254
+        for si, (label, cw) in enumerate(zip(steps, chip_widths)):
+            s.rect(cx, cy, cw, 44, fill=COLORS["surface"], stroke=card_color, sw=1.2, rx=10)
+            s.text(cx + cw / 2, cy + 27, label, size=13, weight=600, fill=ink, anchor="middle")
+            if si < 2:
+                s.line(cx + cw + 2, cy + 22, cx + cw + chip_gap - 2, cy + 22, color=card_color, sw=1.8, arrow=True)
+            cx += cw + chip_gap
+
+        s.text(x + 32, 348, outcome, size=15.5, weight=700, fill=card_color, max_width=584)
     return s.finish()
 
 
@@ -595,6 +814,7 @@ FIGURES = [
     ("04_agent_skills_refined", diagram_agents_neutral),
     ("04_agent_skills_agent_kit_refined", diagram_agents_agent_kit),
     ("04_agent_skills_local_app_refined", diagram_agents_local_app),
+    ("05_retrieval_and_anchoring_refined", diagram_retrieval_and_anchoring),
 ]
 
 
@@ -613,16 +833,21 @@ Generated by `docs/diagrams/make_refined_svg_schematics.py`. This is the canonic
 - `04_agent_skills_refined`: neutral comparison of the app-backed and standalone agent workflows.
 - `04_agent_skills_agent_kit_refined`: agent-kit page variant with the portable skill highlighted.
 - `04_agent_skills_local_app_refined`: local-app page variant with the app-backed skill highlighted.
+- `05_retrieval_and_anchoring_refined`: five-stage view of zero-embedding lexical retrieval, KV-cached prompt assembly, and deterministic PDF highlight anchoring.
 
 Each figure is emitted as editable SVG and a high-resolution PNG preview.
 
 ## Visual system
 
 - Off-white canvas and white surfaces with restrained borders and shadows.
-- Dark navy text; blue for core system flow, teal for local processing, green for accepted outputs, and amber for human decisions or study aggregation.
+- Dark navy text with a single consistent semantic color palette across all schematics:
+  - **Teal** (`#078B83`): local runtime, PDF preparation, persisted run bundle, and the `local-app` skill.
+  - **Blue** (`#2563EB`): core pipeline flow, setup, retrieval/prompting/extraction/anchoring, Eval scoring, and the standalone `agent-kit` workflow.
+  - **Amber** (`#D97706`): human review decisions, optional bounded fallback gates, and cross-run study aggregation.
+  - **Green** (`#168A4B`): accepted values and final deliverable outputs (exported workbooks, tables, reports).
 - Standard font fallback: Inter, Segoe UI, Arial, sans-serif.
 - Consistent card radius, spacing, icon optical size, connector weight, and body text sizing.
-- Neutral primary connectors; dashed colored connectors indicate optional bounded processing.
+- Neutral primary connectors; dashed amber connectors indicate optional bounded processing.
 
 ## Accessibility and portability
 

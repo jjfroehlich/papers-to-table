@@ -1,20 +1,25 @@
 :root {
-  --md-primary-fg-color: #f3f4f6;
-  --md-primary-bg-color: #1f2937;
-  --md-accent-fg-color: #b45309;
+  --md-primary-fg-color: #f7f8fa;
+  --md-primary-bg-color: #102033;
+  --md-accent-fg-color: #095c56;
+  --md-typeset-color: #102033;
+  --md-typeset-a-color: #0d8a82;
+  --md-default-fg-color: #102033;
+  --md-default-fg-color--light: #475569;
+  --md-default-fg-color--lighter: #64748b;
   --md-text-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --md-code-font: "Cascadia Mono", "Consolas", monospace;
 }
 
 .md-header {
-  background-color: #f3f4f6;
-  border-bottom: 1px solid #d1d5db;
-  color: #111827;
+  background-color: #f7f8fa;
+  border-bottom: 1px solid #d9e0e8;
+  color: #102033;
 }
 
 .md-header__title,
 .md-header__button {
-  color: #111827;
+  color: #102033;
 }
 
 .md-header__button.md-logo img,
@@ -28,19 +33,19 @@
 }
 
 .md-nav--primary > .md-nav__list > .md-nav__item > .md-nav__link {
-  color: #111827;
+  color: #102033;
   font-size: 0.78rem;
   font-weight: 700;
 }
 
 .md-nav--primary .md-nav__item .md-nav__item > .md-nav__link {
-  color: #374151;
+  color: #334155;
   font-size: 0.68rem;
   font-weight: 500;
 }
 
 .md-nav--primary .md-nav__item .md-nav__item .md-nav__item > .md-nav__link {
-  color: #6b7280;
+  color: #64748b;
   font-size: 0.62rem;
   font-weight: 400;
   padding-top: 0.09rem;
@@ -56,9 +61,15 @@
 }
 
 .md-nav__title {
-  color: #111827;
+  color: #102033;
   font-size: 0.72rem;
   font-weight: 700;
+}
+
+.md-nav__link--active,
+.md-nav__link:focus,
+.md-nav__link:hover {
+  color: #0d8a82;
 }
 
 .md-nav--secondary .md-nav__link {
@@ -77,78 +88,156 @@
   margin-bottom: 0;
 }
 
+.md-typeset {
+  font-size: 0.72rem;
+  line-height: 1.55;
+}
+
+.md-typeset pre > code {
+  font-size: 0.68rem;
+}
+
 .md-typeset h1 {
-  color: #111827;
-  font-size: 1.85rem;
+  color: #102033;
+  font-size: 1.5rem;
   font-weight: 700;
   letter-spacing: 0;
+  margin-bottom: 0.75rem;
 }
 
 .md-typeset h2 {
-  color: #1f2937;
-  font-size: 1.16rem;
+  color: #102033;
+  font-size: 1.05rem;
   font-weight: 650;
-  margin-top: 1rem;
-  margin-bottom: 0.5rem;
+  margin-top: 1.1rem;
+  margin-bottom: 0.45rem;
 }
 
 .md-typeset h3 {
-  color: #374151;
-  font-size: 0.94rem;
+  color: #334155;
+  font-size: 0.86rem;
   font-weight: 650;
-  margin-top: 1.25rem;
+  margin-top: 1rem;
+}
+
+.md-typeset a:hover {
+  color: #095c56;
+}
+
+.md-typeset__table {
+  display: block;
 }
 
 .md-typeset table:not([class]) {
-  font-size: 0.72rem;
+  display: table;
+  width: auto;
+  max-width: 100%;
+  font-size: 0.68rem;
+  line-height: 1.35;
+  border: none;
+  box-shadow: none;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Keep the detailed benchmark tables compact and horizontally scrollable. */
-.md-typeset .gold-table-details {
-  margin: 1rem 0;
+.md-typeset table:not([class]) th {
+  background-color: #f7f8fa;
+  color: #102033;
+  font-weight: 600;
+  padding: 0.3rem 0.58rem;
+  border-bottom: 1.5px solid #d9e0e8;
+  white-space: nowrap;
+  height: 1.7rem;
 }
 
-.md-typeset .gold-table-details summary {
-  cursor: pointer;
-  font-weight: 700;
-}
-
-.md-typeset .gold-table-scroll {
-  margin-top: 0.75rem;
-  overflow-x: auto;
-  border: 1px solid var(--md-default-fg-color--lightest);
-  border-radius: 0.35rem;
-}
-
-.md-typeset .gold-table-scroll table {
-  min-width: 1200px;
-  margin: 0;
-  font-size: 0.72rem;
-  table-layout: fixed;
-}
-
-.md-typeset .gold-table-scroll th,
-.md-typeset .gold-table-scroll td {
-  max-width: 18rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.md-typeset table:not([class]) td {
+  padding: 0.26rem 0.58rem;
+  border-top: 1px solid #e8edf3;
   vertical-align: middle;
+  height: 1.65rem;
+}
+
+.md-typeset table:not([class]) td code {
   white-space: nowrap;
 }
 
-.md-typeset .gold-table-scroll th:first-child,
-.md-typeset .gold-table-scroll td:first-child {
-  position: sticky;
-  left: 0;
-  background: var(--md-default-bg-color);
+.md-typeset table:not([class]) tbody tr:hover {
+  background-color: #f7f8fa;
+}
+
+/* Heatmap-scaled comparison tables */
+.md-typeset table.metric-table {
+  width: auto;
+  max-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.68rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  margin: 0.75rem 0 1.15rem;
+}
+
+.md-typeset table.metric-table th,
+.md-typeset table.metric-table td {
+  padding: 0.26rem 0.55rem;
+  border-bottom: 1px solid #e8edf3;
+  white-space: nowrap;
+  vertical-align: middle;
+  height: 1.65rem;
+}
+
+.md-typeset table.metric-table th {
+  background-color: #f7f8fa;
+  color: #102033;
+  font-weight: 600;
+  border-bottom: 1.5px solid #d9e0e8;
+  text-align: left;
+}
+
+.md-typeset table.metric-table th.num,
+.md-typeset table.metric-table td.num {
+  text-align: right;
+  color: #102033;
+}
+
+.md-typeset table.metric-table th.center,
+.md-typeset table.metric-table td.center {
+  text-align: center;
+  color: #102033;
+}
+
+.md-typeset table.metric-table td.wrap {
+  white-space: normal;
+  min-width: 15rem;
+}
+
+.md-typeset table.metric-table tbody tr:hover td:not([style]) {
+  background-color: #f7f8fa;
+}
+
+/* Center images and their italic captions together */
+.md-typeset p:has(> img) {
+  text-align: center;
+}
+
+.md-typeset p:has(> img) + p:has(> em:only-child) {
+  text-align: center;
+  color: #475569;
+  font-size: 0.67rem;
+  margin-top: -0.35rem;
+  margin-bottom: 1.25rem;
 }
 
 /* Plot variants use Markdown image syntax so MkDocs can rewrite relative URLs. */
-.md-typeset img[src*="_main_plot_docs.jpg"],
-.md-typeset img[src*="_score_vs_runtime.jpg"],
-.md-typeset img[src*="_agent_kit.jpg"],
-.md-typeset img[src*="_compare_to_local_agents.jpg"],
-.md-typeset img[src*="_scores_of_all_candidates.jpg"] {
+.md-typeset img[src*="9dataset_main_plot_readme"],
+.md-typeset img[src*="9dataset_main_plot_summary"],
+.md-typeset img[src*="9dataset_scores_all_candidates"],
+.md-typeset img[src*="9dataset_score_vs_runtime"],
+.md-typeset img[src*="9dataset_score_vs_cost"],
+.md-typeset img[src*="9dataset_per_dataset_breakdown"],
+.md-typeset img[src*="9dataset_domain_heatmap"],
+.md-typeset img[src*="9dataset_complexity_tiers"],
+.md-typeset img[src*="9dataset_agent_kit_comparison"],
+.md-typeset img[src*="9dataset_agent_kit_payoff"],
+.md-typeset img[src*="9dataset_local_harness_gap"] {
   display: block;
   width: auto;
   height: auto;
@@ -156,29 +245,37 @@
   margin-left: auto;
 }
 
-.md-typeset img[src*="_main_plot_docs.jpg"],
-.md-typeset img[src*="_score_vs_runtime.jpg"] {
-  max-width: 50%;
+.md-typeset img[src*="9dataset_main_plot_readme"],
+.md-typeset img[src*="9dataset_main_plot_summary"],
+.md-typeset img[src*="9dataset_score_vs_runtime"],
+.md-typeset img[src*="9dataset_score_vs_cost"],
+.md-typeset img[src*="9dataset_complexity_tiers"],
+.md-typeset img[src*="9dataset_agent_kit_comparison"],
+.md-typeset img[src*="9dataset_agent_kit_payoff"],
+.md-typeset img[src*="9dataset_local_harness_gap"] {
+  max-width: 84%;
   max-height: 30rem;
 }
 
-.md-typeset img[src*="_agent_kit.jpg"],
-.md-typeset img[src*="_compare_to_local_agents.jpg"] {
-  max-width: 46%;
-  max-height: 30rem;
-}
-
-.md-typeset img[src*="_scores_of_all_candidates.jpg"] {
-  max-width: 92%;
+.md-typeset img[src*="9dataset_scores_all_candidates"],
+.md-typeset img[src*="9dataset_per_dataset_breakdown"],
+.md-typeset img[src*="9dataset_domain_heatmap"] {
+  max-width: 94%;
   max-height: 34rem;
 }
 
 @media screen and (max-width: 44.984375em) {
-  .md-typeset img[src*="_main_plot_docs.jpg"],
-  .md-typeset img[src*="_score_vs_runtime.jpg"],
-  .md-typeset img[src*="_agent_kit.jpg"],
-  .md-typeset img[src*="_compare_to_local_agents.jpg"],
-  .md-typeset img[src*="_scores_of_all_candidates.jpg"] {
+  .md-typeset img[src*="9dataset_main_plot_readme"],
+  .md-typeset img[src*="9dataset_main_plot_summary"],
+  .md-typeset img[src*="9dataset_scores_all_candidates"],
+  .md-typeset img[src*="9dataset_score_vs_runtime"],
+  .md-typeset img[src*="9dataset_score_vs_cost"],
+  .md-typeset img[src*="9dataset_per_dataset_breakdown"],
+  .md-typeset img[src*="9dataset_domain_heatmap"],
+  .md-typeset img[src*="9dataset_complexity_tiers"],
+  .md-typeset img[src*="9dataset_agent_kit_comparison"],
+  .md-typeset img[src*="9dataset_agent_kit_payoff"],
+  .md-typeset img[src*="9dataset_local_harness_gap"] {
     max-width: 100%;
     max-height: none;
   }

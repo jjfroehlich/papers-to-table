@@ -8,9 +8,9 @@
 <text x="48" y="52" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="32" font-weight="700" fill="#102033" text-anchor="start">
 <tspan x="48" dy="0">papers-to-table</tspan>
 </text>
-<rect x="296" y="150" width="550" height="248" rx="20" fill="#E5F6F3" stroke="#078B83" stroke-width="1.5" stroke-dasharray="7 7"/>
+<rect x="296" y="150" width="550" height="248" rx="20" fill="#E5F5F3" stroke="#0D8A82" stroke-width="1.5" stroke-dasharray="7 7"/>
 <rect x="382" y="136" width="378" height="30" rx="15" fill="#FFFFFF" stroke="none" stroke-width="0" />
-<text x="571.0" y="156" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#078B83" text-anchor="middle">
+<text x="571.0" y="156" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#0D8A82" text-anchor="middle">
 <tspan x="571.0" dy="0">PRIVATE LOCAL PROCESSING · LM STUDIO DEFAULT</tspan>
 </text>
 <rect x="38" y="205" width="238" height="138" rx="14" fill="#FFFFFF" stroke="#D9E0E8" stroke-width="1.5" filter="url(#shadow)"/>
@@ -22,7 +22,7 @@
 <text x="114" y="242" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#102033" text-anchor="start">
 <tspan x="114" dy="0">Inputs</tspan>
 </text>
-<text x="114" y="270.0" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F6F82" text-anchor="start">
+<text x="114" y="270.0" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="400" fill="#475569" text-anchor="start">
 <tspan x="114" dy="0">PDFs, table,</tspan>
 <tspan x="114" dy="16.8">schema, config</tspan>
 </text>
@@ -30,29 +30,29 @@
 <text x="55" y="201" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle">
 <tspan x="55" dy="0">1</tspan>
 </text>
-<line x1="276" y1="274.0" x2="294.0" y2="274.0" stroke="#AAB6C4" stroke-width="2.5" stroke-linecap="round" />
-<path d="M 306 274.0 L 293.0 280.0 L 293.0 268.0 Z" fill="#AAB6C4"/>
+<line x1="276" y1="274.0" x2="294.0" y2="274.0" stroke="#94A3B8" stroke-width="2.5" stroke-linecap="round" />
+<path d="M 306 274.0 L 293.0 280.0 L 293.0 268.0 Z" fill="#94A3B8"/>
 <rect x="314" y="205" width="238" height="138" rx="14" fill="#FFFFFF" stroke="#D9E0E8" stroke-width="1.5" filter="url(#shadow)"/>
-<rect x="314" y="205" width="6" height="138" rx="3" fill="#078B83" stroke="#078B83" stroke-width="0" />
-<circle cx="353" cy="274.0" r="23.0" fill="#E5F6F3" stroke="none" stroke-width="1.5"/>
-<rect x="343.2692307692308" y="266.9230769230769" width="19.46153846153846" height="14.153846153846153" rx="2.6538461538461537" fill="none" stroke="#078B83" stroke-width="1.9461538461538463" />
-<line x1="346.8076923076923" y1="272.2307692307692" x2="350.34615384615387" y2="274.88461538461536" stroke="#078B83" stroke-width="1.9461538461538463" stroke-linecap="round" />
-<line x1="350.34615384615387" y1="274.88461538461536" x2="346.8076923076923" y2="277.53846153846155" stroke="#078B83" stroke-width="1.9461538461538463" stroke-linecap="round" />
-<line x1="353.0" y1="277.53846153846155" x2="358.3076923076923" y2="277.53846153846155" stroke="#078B83" stroke-width="1.9461538461538463" stroke-linecap="round" />
+<rect x="314" y="205" width="6" height="138" rx="3" fill="#0D8A82" stroke="#0D8A82" stroke-width="0" />
+<circle cx="353" cy="274.0" r="23.0" fill="#E5F5F3" stroke="none" stroke-width="1.5"/>
+<rect x="343.2692307692308" y="266.9230769230769" width="19.46153846153846" height="14.153846153846153" rx="2.6538461538461537" fill="none" stroke="#0D8A82" stroke-width="1.9461538461538463" />
+<line x1="346.8076923076923" y1="272.2307692307692" x2="350.34615384615387" y2="274.88461538461536" stroke="#0D8A82" stroke-width="1.9461538461538463" stroke-linecap="round" />
+<line x1="350.34615384615387" y1="274.88461538461536" x2="346.8076923076923" y2="277.53846153846155" stroke="#0D8A82" stroke-width="1.9461538461538463" stroke-linecap="round" />
+<line x1="353.0" y1="277.53846153846155" x2="358.3076923076923" y2="277.53846153846155" stroke="#0D8A82" stroke-width="1.9461538461538463" stroke-linecap="round" />
 <text x="390" y="242" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#102033" text-anchor="start">
 <tspan x="390" dy="0">Local</tspan>
 <tspan x="390" dy="21.599999999999998">processing</tspan>
 </text>
-<text x="390" y="291.6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F6F82" text-anchor="start">
-<tspan x="390" dy="0">preflight, parse,</tspan>
-<tspan x="390" dy="16.8">retrieve</tspan>
+<text x="390" y="291.6" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="400" fill="#475569" text-anchor="start">
+<tspan x="390" dy="0">parse, retrieve,</tspan>
+<tspan x="390" dy="16.8">extract</tspan>
 </text>
-<circle cx="331" cy="195" r="18" fill="#078B83" stroke="#F7F8FA" stroke-width="3"/>
+<circle cx="331" cy="195" r="18" fill="#0D8A82" stroke="#F7F8FA" stroke-width="3"/>
 <text x="331" y="201" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle">
 <tspan x="331" dy="0">2</tspan>
 </text>
-<line x1="552" y1="274.0" x2="570.0" y2="274.0" stroke="#AAB6C4" stroke-width="2.5" stroke-linecap="round" />
-<path d="M 582 274.0 L 569.0 280.0 L 569.0 268.0 Z" fill="#AAB6C4"/>
+<line x1="552" y1="274.0" x2="570.0" y2="274.0" stroke="#94A3B8" stroke-width="2.5" stroke-linecap="round" />
+<path d="M 582 274.0 L 569.0 280.0 L 569.0 268.0 Z" fill="#94A3B8"/>
 <rect x="590" y="205" width="238" height="138" rx="14" fill="#FFFFFF" stroke="#D9E0E8" stroke-width="1.5" filter="url(#shadow)"/>
 <rect x="590" y="205" width="6" height="138" rx="3" fill="#2563EB" stroke="#2563EB" stroke-width="0" />
 <circle cx="629" cy="274.0" r="23.0" fill="#EAF1FF" stroke="none" stroke-width="1.5"/>
@@ -63,64 +63,64 @@
 <text x="666" y="242" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#102033" text-anchor="start">
 <tspan x="666" dy="0">Cell proposals</tspan>
 </text>
-<text x="666" y="270.0" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F6F82" text-anchor="start">
-<tspan x="666" dy="0">value, quote, page</tspan>
-<tspan x="666" dy="16.8">reference</tspan>
+<text x="666" y="270.0" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="400" fill="#475569" text-anchor="start">
+<tspan x="666" dy="0">value, quote, PDF</tspan>
+<tspan x="666" dy="16.8">highlight</tspan>
 </text>
 <circle cx="607" cy="195" r="18" fill="#2563EB" stroke="#F7F8FA" stroke-width="3"/>
 <text x="607" y="201" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle">
 <tspan x="607" dy="0">3</tspan>
 </text>
-<line x1="828" y1="274.0" x2="846.0" y2="274.0" stroke="#AAB6C4" stroke-width="2.5" stroke-linecap="round" />
-<path d="M 858 274.0 L 845.0 280.0 L 845.0 268.0 Z" fill="#AAB6C4"/>
+<line x1="828" y1="274.0" x2="846.0" y2="274.0" stroke="#94A3B8" stroke-width="2.5" stroke-linecap="round" />
+<path d="M 858 274.0 L 845.0 280.0 L 845.0 268.0 Z" fill="#94A3B8"/>
 <rect x="866" y="205" width="238" height="138" rx="14" fill="#FFFFFF" stroke="#D9E0E8" stroke-width="1.5" filter="url(#shadow)"/>
-<rect x="866" y="205" width="6" height="138" rx="3" fill="#D97706" stroke="#D97706" stroke-width="0" />
-<circle cx="905" cy="274.0" r="23.0" fill="#FFF3DE" stroke="none" stroke-width="1.5"/>
-<circle cx="905" cy="268.6923076923077" r="3.5384615384615383" fill="none" stroke="#D97706" stroke-width="1.9461538461538463"/>
-<path d="M 897.9230769230769 282.84615384615387 C 898.8076923076923 275.7692307692308, 911.1923076923077 275.7692307692308, 912.0769230769231 282.84615384615387" fill="none" stroke="#D97706" stroke-width="1.9461538461538463" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="866" y="205" width="6" height="138" rx="3" fill="#C27803" stroke="#C27803" stroke-width="0" />
+<circle cx="905" cy="274.0" r="23.0" fill="#FDF5E6" stroke="none" stroke-width="1.5"/>
+<circle cx="905" cy="268.6923076923077" r="3.5384615384615383" fill="none" stroke="#C27803" stroke-width="1.9461538461538463"/>
+<path d="M 897.9230769230769 282.84615384615387 C 898.8076923076923 275.7692307692308, 911.1923076923077 275.7692307692308, 912.0769230769231 282.84615384615387" fill="none" stroke="#C27803" stroke-width="1.9461538461538463" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="942" y="242" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#102033" text-anchor="start">
 <tspan x="942" dy="0">Human review</tspan>
 </text>
-<text x="942" y="270.0" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F6F82" text-anchor="start">
+<text x="942" y="270.0" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="400" fill="#475569" text-anchor="start">
 <tspan x="942" dy="0">accept, edit,</tspan>
 <tspan x="942" dy="16.8">reject, no data</tspan>
 </text>
-<circle cx="883" cy="195" r="18" fill="#D97706" stroke="#F7F8FA" stroke-width="3"/>
+<circle cx="883" cy="195" r="18" fill="#C27803" stroke="#F7F8FA" stroke-width="3"/>
 <text x="883" y="201" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle">
 <tspan x="883" dy="0">4</tspan>
 </text>
-<line x1="1104" y1="274.0" x2="1122.0" y2="274.0" stroke="#AAB6C4" stroke-width="2.5" stroke-linecap="round" />
-<path d="M 1134 274.0 L 1121.0 280.0 L 1121.0 268.0 Z" fill="#AAB6C4"/>
+<line x1="1104" y1="274.0" x2="1122.0" y2="274.0" stroke="#94A3B8" stroke-width="2.5" stroke-linecap="round" />
+<path d="M 1134 274.0 L 1121.0 280.0 L 1121.0 268.0 Z" fill="#94A3B8"/>
 <rect x="1142" y="205" width="238" height="138" rx="14" fill="#FFFFFF" stroke="#D9E0E8" stroke-width="1.5" filter="url(#shadow)"/>
-<rect x="1142" y="205" width="6" height="138" rx="3" fill="#168A4B" stroke="#168A4B" stroke-width="0" />
-<circle cx="1181" cy="274.0" r="23.0" fill="#E8F6ED" stroke="none" stroke-width="1.5"/>
-<path d="M 1173.923076923077 264.2692307692308 H 1183.6538461538462 L 1188.9615384615386 269.5769230769231 V 283.7307692307692 H 1173.923076923077 Z" fill="none" stroke="#168A4B" stroke-width="1.9461538461538463" stroke-linecap="round" stroke-linejoin="round"/>
-<line x1="1177.4615384615386" y1="276.65384615384613" x2="1185.423076923077" y2="276.65384615384613" stroke="#168A4B" stroke-width="1.9461538461538463" stroke-linecap="round" />
-<line x1="1177.4615384615386" y1="280.1923076923077" x2="1183.6538461538462" y2="280.1923076923077" stroke="#168A4B" stroke-width="1.9461538461538463" stroke-linecap="round" />
-<line x1="1179.2307692307693" y1="271.34615384615387" x2="1185.423076923077" y2="271.34615384615387" stroke="#168A4B" stroke-width="1.9461538461538463" stroke-linecap="round" />
-<line x1="1185.423076923077" y1="271.34615384615387" x2="1182.7692307692307" y2="268.6923076923077" stroke="#168A4B" stroke-width="1.9461538461538463" stroke-linecap="round" />
-<line x1="1185.423076923077" y1="271.34615384615387" x2="1182.7692307692307" y2="274.0" stroke="#168A4B" stroke-width="1.9461538461538463" stroke-linecap="round" />
+<rect x="1142" y="205" width="6" height="138" rx="3" fill="#095C56" stroke="#095C56" stroke-width="0" />
+<circle cx="1181" cy="274.0" r="23.0" fill="#D8ECEA" stroke="none" stroke-width="1.5"/>
+<path d="M 1173.923076923077 264.2692307692308 H 1183.6538461538462 L 1188.9615384615386 269.5769230769231 V 283.7307692307692 H 1173.923076923077 Z" fill="none" stroke="#095C56" stroke-width="1.9461538461538463" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="1177.4615384615386" y1="276.65384615384613" x2="1185.423076923077" y2="276.65384615384613" stroke="#095C56" stroke-width="1.9461538461538463" stroke-linecap="round" />
+<line x1="1177.4615384615386" y1="280.1923076923077" x2="1183.6538461538462" y2="280.1923076923077" stroke="#095C56" stroke-width="1.9461538461538463" stroke-linecap="round" />
+<line x1="1179.2307692307693" y1="271.34615384615387" x2="1185.423076923077" y2="271.34615384615387" stroke="#095C56" stroke-width="1.9461538461538463" stroke-linecap="round" />
+<line x1="1185.423076923077" y1="271.34615384615387" x2="1182.7692307692307" y2="268.6923076923077" stroke="#095C56" stroke-width="1.9461538461538463" stroke-linecap="round" />
+<line x1="1185.423076923077" y1="271.34615384615387" x2="1182.7692307692307" y2="274.0" stroke="#095C56" stroke-width="1.9461538461538463" stroke-linecap="round" />
 <text x="1218" y="242" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#102033" text-anchor="start">
 <tspan x="1218" dy="0">Accepted export</tspan>
 </text>
-<text x="1218" y="270.0" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="400" fill="#5F6F82" text-anchor="start">
+<text x="1218" y="270.0" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="400" fill="#475569" text-anchor="start">
 <tspan x="1218" dy="0">new XLSX plus audit</tspan>
 <tspan x="1218" dy="16.8">artifacts</tspan>
 </text>
-<circle cx="1159" cy="195" r="18" fill="#168A4B" stroke="#F7F8FA" stroke-width="3"/>
+<circle cx="1159" cy="195" r="18" fill="#095C56" stroke="#F7F8FA" stroke-width="3"/>
 <text x="1159" y="201" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle">
 <tspan x="1159" dy="0">5</tspan>
 </text>
 <rect x="148" y="470" width="356" height="104" rx="14" fill="#FFFFFF" stroke="#D9E0E8" stroke-width="1.5" />
-<circle cx="190" cy="522" r="22.0" fill="#E5F6F3" stroke="none" stroke-width="1.5"/>
-<rect x="180.69230769230768" y="515.2307692307693" width="18.615384615384617" height="13.538461538461538" rx="2.5384615384615383" fill="none" stroke="#078B83" stroke-width="1.8615384615384616" />
-<line x1="184.07692307692307" y1="520.3076923076923" x2="187.46153846153845" y2="522.8461538461538" stroke="#078B83" stroke-width="1.8615384615384616" stroke-linecap="round" />
-<line x1="187.46153846153845" y1="522.8461538461538" x2="184.07692307692307" y2="525.3846153846154" stroke="#078B83" stroke-width="1.8615384615384616" stroke-linecap="round" />
-<line x1="190.0" y1="525.3846153846154" x2="195.07692307692307" y2="525.3846153846154" stroke="#078B83" stroke-width="1.8615384615384616" stroke-linecap="round" />
-<text x="224" y="510" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#078B83" text-anchor="start">
+<circle cx="190" cy="522" r="22.0" fill="#E5F5F3" stroke="none" stroke-width="1.5"/>
+<rect x="180.69230769230768" y="515.2307692307693" width="18.615384615384617" height="13.538461538461538" rx="2.5384615384615383" fill="none" stroke="#0D8A82" stroke-width="1.8615384615384616" />
+<line x1="184.07692307692307" y1="520.3076923076923" x2="187.46153846153845" y2="522.8461538461538" stroke="#0D8A82" stroke-width="1.8615384615384616" stroke-linecap="round" />
+<line x1="187.46153846153845" y1="522.8461538461538" x2="184.07692307692307" y2="525.3846153846154" stroke="#0D8A82" stroke-width="1.8615384615384616" stroke-linecap="round" />
+<line x1="190.0" y1="525.3846153846154" x2="195.07692307692307" y2="525.3846153846154" stroke="#0D8A82" stroke-width="1.8615384615384616" stroke-linecap="round" />
+<text x="224" y="510" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#0D8A82" text-anchor="start">
 <tspan x="224" dy="0">Everything stays local</tspan>
 </text>
-<text x="224" y="536" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5F6F82" text-anchor="start">
+<text x="224" y="536" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#475569" text-anchor="start">
 <tspan x="224" dy="0">Documents and processing remain on</tspan>
 <tspan x="224" dy="16.2">your machine.</tspan>
 </text>
@@ -133,18 +133,18 @@
 <text x="614" y="510" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#2563EB" text-anchor="start">
 <tspan x="614" dy="0">Sources included</tspan>
 </text>
-<text x="614" y="536" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5F6F82" text-anchor="start">
+<text x="614" y="536" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#475569" text-anchor="start">
 <tspan x="614" dy="0">Every proposal includes its source</tspan>
 <tspan x="614" dy="16.2">and evidence.</tspan>
 </text>
 <rect x="928" y="470" width="356" height="104" rx="14" fill="#FFFFFF" stroke="#D9E0E8" stroke-width="1.5" />
-<circle cx="970" cy="522" r="22.0" fill="#E8F6ED" stroke="none" stroke-width="1.5"/>
-<circle cx="970" cy="522" r="8.461538461538462" fill="none" stroke="#168A4B" stroke-width="1.8615384615384616"/>
-<path d="M 965.7692307692307 522 L 969.1538461538462 525.3846153846154 L 975.0769230769231 517.7692307692307" fill="none" stroke="#168A4B" stroke-width="1.8615384615384616" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="1004" y="510" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#168A4B" text-anchor="start">
+<circle cx="970" cy="522" r="22.0" fill="#D8ECEA" stroke="none" stroke-width="1.5"/>
+<circle cx="970" cy="522" r="8.461538461538462" fill="none" stroke="#095C56" stroke-width="1.8615384615384616"/>
+<path d="M 965.7692307692307 522 L 969.1538461538462 525.3846153846154 L 975.0769230769231 517.7692307692307" fill="none" stroke="#095C56" stroke-width="1.8615384615384616" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1004" y="510" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#095C56" text-anchor="start">
 <tspan x="1004" dy="0">Human-reviewed export</tspan>
 </text>
-<text x="1004" y="536" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5F6F82" text-anchor="start">
+<text x="1004" y="536" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#475569" text-anchor="start">
 <tspan x="1004" dy="0">Only human-reviewed values are</tspan>
 <tspan x="1004" dy="16.2">exported.</tspan>
 </text>

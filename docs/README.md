@@ -4,6 +4,8 @@ This directory is the source for the local/static MkDocs Material site. The
 repository-root `.readthedocs.yaml` also makes the same site deployable on Read
 the Docs without changing the local workflow.
 
+For editorial voice, formatting standards, and `docs/` vs. `specs/` boundaries, see `docs/AGENTS.md`.
+
 ## Build And Preview
 
 After app installation, install optional docs dependencies into the managed environment:

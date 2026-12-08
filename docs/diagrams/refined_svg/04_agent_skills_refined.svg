@@ -1,42 +1,74 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="390" viewBox="0 0 1440 390" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="450" viewBox="0 0 1440 450" role="img" aria-labelledby="title desc">
 <title id="title">Two agent skills: both highlighted</title>
-<desc id="desc">Comparison of the local-app and agent-kit skills, with the skill described on this page highlighted.</desc>
+<desc id="desc">Comparison of the local-app and agent-kit skills, showing each skill&#x27;s workflow and highlighting the skill described on this page.</desc>
 <defs>
 <filter id="shadow" x="-15%" y="-20%" width="140%" height="155%"><feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#102033" flood-opacity="0.08"/></filter>
 </defs>
-<rect width="1440" height="390" fill="#F7F8FA"/>
+<rect width="1440" height="450" fill="#F7F8FA"/>
 <text x="48" y="52" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="32" font-weight="700" fill="#102033" text-anchor="start">
 <tspan x="48" dy="0">Two agent skills</tspan>
 </text>
-<rect x="48" y="104" width="648" height="220" rx="18" fill="#EAF1FF" stroke="#2563EB" stroke-width="1.6" filter="url(#shadow)"/>
-<circle cx="110" cy="214" r="27.0" fill="#FFFFFF" stroke="none" stroke-width="1.5"/>
-<rect x="98.57692307692308" y="205.69230769230768" width="22.846153846153847" height="16.615384615384617" rx="3.115384615384616" fill="none" stroke="#2563EB" stroke-width="2.284615384615385" />
-<line x1="102.73076923076923" y1="211.92307692307693" x2="106.88461538461539" y2="215.03846153846155" stroke="#2563EB" stroke-width="2.284615384615385" stroke-linecap="round" />
-<line x1="106.88461538461539" y1="215.03846153846155" x2="102.73076923076923" y2="218.15384615384616" stroke="#2563EB" stroke-width="2.284615384615385" stroke-linecap="round" />
-<line x1="110.0" y1="218.15384615384616" x2="116.23076923076923" y2="218.15384615384616" stroke="#2563EB" stroke-width="2.284615384615385" stroke-linecap="round" />
-<text x="160" y="165" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="27" font-weight="700" fill="#102033" text-anchor="start">
-<tspan x="160" dy="0">&quot;local-app&quot;</tspan>
+<rect x="48" y="102" width="648" height="294" rx="18" fill="#E5F5F3" stroke="#0D8A82" stroke-width="1.6" filter="url(#shadow)"/>
+<circle cx="106" cy="174" r="27.0" fill="#FFFFFF" stroke="none" stroke-width="1.5"/>
+<rect x="94.57692307692308" y="165.69230769230768" width="22.846153846153847" height="16.615384615384617" rx="3.115384615384616" fill="none" stroke="#0D8A82" stroke-width="2.284615384615385" />
+<line x1="98.73076923076923" y1="171.92307692307693" x2="102.88461538461539" y2="175.03846153846155" stroke="#0D8A82" stroke-width="2.284615384615385" stroke-linecap="round" />
+<line x1="102.88461538461539" y1="175.03846153846155" x2="98.73076923076923" y2="178.15384615384616" stroke="#0D8A82" stroke-width="2.284615384615385" stroke-linecap="round" />
+<line x1="106.0" y1="178.15384615384616" x2="112.23076923076923" y2="178.15384615384616" stroke="#0D8A82" stroke-width="2.284615384615385" stroke-linecap="round" />
+<text x="154" y="158" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="26" font-weight="700" fill="#102033" text-anchor="start">
+<tspan x="154" dy="0">&quot;local-app&quot;</tspan>
 </text>
-<text x="160" y="207" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#5F6F82" text-anchor="start">
-<tspan x="160" dy="0">Uses the locally installed papers-to-table app with LM</tspan>
-<tspan x="160" dy="19.2">Studio</tspan>
+<text x="154" y="196" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="400" fill="#475569" text-anchor="start">
+<tspan x="154" dy="0">Drives your locally installed papers-to-table app with LM</tspan>
+<tspan x="154" dy="18.599999999999998">Studio</tspan>
 </text>
-<text x="160" y="270" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#2563EB" text-anchor="start">
-<tspan x="160" dy="0">creates run bundle + accepted export</tspan>
+<rect x="80" y="254" width="148" height="44" rx="10" fill="#FFFFFF" stroke="#0D8A82" stroke-width="1.2" />
+<text x="154.0" y="281" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#102033" text-anchor="middle">
+<tspan x="154.0" dy="0">Agent</tspan>
 </text>
-<rect x="744" y="104" width="648" height="220" rx="18" fill="#E8F6ED" stroke="#168A4B" stroke-width="1.6" filter="url(#shadow)"/>
-<circle cx="806" cy="214" r="27.0" fill="#FFFFFF" stroke="none" stroke-width="1.5"/>
-<path d="M 797.6923076923077 202.57692307692307 H 809.1153846153846 L 815.3461538461538 208.80769230769232 V 225.42307692307693 H 797.6923076923077 Z" fill="none" stroke="#168A4B" stroke-width="2.284615384615385" stroke-linecap="round" stroke-linejoin="round"/>
-<line x1="801.8461538461538" y1="217.1153846153846" x2="811.1923076923077" y2="217.1153846153846" stroke="#168A4B" stroke-width="2.284615384615385" stroke-linecap="round" />
-<line x1="801.8461538461538" y1="221.26923076923077" x2="809.1153846153846" y2="221.26923076923077" stroke="#168A4B" stroke-width="2.284615384615385" stroke-linecap="round" />
-<text x="856" y="165" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="27" font-weight="700" fill="#102033" text-anchor="start">
-<tspan x="856" dy="0">&quot;agent-kit&quot;</tspan>
+<line x1="230" y1="276" x2="236.0" y2="276.0" stroke="#0D8A82" stroke-width="1.8" stroke-linecap="round" />
+<path d="M 248 276 L 235.0 282.0 L 235.0 270.0 Z" fill="#0D8A82"/>
+<rect x="250" y="254" width="192" height="44" rx="10" fill="#FFFFFF" stroke="#0D8A82" stroke-width="1.2" />
+<text x="346.0" y="281" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#102033" text-anchor="middle">
+<tspan x="346.0" dy="0">Local CLI + LM Studio</tspan>
 </text>
-<text x="856" y="207" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" font-weight="400" fill="#5F6F82" text-anchor="start">
-<tspan x="856" dy="0">Standalone and portable; works with cloud-based agents</tspan>
-<tspan x="856" dy="19.2">such as Codex and Claude</tspan>
+<line x1="444" y1="276" x2="450.0" y2="276.0" stroke="#0D8A82" stroke-width="1.8" stroke-linecap="round" />
+<path d="M 462 276 L 449.0 282.0 L 449.0 270.0 Z" fill="#0D8A82"/>
+<rect x="464" y="254" width="198" height="44" rx="10" fill="#FFFFFF" stroke="#0D8A82" stroke-width="1.2" />
+<text x="563.0" y="281" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#102033" text-anchor="middle">
+<tspan x="563.0" dy="0">Run bundle + review</tspan>
 </text>
-<text x="856" y="270" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#168A4B" text-anchor="start">
-<tspan x="856" dy="0">adds an interface for human review</tspan>
+<text x="80" y="348" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#0D8A82" text-anchor="start">
+<tspan x="80" dy="0">repeatable local runs + full diagnostics + review/export</tspan>
+</text>
+<rect x="744" y="102" width="648" height="294" rx="18" fill="#EAF1FF" stroke="#2563EB" stroke-width="1.6" filter="url(#shadow)"/>
+<circle cx="802" cy="174" r="27.0" fill="#FFFFFF" stroke="none" stroke-width="1.5"/>
+<path d="M 793.6923076923077 162.57692307692307 H 805.1153846153846 L 811.3461538461538 168.80769230769232 V 185.42307692307693 H 793.6923076923077 Z" fill="none" stroke="#2563EB" stroke-width="2.284615384615385" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="797.8461538461538" y1="177.1153846153846" x2="807.1923076923077" y2="177.1153846153846" stroke="#2563EB" stroke-width="2.284615384615385" stroke-linecap="round" />
+<line x1="797.8461538461538" y1="181.26923076923077" x2="805.1153846153846" y2="181.26923076923077" stroke="#2563EB" stroke-width="2.284615384615385" stroke-linecap="round" />
+<text x="850" y="158" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="26" font-weight="700" fill="#102033" text-anchor="start">
+<tspan x="850" dy="0">&quot;agent-kit&quot;</tspan>
+</text>
+<text x="850" y="196" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="400" fill="#475569" text-anchor="start">
+<tspan x="850" dy="0">Standalone and portable; works with cloud-based agents such</tspan>
+<tspan x="850" dy="18.599999999999998">as Codex and Claude</tspan>
+</text>
+<rect x="776" y="254" width="148" height="44" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.2" />
+<text x="850.0" y="281" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#102033" text-anchor="middle">
+<tspan x="850.0" dy="0">Agent reads PDFs</tspan>
+</text>
+<line x1="926" y1="276" x2="932.0" y2="276.0" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round" />
+<path d="M 944 276 L 931.0 282.0 L 931.0 270.0 Z" fill="#2563EB"/>
+<rect x="946" y="254" width="192" height="44" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.2" />
+<text x="1042.0" y="281" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#102033" text-anchor="middle">
+<tspan x="1042.0" dy="0">review_input.json</tspan>
+</text>
+<line x1="1140" y1="276" x2="1146.0" y2="276.0" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round" />
+<path d="M 1158 276 L 1145.0 282.0 L 1145.0 270.0 Z" fill="#2563EB"/>
+<rect x="1160" y="254" width="198" height="44" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.2" />
+<text x="1259.0" y="281" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#102033" text-anchor="middle">
+<tspan x="1259.0" dy="0">CSV + optional review</tspan>
+</text>
+<text x="776" y="348" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#2563EB" text-anchor="start">
+<tspan x="776" dy="0">no local app install or LM Studio required</tspan>
 </text>
 </svg>
